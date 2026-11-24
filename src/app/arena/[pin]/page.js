@@ -7,19 +7,19 @@
  *   ou para participantes já registrados naquela sessão (reconexão segura);
  * - Bloqueia entrada de novos competidores assim que a contagem regressiva
  *   de 5 minutos termina e a batalha começa;
- * - Garante trava anti-duplicação por questão em player_answers, impedindo
- *   que o participante saia e responda novamente para acumular pontos.
+ * - Restaura respostas da Arena pela API e deixa a pontuação a cargo do servidor.
  * ============================================================================
  */
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
 import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import { sounds } from "@/lib/soundEffects";
@@ -42,12 +42,33 @@ const ARENA_ROOM_STYLES = {
   },
 };
 
+function getChoices(options) {
+  let parsed = options;
+  if (typeof options === "string") {
+    try {
+      parsed = JSON.parse(options);
+    } catch {
+      return [];
+    }
+  }
+  if (parsed?.type === "true_false") parsed = parsed.choices;
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function answerErrorKey(status, fallback) {
+  if (status === 403) return "arena_participation_denied";
+  if (status === 404) return "arena_room_not_found";
+  if (status === 409) return "arena_question_closed";
+  return fallback;
+}
+
 export default function ArenaBattleRoomPage() {
   const params = useParams();
-  const router = useRouter();
+
   const pin = String(params?.pin || "").trim();
   const { user, isLoaded } = useUser();
   const { theme } = useTheme();
+  const { t, locale } = useLanguage();
   const styles = ARENA_ROOM_STYLES[theme] || ARENA_ROOM_STYLES["theme-classic"];
 
   const [room, setRoom] = useState(null);
@@ -62,297 +83,218 @@ export default function ArenaBattleRoomPage() {
   const [alreadyLocked, setAlreadyLocked] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [scoreGained, setScoreGained] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(15);
+  const [guestToken, setGuestToken] = useState(null);
+  const [answerError, setAnswerError] = useState("");
+  const submission = useRef(null);
 
   const playerDisplayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.username ||
     "Competidor Arena";
 
-  // Carrega questões do quiz oficial da Arena
-  const loadQuestions = useCallback(async (quizId) => {
-    if (!quizId) return;
-    let { data } = await supabase
-      .from("questions")
-      .select("*")
-      .eq("quiz_id", quizId)
-      .order("question_order", { ascending: true });
+  const userId = user?.id;
+  const roomId = room?.id;
+  const playerId = player?.id;
+  const activeQuestionId = questions[currentIdx]?.id;
+  const roomStatus = room?.status;
 
-    if (!data || data.length === 0) {
-      const { data: pub } = await supabase
-        .from("public_quiz_questions")
-        .select("*")
-        .eq("quiz_id", quizId)
-        .order("question_order", { ascending: true });
-      data = pub;
-    }
-    setQuestions(data || []);
+  const loadRanking = useCallback(async (id) => {
+    const { data } = await supabase.from("game_players")
+      .select("id, player_name, score")
+      .eq("room_id", id)
+      .order("score", { ascending: false })
+      .order("joined_at", { ascending: true })
+      .order("id", { ascending: true });
+    return data;
   }, []);
 
-  // Verifica se o competidor já respondeu à questão atual no banco
-  const checkExistingAnswer = useCallback(
-    async (sessionId, playerId, qIdx) => {
-      if (!sessionId || !playerId) return;
-      const { data: existing } = await supabase
-        .from("player_answers")
-        .select("id, selected_option")
-        .eq("session_id", sessionId)
-        .eq("player_id", playerId)
-        .eq("question_index", Number(qIdx))
-        .maybeSingle();
-
-      if (existing) {
-        setHasAnswered(true);
-        setAlreadyLocked(true);
-        setSelectedOption(existing.selected_option);
-        setScoreGained(0);
-      } else {
-        setHasAnswered(false);
-        setAlreadyLocked(false);
-        setSelectedOption(null);
-        setScoreGained(0);
-      }
-    },
-    []
-  );
-
-  // Inicializa entrada na sala da Arena (bloqueando ingressos tardios após o início)
   useEffect(() => {
     if (!isLoaded || !pin) return;
+    const controller = new AbortController();
 
-    async function initArenaRoom() {
+    async function enterRoom() {
+      if (controller.signal.aborted) return;
       setLoading(true);
       setAccessClosedMsg("");
-
-      // Busca sala na game_rooms (ou game_sessions)
-      const { data: arenaRoom } = await supabase
-        .from("game_rooms")
-        .select("*")
-        .eq("pin", pin)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!arenaRoom) {
-        setAccessClosedMsg("Sala da Arena não encontrada ou já encerrada.");
-        setLoading(false);
-        return;
-      }
-
-      if (arenaRoom.status === "finished" || arenaRoom.status === "FINALIZADO") {
-        setAccessClosedMsg("Esta batalha da Arena já foi finalizada.");
-        setLoading(false);
-        return;
-      }
-
-      // Verifica se o jogador já estava inscrito antes do fechamento dos portões
-      let existingPlayer = null;
-      if (user?.id) {
-        const { data: byClerk } = await supabase
-          .from("game_players")
-          .select("*")
-          .eq("session_id", arenaRoom.id)
-          .eq("clerk_id", user.id)
-          .maybeSingle();
-        if (byClerk) existingPlayer = byClerk;
-      }
-
-      if (!existingPlayer && typeof window !== "undefined") {
-        const savedId = window.localStorage.getItem(
-          `menteafiada_arena_player_${arenaRoom.id}`
-        );
-        if (savedId) {
-          const { data: bySaved } = await supabase
-            .from("game_players")
-            .select("*")
-            .eq("id", savedId)
-            .eq("session_id", arenaRoom.id)
-            .maybeSingle();
-          if (bySaved) existingPlayer = bySaved;
+      try {
+        let joinKey;
+        if (!userId) {
+          const storageKey = `menteafiada_arena_join_${pin}`;
+          joinKey = localStorage.getItem(storageKey) || crypto.randomUUID();
+          localStorage.setItem(storageKey, joinKey);
         }
-      }
-
-      // REGRA DE FECHAMENTO: Se a partida já começou ('in_progress') e o usuário não entrou nos 5 min antes, bloqueia!
-      const isAlreadyStarted =
-        arenaRoom.status === "in_progress" ||
-        arenaRoom.status === "EM_ANDAMENTO";
-
-      if (isAlreadyStarted && !existingPlayer) {
-        setAccessClosedMsg(
-          "🔒 O tempo de entrada (5 minutos antes do início) encerrou e esta batalha já está em andamento. Participe da próxima rodada oficial!"
-        );
-        setLoading(false);
-        return;
-      }
-
-      let activePlayer = existingPlayer;
-      if (!activePlayer) {
-        const { data: created, error: createErr } = await supabase
-          .from("game_players")
-          .insert({
-            session_id: arenaRoom.id,
-            player_name: playerDisplayName,
-            clerk_id: user?.id || null,
-            score: 0,
-          })
-          .select("*")
-          .single();
-
-        if (createErr) {
-          setAccessClosedMsg("Não foi possível registrar sua entrada na Arena.");
-          setLoading(false);
+        const response = await fetch("/api/game", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "join", pin, playerName: playerDisplayName, joinKey }),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          const problem = response.status === 409 ? "arena_join_closed" : answerErrorKey(response.status, "arena_join_failed");
+          setAccessClosedMsg(problem);
           return;
         }
-        activePlayer = created;
+        const data = await response.json();
+
+        const [{ data: questionRows, error }, ranking] = await Promise.all([
+          supabase.from("questions")
+            .select("id, question_text, options, image_url")
+            .eq("quiz_id", data.room.quiz_id)
+            .order("question_order", { ascending: true })
+            .order("id", { ascending: true })
+            .abortSignal(controller.signal),
+          loadRanking(data.room.id),
+        ]);
+        if (controller.signal.aborted) return;
+        if (error) {
+          setAccessClosedMsg("arena_questions_failed");
+          return;
+        }
+        setRoom(data.room);
+        setPlayer(data.player);
+        setGuestToken(data.guestToken || null);
+        setCurrentIdx(Number(data.room.current_question_index || 0));
+        setQuestions(questionRows || []);
+        setPlayersList(ranking || []);
+      } catch {
+        if (!controller.signal.aborted) setAccessClosedMsg("arena_join_failed");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-
-      if (typeof window !== "undefined" && activePlayer?.id) {
-        window.localStorage.setItem(
-          `menteafiada_arena_player_${arenaRoom.id}`,
-          activePlayer.id
-        );
-      }
-
-      setRoom(arenaRoom);
-      setPlayer(activePlayer);
-      const qIdx = Number(arenaRoom.current_question_index || 0);
-      setCurrentIdx(qIdx);
-
-      await loadQuestions(arenaRoom.quiz_id);
-      await checkExistingAnswer(arenaRoom.id, activePlayer.id, qIdx);
-
-      const { data: rank } = await supabase
-        .from("game_players")
-        .select("id, player_name, score")
-        .eq("session_id", arenaRoom.id)
-        .order("score", { ascending: false });
-      setPlayersList(rank || []);
-
-      setLoading(false);
     }
 
-    initArenaRoom();
-  }, [
-    isLoaded,
-    pin,
-    user?.id,
-    playerDisplayName,
-    loadQuestions,
-    checkExistingAnswer,
-  ]);
+    queueMicrotask(enterRoom);
+    return () => controller.abort();
+  }, [isLoaded, pin, userId, playerDisplayName, loadRanking]);
 
-  // Realtime da sala da Arena
   useEffect(() => {
-    if (!room?.id || !player?.id) return;
-
+    if (!roomId || !playerId) return;
+    let active = true;
+    const refreshRanking = async () => {
+      const rank = await loadRanking(roomId);
+      if (active && rank) setPlayersList(rank);
+    };
     const channel = supabase
-      .channel(`arena-live-${room.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "game_rooms",
-          filter: `id=eq.${room.id}`,
-        },
-        async (payload) => {
-          const updated = payload.new;
-          setRoom(updated);
-          const nextIdx = Number(updated.current_question_index || 0);
-          setCurrentIdx(nextIdx);
-          setTimeLeft(updated.time_left || 15);
-          await checkExistingAnswer(room.id, player.id, nextIdx);
-
-          if (updated.status === "finished" || updated.status === "FINALIZADO") {
-            sounds.playVictory();
-            confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
-          }
+      .channel(`arena-live-${roomId}`)
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "game_rooms", filter: `id=eq.${roomId}`,
+      }, ({ new: updated }) => {
+        if (!active) return;
+        setRoom(updated);
+        setCurrentIdx(Number(updated.current_question_index || 0));
+        if (updated.status === "finished") {
+          refreshRanking();
+          sounds.playVictory();
+          confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
         }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "game_players",
-        },
-        async () => {
-          const { data: rank } = await supabase
-            .from("game_players")
-            .select("id, player_name, score")
-            .eq("session_id", room.id)
-            .order("score", { ascending: false });
-          if (rank) setPlayersList(rank);
+      })
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "game_players", filter: `room_id=eq.${roomId}`,
+      }, refreshRanking)
+      .subscribe(async (status) => {
+        if (status !== "SUBSCRIBED") return;
+        const { data } = await supabase.from("game_rooms")
+          .select("id, status, current_question_index, question_started_at")
+          .eq("id", roomId).maybeSingle();
+        if (active && data) {
+          setRoom((previous) => ({ ...previous, ...data }));
+          setCurrentIdx(Number(data.current_question_index || 0));
+          refreshRanking();
         }
-      )
-      .subscribe();
+      });
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
-  }, [room?.id, player?.id, checkExistingAnswer]);
+  }, [roomId, playerId, loadRanking]);
 
-  // Submissão blindada de resposta na Arena
-  const handleArenaAnswer = async (optIdx) => {
-    if (hasAnswered || !room?.id || !player?.id) return;
+  useEffect(() => {
+    if (!roomId || !playerId || !activeQuestionId || roomStatus !== "in_progress") return;
+    const controller = new AbortController();
 
-    const currentQ = questions[currentIdx];
-    if (!currentQ) return;
+    async function restoreAnswer() {
+      if (controller.signal.aborted) return;
+      setHasAnswered(true);
+      setAlreadyLocked(false);
+      setSelectedOption(null);
+      setScoreGained(0);
+      setAnswerError("");
+      try {
+        const params = new URLSearchParams({ roomId, playerId, questionId: activeQuestionId });
+        const response = await fetch(`/api/game?${params}`, {
+          headers: guestToken ? { "x-arena-guest-token": guestToken } : {},
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          setAnswerError(answerErrorKey(response.status, "arena_restore_failed"));
+          setHasAnswered(false);
+          return;
+        }
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setAlreadyLocked(data.alreadyAnswered);
+        setHasAnswered(data.alreadyAnswered);
+        setSelectedOption(data.alreadyAnswered ? Number(data.selectedOption) : null);
+        setPlayer((previous) => ({ ...previous, score: data.score }));
+      } catch {
+        if (!controller.signal.aborted) {
+          setAnswerError("arena_restore_failed");
+          setHasAnswered(false);
+        }
+      }
+    }
 
+    queueMicrotask(restoreAnswer);
+    return () => {
+      controller.abort();
+      submission.current?.abort();
+      submission.current = null;
+    };
+  }, [roomId, playerId, activeQuestionId, roomStatus, guestToken]);
+
+  const handleArenaAnswer = async (option) => {
+    if (hasAnswered || !roomId || !playerId || !activeQuestionId || submission.current) return;
+    const controller = new AbortController();
+    submission.current = controller;
     sounds.playClick();
     setHasAnswered(true);
-    setSelectedOption(optIdx);
-
-    const isCorrect = Number(currentQ.correct_option) === Number(optIdx);
-    const gained = isCorrect ? 500 + Math.max(0, timeLeft) * 25 : 0;
-
-    // Verifica no banco se já existe resposta registrada para esta questão
-    const { data: dup } = await supabase
-      .from("player_answers")
-      .select("id")
-      .eq("session_id", room.id)
-      .eq("player_id", player.id)
-      .eq("question_index", currentIdx)
-      .maybeSingle();
-
-    if (dup) {
-      setAlreadyLocked(true);
-      setScoreGained(0);
-      return;
-    }
-
-    const { error: insErr } = await supabase.from("player_answers").insert({
-      session_id: room.id,
-      player_id: player.id,
-      question_index: currentIdx,
-      selected_option: Number(optIdx),
-      is_correct: isCorrect,
-      time_left: Math.max(0, timeLeft),
-    });
-
-    if (insErr && insErr.code === "23505") {
-      setAlreadyLocked(true);
-      setScoreGained(0);
-      return;
-    }
-
-    setScoreGained(gained);
-    if (isCorrect) {
-      sounds.playCorrect();
-      const { data: fresh } = await supabase
-        .from("game_players")
-        .select("score")
-        .eq("id", player.id)
-        .single();
-      const newTotal = Number(fresh?.score || 0) + gained;
-
-      setPlayer((prev) => ({ ...prev, score: newTotal }));
-      await supabase
-        .from("game_players")
-        .update({ score: newTotal })
-        .eq("id", player.id);
-    } else {
-      sounds.playWrong();
+    setAnswerError("");
+    try {
+      const response = await fetch("/api/game", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestToken ? { "x-arena-guest-token": guestToken } : {}),
+        },
+        body: JSON.stringify({ roomId, playerId, questionId: activeQuestionId, selectedOption: option }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setAnswerError(answerErrorKey(response.status, "arena_submit_failed"));
+        setHasAnswered(false);
+        return;
+      }
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      setAlreadyLocked(data.duplicate);
+      setSelectedOption(Number(data.selectedOption));
+      setScoreGained(data.pointsEarned);
+      setPlayer((previous) => ({ ...previous, score: data.score }));
+      if (data.accepted) {
+        if (data.pointsEarned > 0) sounds.playCorrect();
+        else sounds.playWrong();
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setAnswerError("arena_submit_failed");
+        setHasAnswered(false);
+      }
+    } finally {
+      if (submission.current === controller) submission.current = null;
     }
   };
 
@@ -362,7 +304,7 @@ export default function ArenaBattleRoomPage() {
         className={`min-h-[calc(100vh-70px)] flex items-center justify-center font-sans ${styles.mainBg}`}
       >
         <p className="text-sm font-bold animate-pulse">
-          Conectando à Arena Oficial #{pin}...
+          {t("arena_connecting", { pin })}
         </p>
       </div>
     );
@@ -377,13 +319,13 @@ export default function ArenaBattleRoomPage() {
           className={`max-w-md w-full border rounded-3xl p-8 text-center space-y-5 ${styles.card}`}
         >
           <span className="text-4xl block">🔒</span>
-          <h1 className="text-xl font-black">Acesso à Rodada Encerrado</h1>
-          <p className="text-xs opacity-75 leading-relaxed">{accessClosedMsg}</p>
+          <h1 className="text-xl font-black">{t("arena_access_unavailable")}</h1>
+          <p className="text-xs opacity-75 leading-relaxed">{t(accessClosedMsg)}</p>
           <Link
             href="/arena"
             className="inline-block w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition"
           >
-            ← Voltar ao Cronograma da Arena
+            ← {t("arena_back_schedule")}
           </Link>
         </div>
       </div>
@@ -391,11 +333,8 @@ export default function ArenaBattleRoomPage() {
   }
 
   const currentQuestion = questions[currentIdx];
-  const parsedOptions = Array.isArray(currentQuestion?.options)
-    ? currentQuestion.options
-    : typeof currentQuestion?.options === "string"
-    ? JSON.parse(currentQuestion.options || "[]")
-    : [];
+  const parsedOptions = getChoices(currentQuestion?.options);
+  const formatNumber = (value) => Number(value || 0).toLocaleString(locale);
 
   return (
     <div
@@ -408,16 +347,16 @@ export default function ArenaBattleRoomPage() {
           <div className="flex items-center justify-between border-b border-inherit pb-4">
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-purple-500">
-                ⚔️ ARENA OFICIAL • PIN #{pin}
+                ⚔️ {t("arena_room_pin", { pin })}
               </span>
               <p className="font-extrabold text-sm mt-0.5">
                 {player?.player_name}
               </p>
             </div>
             <div className="text-right">
-              <span className="text-[10px] opacity-65 block">PONTUAÇÃO</span>
+              <span className="text-[10px] opacity-65 block">{t("arena_score")}</span>
               <span className="font-mono font-black text-amber-500 text-lg">
-                {player?.score || 0} pts
+                {t("arena_score_points", { score: formatNumber(player?.score) })}
               </span>
             </div>
           </div>
@@ -426,11 +365,10 @@ export default function ArenaBattleRoomPage() {
             <div className="text-center py-8 space-y-3">
               <div className="inline-block w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
               <h2 className="text-xl font-black">
-                Você garantiu sua vaga na Arena!
+                {t("arena_seat_reserved")}
               </h2>
               <p className="text-xs opacity-75">
-                Os portões fecham no horário exato da rodada. A batalha iniciará
-                automaticamente em instantes.
+                {t("arena_wait_start")}
               </p>
             </div>
           )}
@@ -441,14 +379,19 @@ export default function ArenaBattleRoomPage() {
               <div className="space-y-4">
                 <div className="flex justify-between text-xs font-bold opacity-75">
                   <span>
-                    Questão {currentIdx + 1} de {questions.length}
+                    {t("arena_question_progress", { current: formatNumber(currentIdx + 1), total: formatNumber(questions.length) })}
                   </span>
-                  <span>🛡️ 1 resposta por questão</span>
+                  <span>🛡️ {t("arena_one_answer")}</span>
                 </div>
 
                 <h2 className="text-lg font-bold text-center">
                   {currentQuestion.question_text}
                 </h2>
+
+                {answerError && <p role="alert" className="text-sm text-rose-500">{t(answerError)}</p>}
+                {parsedOptions.length === 0 && (
+                  <p className="text-center text-sm">{t("arena_unsupported_format")}</p>
+                )}
 
                 <div className="grid grid-cols-1 gap-3">
                   {parsedOptions.map((opt, idx) => (
@@ -479,15 +422,15 @@ export default function ArenaBattleRoomPage() {
                   >
                     {alreadyLocked ? (
                       <span className="text-amber-500">
-                        🔒 Resposta já registrada para esta questão!
+                        🔒 {t("arena_answer_duplicate")}
                       </span>
                     ) : scoreGained > 0 ? (
                       <span className="text-emerald-500">
-                        🎉 Correto! +{scoreGained} pts
+                        🎉 {t("arena_answer_correct", { score: formatNumber(scoreGained) })}
                       </span>
                     ) : (
                       <span className="text-rose-500">
-                        ❌ Resposta registrada! Aguarde a próxima questão.
+                        ❌ {t("arena_answer_recorded")}
                       </span>
                     )}
                   </div>
@@ -498,10 +441,10 @@ export default function ArenaBattleRoomPage() {
           {(room?.status === "finished" || room?.status === "FINALIZADO") && (
             <div className="text-center py-6 space-y-4">
               <h2 className="text-2xl font-black text-amber-500">
-                🏆 Batalha Encerrada!
+                🏆 {t("arena_battle_finished")}
               </h2>
               <p className="text-sm font-bold">
-                Pontuação Final: {player?.score || 0} pts
+                {t("arena_final_score", { score: formatNumber(player?.score) })}
               </p>
               <div className="space-y-2 text-left">
                 {playersList.slice(0, 5).map((p, i) => (
@@ -510,9 +453,9 @@ export default function ArenaBattleRoomPage() {
                     className={`p-3 rounded-xl border flex justify-between text-xs font-bold ${styles.subBox}`}
                   >
                     <span>
-                      {i + 1}º {p.player_name}
+                      #{formatNumber(i + 1)} {p.player_name}
                     </span>
-                    <span className="text-emerald-500">{p.score} pts</span>
+                    <span className="text-emerald-500">{t("arena_score_points", { score: formatNumber(p.score) })}</span>
                   </div>
                 ))}
               </div>
@@ -520,7 +463,7 @@ export default function ArenaBattleRoomPage() {
                 href="/arena"
                 className="inline-block w-full py-3 rounded-xl bg-purple-600 text-white font-bold text-xs"
               >
-                Voltar ao Ranking da Arena
+                {t("arena_back_ranking")}
               </Link>
             </div>
           )}

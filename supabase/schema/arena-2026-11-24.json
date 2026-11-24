@@ -1,0 +1,207 @@
+{
+  "data_da_coleta": "2026-11-24",
+  "ambiente": "production",
+  "esquema": "public",
+  "origem": "Consultas aos cat?logos do PostgreSQL e contagem agregada no SQL Editor do Supabase",
+  "objetos": [
+    {
+      "objeto": "arena_participants_history",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX arena_participants_history_pkey ON public.arena_participants_history USING btree (id)",
+        "CREATE INDEX idx_arena_history_clerk ON public.arena_participants_history USING btree (clerk_id)",
+        "CREATE INDEX idx_arena_history_pin ON public.arena_participants_history USING btree (pin)",
+        "CREATE INDEX idx_arena_history_rank ON public.arena_participants_history USING btree (final_rank)"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    },
+    {
+      "objeto": "game_answers",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX game_answers_pkey ON public.game_answers USING btree (id)",
+        "CREATE UNIQUE INDEX game_answers_unique_room_player_question ON public.game_answers USING btree (room_id, player_id, question_id)",
+        "CREATE INDEX idx_game_answers_room_player ON public.game_answers USING btree (room_id, player_id)",
+        "CREATE INDEX idx_game_answers_room_question ON public.game_answers USING btree (room_id, question_id)"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    },
+    {
+      "objeto": "game_players",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX game_players_pkey ON public.game_players USING btree (id)",
+        "CREATE UNIQUE INDEX idx_game_players_unique_session_clerk ON public.game_players USING btree (session_id, clerk_id) WHERE (clerk_id IS NOT NULL)"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    },
+    {
+      "objeto": "game_room_players",
+      "existe": false,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [],
+      "permissoes": null
+    },
+    {
+      "objeto": "game_rooms",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX game_rooms_pin_key ON public.game_rooms USING btree (pin)",
+        "CREATE UNIQUE INDEX game_rooms_pkey ON public.game_rooms USING btree (id)"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    },
+    {
+      "objeto": "game_sessions",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX game_sessions_pin_key ON public.game_sessions USING btree (pin)",
+        "CREATE UNIQUE INDEX game_sessions_pkey ON public.game_sessions USING btree (id)",
+        "CREATE INDEX idx_game_sessions_arena ON public.game_sessions USING btree (status, is_public) WHERE ((status = 'AGUARDANDO'::text) AND (is_public = true))"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    },
+    {
+      "objeto": "player_answers",
+      "existe": true,
+      "triggers": [],
+      "funcoes_que_mencionam_o_objeto": [],
+      "indices": [
+        "CREATE UNIQUE INDEX player_answers_pkey ON public.player_answers USING btree (id)",
+        "CREATE UNIQUE INDEX player_answers_session_id_player_id_question_index_key ON public.player_answers USING btree (session_id, player_id, question_index)",
+        "CREATE UNIQUE INDEX player_answers_unique_session_player_qindex ON public.player_answers USING btree (session_id, player_id, question_index)"
+      ],
+      "permissoes": {
+        "anon": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "service_role": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        },
+        "authenticated": {
+          "delete": true,
+          "insert": true,
+          "select": true,
+          "update": true
+        }
+      }
+    }
+  ],
+  "vinculo_arena_sessoes": {
+    "salas_arena": 2,
+    "com_sessao_de_mesmo_id": 0,
+    "sem_sessao_de_mesmo_id": 2
+  }
+}

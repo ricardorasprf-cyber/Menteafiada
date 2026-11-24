@@ -1,0 +1,2182 @@
+{
+  "data_da_coleta": "2026-11-24",
+  "ambiente": "production",
+  "origem": "Consulta aos catalogos do PostgreSQL no SQL Editor do Supabase",
+  "objetos": [
+    {
+      "esquema": "public",
+      "objeto": "arena_messages",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "session_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "sender_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "sender_clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "message",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "timezone('utc'::text, now())",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (session_id) REFERENCES game_sessions(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Permitir envio de mensagens",
+          "using": null,
+          "papeis": [
+            "public"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir leitura de mensagens para todos",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "arena_monthly_rankings",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "season_code",
+          "tipo": "character varying(7)",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "player_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "monthly_score",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "battles_participated",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "podiums_count",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "last_battle_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "UNIQUE (season_code, clerk_id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso ao ranking mensal",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "arena_participants_history",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "room_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "pin",
+          "tipo": "character varying(10)",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "quiz_title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "player_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "score",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "final_rank",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_podium",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        },
+        {
+          "nome": "eligible_for_reward",
+          "tipo": "boolean",
+          "padrao": "true",
+          "obrigatoria": false
+        },
+        {
+          "nome": "reward_claimed",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        },
+        {
+          "nome": "participated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE SET NULL",
+        "FOREIGN KEY (room_id) REFERENCES game_rooms(id) ON DELETE SET NULL"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "arena_seasons",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "season_code",
+          "tipo": "character varying(7)",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "starts_at",
+          "tipo": "timestamp with time zone",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "ends_at",
+          "tipo": "timestamp with time zone",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_active",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        },
+        {
+          "nome": "rewards_description",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "UNIQUE (season_code)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Leitura de temporadas",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "arena_user_rankings",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "player_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "total_arena_score",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "battles_participated",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "podiums_count",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "updated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "UNIQUE (clerk_id)",
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso público ao ranking da Arena",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "badges",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "description",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "icon",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "category",
+          "tipo": "text",
+          "padrao": "'geral'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "timezone('utc'::text, now())",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Permitir leitura de badges para todos",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "course_enrollments",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "user_clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "course_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "enrolled_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "UNIQUE (user_clerk_id, course_id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso geral course_enrollments",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "course_lessons",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "course_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "lesson_order",
+          "tipo": "integer",
+          "padrao": "1",
+          "obrigatoria": true
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "summary",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "video_url",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "material_title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "material_url",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "duration_minutes",
+          "tipo": "integer",
+          "padrao": "15",
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_free_preview",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE",
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso geral course_lessons",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "courses",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "creator_clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "description",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "category",
+          "tipo": "text",
+          "padrao": "'Geral'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "format",
+          "tipo": "text",
+          "padrao": "'Videoaulas + E-book PDF'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "icon",
+          "tipo": "text",
+          "padrao": "'🎓'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "workload_hours",
+          "tipo": "integer",
+          "padrao": "10",
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_pro",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_published",
+          "tipo": "boolean",
+          "padrao": "true",
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "updated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso geral courses",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "game_answers",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "room_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "player_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "question_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "selected_option",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_correct",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": true
+        },
+        {
+          "nome": "points_earned",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "answered_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (player_id) REFERENCES game_players(id) ON DELETE CASCADE",
+        "FOREIGN KEY (room_id) REFERENCES game_rooms(id) ON DELETE CASCADE",
+        "UNIQUE (room_id, player_id, question_id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Leitura publica de game_answers",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "game_players",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "session_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "player_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "score",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "correct_answers",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "joined_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (session_id) REFERENCES game_sessions(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Atualização pública de jogadores",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "UPDATE",
+          "with_check": null
+        },
+        {
+          "nome": "Inserção pública de jogadores",
+          "using": null,
+          "papeis": [
+            "public"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Leitura pública de jogadores",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "game_rooms",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "pin",
+          "tipo": "character varying(10)",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "host_name",
+          "tipo": "text",
+          "padrao": "'Sistema Educacional (Arena Automática)'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "status",
+          "tipo": "character varying(20)",
+          "padrao": "'waiting'::character varying",
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_arena",
+          "tipo": "boolean",
+          "padrao": "true",
+          "obrigatoria": false
+        },
+        {
+          "nome": "current_question_index",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_started_at",
+          "tipo": "timestamp with time zone",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "UNIQUE (pin)",
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Atualização de salas pela aplicação",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "UPDATE",
+          "with_check": null
+        },
+        {
+          "nome": "Leitura pública de salas de jogo",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "game_sessions",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "pin",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "host_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "status",
+          "tipo": "text",
+          "padrao": "'AGUARDANDO'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "current_question_index",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "time_left",
+          "tipo": "integer",
+          "padrao": "15",
+          "obrigatoria": false
+        },
+        {
+          "nome": "time_state",
+          "tipo": "text",
+          "padrao": "'PAUSADO'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_public",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "UNIQUE (pin)",
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Criacao de sessoes",
+          "using": null,
+          "papeis": [
+            "public"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Exclusao de sessao",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "DELETE",
+          "with_check": null
+        },
+        {
+          "nome": "Gerenciamento de sessao",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "UPDATE",
+          "with_check": "true"
+        },
+        {
+          "nome": "Leitura de sessoes",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        },
+        {
+          "nome": "Permitir leitura de salas publicas",
+          "using": "((is_public = true) OR ((auth.uid())::text = host_id))",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "knowledge_bank",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "category",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "topic",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "statement",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "correct_answer",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "distractors",
+          "tipo": "jsonb",
+          "padrao": "'[]'::jsonb",
+          "obrigatoria": true
+        },
+        {
+          "nome": "source_file",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_by",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Criadores podem inserir itens no knowledge_bank",
+          "using": null,
+          "papeis": [
+            "authenticated"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Leitura livre de knowledge_bank para autenticados",
+          "using": "true",
+          "papeis": [
+            "authenticated"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "lesson_completions",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "user_clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "lesson_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "lesson_title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "completed_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "timezone('utc'::text, now())",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "UNIQUE (user_clerk_id, lesson_id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Acesso geral lesson_completions",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir leitura pelo aluno",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        },
+        {
+          "nome": "Permitir registro de aula pelo aluno",
+          "using": null,
+          "papeis": [
+            "public"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "organizations",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "bigint",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "manager_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "plan_id",
+          "tipo": "bigint",
+          "padrao": null,
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "payment_transactions",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "payer_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "payer_email",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "plan_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "plan_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "billing_cycle",
+          "tipo": "text",
+          "padrao": "'monthly'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "payment_method",
+          "tipo": "text",
+          "padrao": "'pix'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "gateway_provider",
+          "tipo": "text",
+          "padrao": "'mercadopago'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "gateway_tx_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "gross_amount",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "gateway_fee",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "net_amount",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "status",
+          "tipo": "text",
+          "padrao": "'approved'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "paid_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "UNIQUE (gateway_tx_id)",
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Leitura de transacoes financeiras",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "plans",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "bigint",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "type",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "max_participants",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "max_creators",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "player_answers",
+      "tipo": "tabela",
+      "rls_ativo": false,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "session_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "player_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_index",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "selected_option",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_correct",
+          "tipo": "boolean",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "score_gained",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "time_left",
+          "tipo": "integer",
+          "padrao": "0",
+          "obrigatoria": false
+        },
+        {
+          "nome": "answered_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (player_id) REFERENCES game_players(id) ON DELETE CASCADE",
+        "FOREIGN KEY (session_id) REFERENCES game_sessions(id) ON DELETE CASCADE",
+        "UNIQUE (session_id, player_id, question_index)",
+        "UNIQUE (session_id, player_id, question_index)"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "profiles",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "bigint",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "email",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "data_nascimento",
+          "tipo": "date",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "role",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "org_id",
+          "tipo": "bigint",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "game_preferences",
+          "tipo": "jsonb",
+          "padrao": "'{\"sfx\": true, \"memes\": true, \"music\": true, \"theme\": \"classic\", \"read_aloud\": false}'::jsonb",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "UNIQUE (clerk_id)",
+        "FOREIGN KEY (org_id) REFERENCES organizations(id)",
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Edicao de proprio perfil",
+          "using": "(clerk_id = (auth.uid())::text)",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "UPDATE",
+          "with_check": "((clerk_id = (auth.uid())::text) AND (role = ( SELECT profiles_1.role\\n   FROM profiles profiles_1\\n  WHERE (profiles_1.clerk_id = (auth.uid())::text))))"
+        },
+        {
+          "nome": "Leitura de perfis",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        },
+        {
+          "nome": "Permissao total profiles",
+          "using": "true",
+          "papeis": [
+            "anon",
+            "authenticated",
+            "service_role"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir atualizacao de perfil",
+          "using": "true",
+          "papeis": [
+            "anon",
+            "authenticated",
+            "service_role"
+          ],
+          "operacao": "UPDATE",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir criacao de perfil",
+          "using": null,
+          "papeis": [
+            "anon",
+            "authenticated",
+            "service_role"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir leitura de perfil",
+          "using": "true",
+          "papeis": [
+            "anon",
+            "authenticated",
+            "service_role"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        },
+        {
+          "nome": "Service role bypass RLS",
+          "using": "true",
+          "papeis": [
+            "service_role"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        },
+        {
+          "nome": "Users can read own profile",
+          "using": "true",
+          "papeis": [
+            "anon",
+            "authenticated"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "public_game_leaderboard",
+      "tipo": "view",
+      "rls_ativo": false,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "session_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "player_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "score",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "public_quiz_questions",
+      "tipo": "view",
+      "rls_ativo": false,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_text",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "image_url",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "options",
+          "tipo": "jsonb",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "time_seconds",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_order",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "questions",
+      "tipo": "tabela",
+      "rls_ativo": false,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "quiz_id",
+          "tipo": "uuid",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_text",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "image_url",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "options",
+          "tipo": "jsonb",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "correct_option",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "time_seconds",
+          "tipo": "integer",
+          "padrao": "15",
+          "obrigatoria": false
+        },
+        {
+          "nome": "question_order",
+          "tipo": "integer",
+          "padrao": null,
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "quizzes",
+      "tipo": "tabela",
+      "rls_ativo": false,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "title",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "created_by",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "created_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_public",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_official",
+          "tipo": "boolean",
+          "padrao": "false",
+          "obrigatoria": false
+        },
+        {
+          "nome": "subject",
+          "tipo": "character varying(100)",
+          "padrao": "'Geral'::character varying",
+          "obrigatoria": false
+        },
+        {
+          "nome": "category",
+          "tipo": "text",
+          "padrao": "'Conhecimentos Gerais'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "is_arena_eligible",
+          "tipo": "boolean",
+          "padrao": "true",
+          "obrigatoria": false
+        },
+        {
+          "nome": "author_name",
+          "tipo": "text",
+          "padrao": "'Professor'::text",
+          "obrigatoria": false
+        },
+        {
+          "nome": "difficulty",
+          "tipo": "text",
+          "padrao": "'médio'::text",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Permitir leitura de quizzes",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "site_global_metrics",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "integer",
+          "padrao": "1",
+          "obrigatoria": true
+        },
+        {
+          "nome": "total_visits",
+          "tipo": "bigint",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "authenticated_visits",
+          "tipo": "bigint",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "anonymous_visits",
+          "tipo": "bigint",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "updated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "site_visits_log",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "user_name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "user_email",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "page_path",
+          "tipo": "text",
+          "padrao": "'/'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "visited_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)"
+      ],
+      "politicas_rls": []
+    },
+    {
+      "esquema": "public",
+      "objeto": "subscription_plans",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "role_key",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "name",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "badge_text",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "regular_monthly_price",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "monthly_price",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "annual_monthly_price",
+          "tipo": "numeric(10,2)",
+          "padrao": "0",
+          "obrigatoria": true
+        },
+        {
+          "nome": "max_quizzes",
+          "tipo": "integer",
+          "padrao": "3",
+          "obrigatoria": true
+        },
+        {
+          "nome": "max_players_per_room",
+          "tipo": "integer",
+          "padrao": "25",
+          "obrigatoria": true
+        },
+        {
+          "nome": "is_active",
+          "tipo": "boolean",
+          "padrao": "true",
+          "obrigatoria": true
+        },
+        {
+          "nome": "updated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (id)",
+        "UNIQUE (role_key)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Atualizacao autenticada de subscription_plans",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "UPDATE",
+          "with_check": "true"
+        },
+        {
+          "nome": "Leitura publica de subscription_plans",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "system_settings",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "key",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "value",
+          "tipo": "jsonb",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "updated_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": false
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (key)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Gravacao de configuracoes",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "ALL",
+          "with_check": "true"
+        },
+        {
+          "nome": "Leitura de configuracoes",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "user_badges",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "id",
+          "tipo": "uuid",
+          "padrao": "gen_random_uuid()",
+          "obrigatoria": true
+        },
+        {
+          "nome": "user_clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "badge_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "unlocked_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "timezone('utc'::text, now())",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "FOREIGN KEY (badge_id) REFERENCES badges(id) ON DELETE CASCADE",
+        "PRIMARY KEY (id)",
+        "UNIQUE (user_clerk_id, badge_id)"
+      ],
+      "politicas_rls": [
+        {
+          "nome": "Permitir inserção de user_badges pelo próprio aluno",
+          "using": null,
+          "papeis": [
+            "public"
+          ],
+          "operacao": "INSERT",
+          "with_check": "true"
+        },
+        {
+          "nome": "Permitir leitura de user_badges pelo próprio aluno",
+          "using": "true",
+          "papeis": [
+            "public"
+          ],
+          "operacao": "SELECT",
+          "with_check": null
+        }
+      ]
+    },
+    {
+      "esquema": "public",
+      "objeto": "user_visit_counts",
+      "tipo": "tabela",
+      "rls_ativo": true,
+      "colunas": [
+        {
+          "nome": "clerk_id",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": true
+        },
+        {
+          "nome": "user_name",
+          "tipo": "text",
+          "padrao": "'Usuário'::text",
+          "obrigatoria": true
+        },
+        {
+          "nome": "user_email",
+          "tipo": "text",
+          "padrao": null,
+          "obrigatoria": false
+        },
+        {
+          "nome": "visit_count",
+          "tipo": "bigint",
+          "padrao": "1",
+          "obrigatoria": true
+        },
+        {
+          "nome": "last_visited_at",
+          "tipo": "timestamp with time zone",
+          "padrao": "now()",
+          "obrigatoria": true
+        }
+      ],
+      "restricoes": [
+        "PRIMARY KEY (clerk_id)"
+      ],
+      "politicas_rls": []
+    }
+  ]
+}

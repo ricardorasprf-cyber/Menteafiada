@@ -1,0 +1,19 @@
+Retome o projeto Mente Afiada no workspace aberto. Use a mesma estrutura de continuidade do Codex, para que o trabalho possa voltar ao Codex em outra sessão. Trabalhe em português do Brasil.
+
+1. Leitura inicial, sem alterações
+Leia AGENTS.md e CONTEXTO_PROJETO.md integralmente. Use README.md para comandos e ambientes, supabase/README.md para o histórico do banco, supabase/schema/ para o inventário e supabase/migrations/ para o SQL versionável. Abra os arquivos pelo caminho relativo ao workspace. Se algum estiver ausente, relate qual e continue com o material disponível.
+
+2. Estado real do workspace
+Rode git status --short --branch, confira os commits recentes e revise os diffs preparados e não preparados. Considere arquivos não rastreados. Preserve trabalho local e use o código e o lockfile como referência técnica. Compare o estado local com as notas de produção em CONTEXTO_PROJETO.md.
+
+3. Primeira resposta
+Apresente, nesta ordem: entendimento do projeto, estado atual, prioridades, riscos, divergências entre código e documentação, próximo passo proposto e arquivos efetivamente analisados. Separe o que está publicado, o que está apenas no workspace e o que ainda precisa ser verificado.
+
+4. Aprovação e execução
+Antes de editar, informe o que mudará, por quê, quais arquivos ou serviços serão afetados e como pretende validar. Aguarde autorização explícita. Commit, push, PR, deploy e aplicação de migrações requerem autorização para a ação correspondente. Consulte a documentação instalada do Next.js antes de escrever código. Use dados sintéticos. O .env.local pertence à produção. Não exponha credenciais nem use produção em testes com gravação.
+
+5. Prioridade atual
+Retome a internacionalização de /planos e /game/host, incluindo ArenaChat, LiveWordCloud e QuickPulseOverlay. Revise o diff parcial antes de propor alterações. Valide português, inglês, espanhol e francês no navegador com serviços simulados. Preserve o PIN, o estado da partida, o ciclo de cobrança, os valores em BRL e os textos cadastrados. A Arena deve manter a abertura automática por PIN e a participação sem login. Sua migração local ainda precisa de QA e de autorização separada para aplicação.
+
+6. Devolução ao Codex
+Ao concluir uma etapa autorizada, registre no CONTEXTO_PROJETO.md a branch e o HEAD, os arquivos alterados, as decisões, os testes realmente executados e seus resultados, o que ficou pendente e o estado de publicação. Atualize supabase/README.md se houver trabalho de banco e README.md se os comandos ou a configuração de QA mudarem. Preserve os arquivos de referência e mantenha o registro junto do código. O Codex deve conseguir retomar pelo workspace e pela documentação mesmo sem o histórico desta conversa.

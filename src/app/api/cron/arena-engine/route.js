@@ -29,9 +29,7 @@ export async function GET(req) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !supabaseKey) {
       return NextResponse.json(
@@ -62,13 +60,25 @@ export async function GET(req) {
       .eq("is_arena", true)
       .in("status", ["waiting", "in_progress"]);
 
-    if (salasError || !salasArena || salasArena.length === 0) {
+    if (salasError) throw salasError;
+    if (!salasArena?.length) {
       return NextResponse.json({
         message: "Nenhuma batalha ativa na Arena no momento.",
       });
     }
 
     const atualizacoes = [];
+    const falhas = [];
+
+    async function registrarAtualizacao(sala, operation, message) {
+      const { data, error } = await operation;
+      if (error) {
+        console.error("[Arena Engine] Falha na sala:", sala.id, error.code);
+        falhas.push(sala.pin);
+      } else if (data?.id || data?.finished) {
+        atualizacoes.push({ pin: sala.pin, acao: message });
+      }
+    }
 
     for (const sala of salasArena) {
       const totalPerguntas = sala.quizzes?.questions?.length || 0;
@@ -80,19 +90,18 @@ export async function GET(req) {
         const decorridoEspera = (agora.getTime() - tempoCriacao) / 1000;
 
         if (decorridoEspera >= PRE_START_WINDOW_SECONDS) {
-          await supabaseAdmin
+          const operation = supabaseAdmin
             .from("game_rooms")
             .update({
               status: "in_progress",
               current_question_index: 0,
               question_started_at: agora.toISOString(),
             })
-            .eq("id", sala.id);
+            .eq("id", sala.id)
+            .eq("status", "waiting")
+            .select("id").maybeSingle();
 
-          atualizacoes.push({
-            pin: sala.pin,
-            acao: "Partida iniciada após 5 minutos de concentração",
-          });
+          await registrarAtualizacao(sala, operation, "Partida iniciada após 5 minutos de concentração");
         }
         continue;
       }
@@ -108,68 +117,36 @@ export async function GET(req) {
           const proximoIndice = indexAtual + 1;
 
           if (proximoIndice < totalPerguntas) {
-            await supabaseAdmin
+            const operation = supabaseAdmin
               .from("game_rooms")
               .update({
                 current_question_index: proximoIndice,
                 question_started_at: agora.toISOString(),
               })
-              .eq("id", sala.id);
+              .eq("id", sala.id)
+              .eq("status", "in_progress")
+              .eq("question_started_at", sala.question_started_at)
+              .select("id").maybeSingle();
 
-            atualizacoes.push({
-              pin: sala.pin,
-              acao: `Avançou para questão ${proximoIndice + 1}/${totalPerguntas}`,
-            });
+            await registrarAtualizacao(sala, operation, `Avançou para questão ${proximoIndice + 1}/${totalPerguntas}`);
           } else {
-            // Encerra a partida e grava o pódio histórico
-            await supabaseAdmin
-              .from("game_rooms")
-              .update({
-                status: "finished",
-                finished_at: agora.toISOString(),
-              })
-              .eq("id", sala.id);
-
-            const { data: participantes } = await supabaseAdmin
-              .from("game_room_players")
-              .select("*")
-              .eq("room_id", sala.id)
-              .order("score", { ascending: false });
-
-            if (participantes && participantes.length > 0) {
-              const registrosHistorico = participantes.map((p, idx) => ({
-                room_id: sala.id,
-                pin: sala.pin,
-                quiz_title: sala.quizzes?.title || "Batalha Oficial",
-                player_name: p.player_name,
-                clerk_id: p.clerk_id || null,
-                score: p.score || 0,
-                rank_position: idx + 1,
-                is_podium: idx < 3,
-                participated_at: agora.toISOString(),
-              }));
-
-              await supabaseAdmin
-                .from("arena_participants_history")
-                .insert(registrosHistorico);
-            }
-
-            atualizacoes.push({
-              pin: sala.pin,
-              acao: "Partida encerrada e pódio registrado",
-            });
+            await registrarAtualizacao(sala,
+              supabaseAdmin.rpc("finish_arena_room", { p_room_id: sala.id }),
+              "Partida encerrada e histórico registrado"
+            );
           }
         }
       }
     }
 
     return NextResponse.json({
-      success: true,
+      success: falhas.length === 0,
       processadas: salasArena.length,
       atualizacoes,
-    });
+      falhas,
+    }, { status: falhas.length ? 500 : 200 });
   } catch (err) {
     console.error("[Arena Engine] Erro na execução:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível processar a Arena." }, { status: 500 });
   }
 }
