@@ -26,8 +26,10 @@ function notification({
 
 async function loadRoute({ env = {}, provider } = {}) {
   const calls = [];
+  const warnings = [];
   const context = createContext({
     URL, Response, Buffer, AbortSignal,
+    console: { warn: (...values) => warnings.push(values) },
     process: { env: {
       MERCADO_PAGO_WEBHOOK_QA_ENABLED: "1",
       MERCADO_PAGO_TEST_WEBHOOK_SECRET: secret,
@@ -49,7 +51,7 @@ async function loadRoute({ env = {}, provider } = {}) {
     }, { context });
   });
   await route.evaluate();
-  return { post: route.namespace.POST, calls };
+  return { post: route.namespace.POST, calls, warnings };
 }
 
 test("consulta por GET somente o ID assinado e retorna o estado verificado", async () => {
@@ -88,4 +90,17 @@ test("retorna erro recuperável para falhas de consulta ou resposta incompatíve
     const { post } = await loadRoute({ provider });
     assert.equal((await post(notification())).status, 502);
   }
+});
+
+test("classifies QA signature failures without exposing request values", async () => {
+  const { post, calls, warnings } = await loadRoute();
+  for (const [request, reason] of [
+    [new Request(endpoint, { method: "POST" }), "missing_header"],
+    [notification({ signature: "invalid" }), "invalid_format"],
+    [notification({ signature: "0".repeat(64) }), "signature_mismatch"],
+  ]) {
+    assert.equal((await post(request)).status, 401);
+    assert.deepEqual(warnings.at(-1), ["[mercado-pago-webhook] notification rejected", reason]);
+  }
+  assert.equal(calls.length, 0);
 });
