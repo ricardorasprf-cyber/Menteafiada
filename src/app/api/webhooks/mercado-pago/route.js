@@ -54,8 +54,15 @@ export async function POST(request) {
       return new Response(null, { status: 502 });
     }
 
+    let settlement;
+    if (process.env.MERCADO_PAGO_PIX_SETTLEMENT_QA_ENABLED === "1") {
+      const { settleQaPixOrder } = await import("@/lib/qaPix");
+      settlement = await settleQaPixOrder(order);
+    }
+
     return Response.json({
       mode: "qa",
+      settlement,
       status: order.status,
       statusDetail: order.status_detail ?? null,
     });
