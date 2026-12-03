@@ -21,6 +21,8 @@ export const plansCopy = {
   plans_creator_audience: ["Para professores, mentores e criadores de conteúdo","For teachers, mentors, and content creators","Para docentes, mentores y creadores de contenido","Pour les enseignants, mentors et créateurs de contenu"],
   plans_creator_note: ["Condição de fundador • Mais escolhido","Founding member offer • Most popular","Oferta para fundadores • Más elegido","Offre membre fondateur • Le plus choisi"],
   plans_popular: ["MAIS POPULAR • LANÇAMENTO","MOST POPULAR • LAUNCH","MÁS POPULAR • LANZAMIENTO","LE PLUS POPULAIRE • LANCEMENT"],
+  plans_qa_access_active: ["Educador Pro ativo", "Educator Pro active", "Educador Pro activo", "Enseignant Pro actif"],
+  plans_qa_access_until: ["Acesso válido até {date}.", "Access valid until {date}.", "Acceso válido hasta el {date}.", "Accès valable jusqu’au {date}."],
   plans_creator_cta: ["Assinar Educador Pro","Subscribe to Educator Pro","Suscribirse a Educador Pro","S’abonner à Enseignant Pro"],
   plans_feature_unlimited_quiz: ["Criação ilimitada de quizzes e avaliações interativas","Unlimited quizzes and interactive assessments","Quizzes y evaluaciones interactivas ilimitados","Quiz et évaluations interactives illimités"],
   plans_feature_300: ["Salas ao vivo para até 300 participantes simultâneos","Live rooms for up to 300 participants","Salas en directo de hasta 300 participantes","Salles en direct jusqu’à 300 participants"],

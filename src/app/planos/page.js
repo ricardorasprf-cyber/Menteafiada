@@ -253,6 +253,24 @@ export default function PlansPage() {
   const [billingCycle, setBillingCycle] = useState("annual"); // 'monthly' | 'annual'
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("pix");
+  const [qaAccess, setQaAccess] = useState(null);
+  const userId = isSignedIn ? user?.id : undefined;
+
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    fetch("/api/qa/payments", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setQaAccess({ userId, until: data?.plan === "creator_pro" ? data.accessUntil : null });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [userId]);
+
+  const qaAccessUntil = userId && qaAccess?.userId === userId ? qaAccess.until : null;
+  const qaAccessDate = qaAccessUntil ? new Date(qaAccessUntil) : null;
 
   // Sincroniza automaticamente com os preços configurados no Painel do Proprietário (subscription_plans)
   useEffect(() => {
@@ -331,6 +349,16 @@ export default function PlansPage() {
       />
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-8 space-y-12">
+        {qaAccessDate && Number.isFinite(qaAccessDate.getTime()) && (
+          <div role="status" className={`rounded-2xl border px-5 py-4 ${styles.card}`}>
+            <p className="font-bold">{t("plans_qa_access_active")}</p>
+            <p className="mt-1 text-sm">
+              {t("plans_qa_access_until", {
+                date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(qaAccessDate),
+              })}
+            </p>
+          </div>
+        )}
         {/* Faixa Promocional de Lançamento */}
         <div
           className={`rounded-2xl px-5 py-3 text-center text-xs md:text-sm font-extrabold tracking-wide flex flex-wrap items-center justify-center gap-2 ${styles.promoBanner}`}
