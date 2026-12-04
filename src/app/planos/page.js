@@ -350,13 +350,16 @@ export default function PlansPage() {
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-8 space-y-12">
         {qaAccessDate && Number.isFinite(qaAccessDate.getTime()) && (
-          <div role="status" className={`rounded-2xl border px-5 py-4 ${styles.card}`}>
-            <p className="font-bold">{t("plans_qa_access_active")}</p>
-            <p className="mt-1 text-sm">
-              {t("plans_qa_access_until", {
-                date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(qaAccessDate),
-              })}
-            </p>
+          <div role="status" className="flex items-start gap-4 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-5 text-emerald-950 shadow-sm sm:items-center sm:px-7">
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl font-bold text-white sm:size-12">✓</span>
+            <div className="min-w-0">
+              <p className="text-lg font-extrabold leading-tight sm:text-2xl">{t("plans_qa_access_active")}</p>
+              <p className="mt-1 text-sm font-semibold text-emerald-900 sm:text-base">
+                {t("plans_qa_access_until", {
+                  date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(qaAccessDate),
+                })}
+              </p>
+            </div>
           </div>
         )}
         {/* Faixa Promocional de Lançamento */}
