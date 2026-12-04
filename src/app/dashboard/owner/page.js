@@ -170,6 +170,7 @@ export default function OwnerDashboard() {
 
   const [currentSection, setCurrentSection] = useState("perfis");
   const [users, setUsers] = useState([]);
+  const [pixAccess, setPixAccess] = useState([]);
   const [plansConfig, setPlansConfig] = useState(DEFAULT_PLANS_CONFIG);
   const [transactions, setTransactions] = useState([]);
   const [savingPlans, setSavingPlans] = useState(false);
@@ -218,10 +219,12 @@ export default function OwnerDashboard() {
     try {
       const response = await fetch("/api/payments/owner", { cache: "no-store" });
       if (!response.ok) throw new Error("Extrato indispon?vel.");
-      const { transactions } = await response.json();
+      const { transactions, pixAccess: access = [] } = await response.json();
+      setPixAccess(access);
       setTransactions(transactions);
     } catch {
       setTransactions([]);
+      setPixAccess([]);
     } finally {
       setLoading(false);
     }
@@ -374,15 +377,35 @@ export default function OwnerDashboard() {
     student_free: 5,
   };
 
-  const filteredUsers = users
+  const accessByClerkId = new Map(pixAccess.map((access) => [access.clerk_id, access]));
+  const profileIds = new Set(users.map((profile) => profile.clerk_id || profile.id));
+  const visibleUsers = [
+    ...users,
+    ...pixAccess.filter((access) => !profileIds.has(access.clerk_id)).map((access) => ({
+      id: access.clerk_id,
+      clerk_id: access.clerk_id,
+      name: access.payer_name,
+      email: access.payer_email,
+      role: "participant",
+      accessOnly: true,
+    })),
+  ];
+
+  const effectiveRole = (profile) => {
+    const role = normalizeUserRole(profile.role);
+    if ((role === "student_free" || role === "student_pro") &&
+        accessByClerkId.has(profile.clerk_id || profile.id)) return "creator_pro";
+    return role;
+  };
+
+  const filteredUsers = visibleUsers
     .filter((u) => {
       if (activeTab === "all") return true;
-      const norm = normalizeUserRole(u.role);
-      return norm === activeTab;
+      return effectiveRole(u) === activeTab;
     })
     .sort((a, b) => {
-      const priorityA = rolePriority[normalizeUserRole(a.role)] || 6;
-      const priorityB = rolePriority[normalizeUserRole(b.role)] || 6;
+      const priorityA = rolePriority[effectiveRole(a)] || 6;
+      const priorityB = rolePriority[effectiveRole(b)] || 6;
       return priorityA - priorityB;
     });
 
@@ -399,21 +422,10 @@ export default function OwnerDashboard() {
     return t(age === 1 ? "owner_age_one" : "owner_age_years", { count: formatNumber(age) });
   };
 
-  const counts = {
-    all: users.length,
-    owner: users.filter((u) => normalizeUserRole(u.role) === "owner").length,
-    manager: users.filter((u) => normalizeUserRole(u.role) === "manager")
-      .length,
-    creator_pro: users.filter(
-      (u) => normalizeUserRole(u.role) === "creator_pro"
-    ).length,
-    student_pro: users.filter(
-      (u) => normalizeUserRole(u.role) === "student_pro"
-    ).length,
-    student_free: users.filter(
-      (u) => normalizeUserRole(u.role) === "student_free"
-    ).length,
-  };
+  const counts = { all: visibleUsers.length };
+  for (const role of ["owner", "manager", "creator_pro", "student_pro", "student_free"]) {
+    counts[role] = visibleUsers.filter((profile) => effectiveRole(profile) === role).length;
+  }
 
   // Indicadores Financeiros: Caixa Real (PIX/Cartão efetivados) vs. Projeção MRR
   const approvedTransactions = transactions.filter(
@@ -998,13 +1010,21 @@ export default function OwnerDashboard() {
                         const isDeleting = deletingId === u.id;
                         const isSavingRole = savingRoleId === u.id;
                         const normalizedRole = normalizeUserRole(u.role);
-                        const planBadge = getPlanBadgeDisplay(u.role);
+                        const planRole = effectiveRole(u);
+                        const planBadge = getPlanBadgeDisplay(planRole);
+                        const pixUntil = planRole === "creator_pro"
+                          ? accessByClerkId.get(u.clerk_id || u.id)?.access_until : null;
+                        const planLabel = pixUntil
+                          ? `${t("role_educator_pro")} • Pix • ${new Intl.DateTimeFormat(locale, {
+                              dateStyle: "short", timeZone: "America/Sao_Paulo",
+                            }).format(new Date(pixUntil))}`
+                          : planBadge.text;
 
                         return (
                           <tr
                             key={u.id}
                             className={`transition-colors ${getRoleRowStyle(
-                              u.role
+                              planRole
                             )}`}
                           >
                             <td className="py-4 px-5 font-semibold whitespace-nowrap">
@@ -1032,7 +1052,7 @@ export default function OwnerDashboard() {
                               <span
                                 className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${planBadge.cls}`}
                               >
-                                {planBadge.text}
+                                {planLabel}
                               </span>
                             </td>
 
@@ -1041,7 +1061,7 @@ export default function OwnerDashboard() {
                                 <select
                                   value={normalizedRole}
                                   aria-label={t("owner_role")}
-                                  disabled={isSavingRole}
+                                  disabled={isSavingRole || u.accessOnly}
                                   onChange={(e) =>
                                     handleRoleChange(u.id, e.target.value)
                                   }
@@ -1088,7 +1108,7 @@ export default function OwnerDashboard() {
                             </td>
 
                             <td className="py-4 px-5 text-right whitespace-nowrap">
-                              {!isSelf ? (
+                              {!isSelf && !u.accessOnly ? (
                                 <button
                                   type="button"
                                   disabled={isDeleting}

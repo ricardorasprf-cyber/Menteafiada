@@ -7,10 +7,28 @@ async function isOwner() {
 
 export async function GET() {
   if (!await isOwner()) return new Response(null, { status: 403 });
-  const { data, error } = await getPaymentsDatabase().from("payment_transactions")
+  const database = getPaymentsDatabase();
+  const { data, error } = await database.from("payment_transactions")
     .select("*").order("paid_at", { ascending: false }).limit(200);
   if (error) return new Response(null, { status: 503 });
-  return Response.json({ transactions: data });
+  const activeAccess = new Map();
+  const cutoff = new Date().toISOString();
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: charges, error: accessError } = await database.from("pix_charges")
+      .select("clerk_id, payer_name, payer_email, access_until")
+      .gt("access_until", cutoff)
+      .order("access_until", { ascending: false })
+      .order("reference")
+      .range(offset, offset + pageSize - 1);
+    if (accessError) return new Response(null, { status: 503 });
+    for (const charge of charges) {
+      if (!activeAccess.has(charge.clerk_id)) activeAccess.set(charge.clerk_id, charge);
+    }
+    if (charges.length < pageSize) break;
+  }
+
+  return Response.json({ transactions: data, pixAccess: [...activeAccess.values()] });
 }
 
 export async function PATCH(request) {
