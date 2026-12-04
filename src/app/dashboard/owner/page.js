@@ -357,8 +357,7 @@ export default function OwnerDashboard() {
     if (!confirmacao) return;
 
     setDeletingId(userItem.id);
-    const targetClerkId = userItem.clerk_id || userItem.id;
-    const res = await excluirPerfil(userItem.id, targetClerkId);
+    const res = await excluirPerfil(userItem.id);
 
     if (res.success) {
       setUsers((prev) => prev.filter((u) => u.id !== userItem.id));
@@ -1108,7 +1107,7 @@ export default function OwnerDashboard() {
                             </td>
 
                             <td className="py-4 px-5 text-right whitespace-nowrap">
-                              {!isSelf && !u.accessOnly ? (
+                              {!isSelf && !u.accessOnly && !accessByClerkId.has(u.clerk_id || u.id) ? (
                                 <button
                                   type="button"
                                   disabled={isDeleting}

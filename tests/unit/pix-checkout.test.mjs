@@ -6,11 +6,11 @@ import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 const source = await readFile(new URL("../../src/lib/pixCheckout.js", import.meta.url), "utf8");
 const reference = "11111111-2222-4333-8444-555555555555";
 
-async function load({ env = {}, fetch, rpc } = {}) {
+async function load({ env = {}, fetch, rpc, from } = {}) {
   const context = createContext({ process: { env }, fetch, AbortSignal });
   const checkout = new SourceTextModule(source, { context });
   await checkout.link(() => new SyntheticModule(["createClient"], function () {
-    this.setExport("createClient", () => ({ rpc }));
+    this.setExport("createClient", () => ({ rpc, from }));
   }, { context }));
   await checkout.evaluate();
   return checkout.namespace;
@@ -69,8 +69,17 @@ test("um 402 com ordem Pix terminal e sem valor pago é recuperado", async () =>
 
 test("a confirmação só envia à RPC uma ordem Pix creditada com valores coerentes", async () => {
   const calls = [];
+  const profiles = [];
   const api = await load({
     env: { NEXT_PUBLIC_SUPABASE_URL: "https://example.test", SUPABASE_SERVICE_ROLE_KEY: "synthetic" },
+    from: (table) => {
+      if (table === "pix_charges") return { select: () => ({ eq: () => ({ single: async () => ({ data: { clerk_id: "user_buyer", payer_name: "Buyer", payer_email: "buyer@example.test" } }) }) }) };
+      assert.equal(table, "profiles");
+      return { upsert: async (profile, options) => {
+        profiles.push([JSON.parse(JSON.stringify(profile)), JSON.parse(JSON.stringify(options))]);
+        return { error: null };
+      } };
+    },
     rpc: async (name, args) => {
       calls.push([name, args.p_amount]);
       return { data: calls.length === 1 ? "confirmed" : "already_confirmed" };
@@ -89,4 +98,7 @@ test("a confirmação só envia à RPC uma ordem Pix creditada com valores coere
   assert.equal(await api.settlePixOrder(order), "confirmed");
   assert.equal(await api.settlePixOrder(order), "already_confirmed");
   assert.deepEqual(calls, [["confirm_pix_charge", "1.00"], ["confirm_pix_charge", "1.00"]]);
+  assert.equal(profiles.length, 2);
+  assert.deepEqual(profiles[0], [{ clerk_id: "user_buyer", name: "Buyer", email: "buyer@example.test", role: "participant" }, { onConflict: "clerk_id", ignoreDuplicates: true }]);
+  assert.deepEqual(profiles[1], profiles[0]);
 });
