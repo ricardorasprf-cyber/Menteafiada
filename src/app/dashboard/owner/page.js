@@ -1074,7 +1074,7 @@ export default function OwnerDashboard() {
                             </td>
 
                             <td className="py-4 px-5 text-sm whitespace-nowrap">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-col items-start gap-2">
                                 {expanded && (
                                   <select
                                     value={selectedRecordId}
@@ -1090,6 +1090,7 @@ export default function OwnerDashboard() {
                                     ))}
                                   </select>
                                 )}
+                                {actionTarget ? (
                                 <select
                                   value={normalizedRole}
                                   aria-label={t("owner_role")}
@@ -1131,6 +1132,11 @@ export default function OwnerDashboard() {
                                     👑 {t("role_owner")}
                                   </option>
                                 </select>
+                                ) : (
+                                  <span className="max-w-52 whitespace-normal text-xs opacity-75">
+                                    {t("owner_select_record_to_edit")}
+                                  </span>
+                                )}
                                 {isSavingRole && (
                                   <span className="text-[11px] text-indigo-500 font-bold animate-pulse">
                                     {t("saving")}

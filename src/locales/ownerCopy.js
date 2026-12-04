@@ -45,6 +45,7 @@ export const ownerCopy = {
   owner_actions: ["Ações","Actions","Acciones","Actions"],
   owner_you: ["Você","You","Tú","Vous"],
   owner_protected: ["Protegido","Protected","Protegido","Protégé"],
+  owner_select_record_to_edit: ["Selecione um registro para editar a atribuição.", "Select a record to edit its role.", "Selecciona un registro para editar su rol.", "Sélectionnez un profil pour modifier son rôle."],
   owner_select_record: ["Selecionar registro", "Select record", "Seleccionar registro", "Sélectionner un profil"],
   owner_show_records: ["Ver registros", "Show records", "Ver registros", "Afficher les profils"],
   owner_hide_records: ["Ocultar registros", "Hide records", "Ocultar registros", "Masquer les profils"],
