@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { pixAccessChangedEvent } from "@/lib/usePixPlan";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const PLANS_THEMES = {
@@ -253,20 +254,27 @@ export default function PlansPage() {
   const [plans, setPlans] = useState(INITIAL_PLANS_DATA);
   const [billingCycle, setBillingCycle] = useState("annual"); // 'monthly' | 'annual'
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [pixEnabled, setPixEnabled] = useState(false);
+  const [pixAccount, setPixAccount] = useState(null);
+  const userId = isSignedIn ? user?.id : undefined;
+  const pixEnabled = Boolean(userId && pixAccount?.userId === userId && pixAccount.enabled);
+  const accessUntil = userId && pixAccount?.userId === userId ? pixAccount.accessUntil : null;
+  const pixAccessDate = accessUntil ? new Date(accessUntil) : null;
   const [pix, setPix] = useState(null);
   const [pixBusy, setPixBusy] = useState(false);
   const [pixError, setPixError] = useState("");
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
     const controller = new AbortController();
     fetch("/api/payments/pix", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
-      .then((data) => setPixEnabled(data?.enabled === true))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setPixAccount({ userId, enabled: data?.enabled === true, accessUntil: data?.accessUntil });
+      })
       .catch(() => {});
     return () => controller.abort();
-  }, [user?.id]);
+  }, [userId]);
 
   const annualTotal = (plan) => plan.annualTotal ?? plan.annualPrice * 12;
   const canPayPix = pixEnabled && selectedPlan?.id === "creator_pro" && billingCycle === "annual";
@@ -289,7 +297,13 @@ export default function PlansPage() {
         return;
       }
       if (!response.ok) throw new Error();
-      setPix(await response.json());
+      const result = await response.json();
+      setPix(result);
+      if (result.status === "paid") {
+        setPixAccount((current) => current?.userId === userId
+          ? { ...current, accessUntil: result.accessUntil } : current);
+        window.dispatchEvent(new Event(pixAccessChangedEvent));
+      }
     } catch {
       setPixError(t("plans_pix_error"));
     } finally {
@@ -377,6 +391,19 @@ export default function PlansPage() {
       />
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-8 space-y-12">
+        {pixAccessDate && Number.isFinite(pixAccessDate.getTime()) && (
+          <div role="status" className="flex items-start gap-4 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-5 text-emerald-950 shadow-sm sm:items-center sm:px-7">
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl font-bold text-white sm:size-12">✓</span>
+            <div className="min-w-0">
+              <p className="text-lg font-extrabold leading-tight sm:text-2xl">{t("plans_pix_access_active")}</p>
+              <p className="mt-1 text-sm font-semibold text-emerald-900 sm:text-base">
+                {t("plans_pix_access_until", {
+                  date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(pixAccessDate),
+                })}
+              </p>
+            </div>
+          </div>
+        )}
         {/* Faixa Promocional de Lançamento */}
         <div
           className={`rounded-2xl px-5 py-3 text-center text-xs md:text-sm font-extrabold tracking-wide flex flex-wrap items-center justify-center gap-2 ${styles.promoBanner}`}
