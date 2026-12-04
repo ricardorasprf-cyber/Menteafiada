@@ -55,7 +55,9 @@ export async function POST(request) {
       if (error || !charge) throw error ?? new Error("Cobrança indisponível.");
     }
 
-    const order = await requestPixOrder(charge);
+    const deviceId = typeof body.deviceId === "string" && /^[A-Za-z0-9._~+\/=-]{1,256}$/.test(body.deviceId)
+      ? body.deviceId : undefined;
+    const order = await requestPixOrder(charge, deviceId);
     if (!charge.order_id) {
       const { error: bindError } = await db.from("pix_charges").update({ order_id: order.id })
         .eq("reference", charge.reference).is("order_id", null);

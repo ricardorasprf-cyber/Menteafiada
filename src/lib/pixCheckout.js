@@ -48,7 +48,7 @@ export async function settlePixOrder(order) {
   return data;
 }
 
-export async function requestPixOrder(charge) {
+export async function requestPixOrder(charge, deviceId) {
   const token = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error("Credencial do Pix indisponível.");
   const headers = { Authorization: `Bearer ${token}` };
@@ -58,10 +58,16 @@ export async function requestPixOrder(charge) {
     ? await fetch(`${ordersUrl}/${encodeURIComponent(charge.order_id)}`, options)
     : await fetch(ordersUrl, {
         ...options, method: "POST",
-        headers: { ...headers, "Content-Type": "application/json", "X-Idempotency-Key": charge.reference },
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": charge.reference,
+          ...(deviceId ? { "X-meli-session-id": deviceId } : {}),
+        },
         body: JSON.stringify({
           type: "online", processing_mode: "automatic", external_reference: charge.reference,
           total_amount: amount, payer: { email: charge.payer_email },
+          items: [{ title: "Educador Pro anual", quantity: 1, unit_price: amount }],
           transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" } }] },
         }),
       });
