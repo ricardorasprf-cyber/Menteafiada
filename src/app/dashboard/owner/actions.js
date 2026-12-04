@@ -1,10 +1,11 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
+import { getPaymentsDatabase } from "@/lib/pixCheckout";
 import { supabase } from "@/lib/supabase";
 import { createClerkClient } from "@clerk/nextjs/server";
 
-export async function excluirPerfil(profileId, targetClerkId) {
+export async function excluirPerfil(profileId) {
   try {
     const { userId, sessionClaims } = await auth();
 
@@ -17,10 +18,23 @@ export async function excluirPerfil(profileId, targetClerkId) {
       return { success: false, error: "Ação não permitida. Apenas Proprietários podem excluir contas." };
     }
 
+    const database = getPaymentsDatabase();
+    const { data: profile, error: profileError } = await database.from("profiles")
+      .select("id, clerk_id").eq("id", profileId).maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile) return { success: false, error: "Perfil indisponível." };
+    const targetClerkId = profile.clerk_id || profile.id;
+
     // 2. Proteção contra auto-exclusão
     if (userId === targetClerkId) {
       return { success: false, error: "Você não pode excluir a sua própria conta de Proprietário." };
     }
+
+    const { data: protectedCharges, error: chargeError } = await database.from("pix_charges")
+      .select("reference").eq("clerk_id", targetClerkId)
+      .or(`pending.eq.true,access_until.gt.${new Date().toISOString()}`).limit(1);
+    if (chargeError) throw chargeError;
+    if (protectedCharges.length) return { success: false, error: "Perfil com Pix pendente ou vigente." };
 
     // 3. Exclui o registro da tabela profiles do Supabase
     const { error: dbError } = await supabase

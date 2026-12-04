@@ -40,11 +40,21 @@ export async function settlePixOrder(order) {
       (order.total_paid_amount != null && Number(order.total_paid_amount) !== Number(paid))) {
     return "amount_mismatch";
   }
-  const { data, error } = await getPaymentsDatabase().rpc("confirm_pix_charge", {
+  const database = getPaymentsDatabase();
+  const { data, error } = await database.rpc("confirm_pix_charge", {
     p_reference: order.external_reference, p_order_id: order.id,
     p_payment_id: payment.id, p_amount: paid,
   });
   if (error) throw error;
+  if (data === "confirmed" || data === "already_confirmed") {
+    const { data: charge, error: lookupError } = await database.from("pix_charges")
+      .select("clerk_id, payer_name, payer_email").eq("reference", order.external_reference).single();
+    if (lookupError || !charge) throw lookupError ?? new Error("Missing confirmed charge");
+    const { error: profileError } = await database.from("profiles").upsert({
+      clerk_id: charge.clerk_id, name: charge.payer_name, email: charge.payer_email, role: "participant",
+    }, { onConflict: "clerk_id", ignoreDuplicates: true });
+    if (profileError) throw profileError;
+  }
   return data;
 }
 
