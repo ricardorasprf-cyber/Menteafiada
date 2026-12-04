@@ -6,6 +6,8 @@ export const plansCopy = {
   plans_pix_code: ["Pix Copia e Cola", "Pix copy-and-paste code", "Código Pix para copiar", "Code Pix à copier"],
   plans_pix_manual_copy: ["Selecione o código para copiá-lo manualmente.", "Select the code to copy it manually.", "Selecciona el código para copiarlo manualmente.", "Sélectionnez le code pour le copier manuellement."],
   plans_pix_copy: ["Copiar código Pix", "Copy Pix code", "Copiar código Pix", "Copier le code Pix"],
+  plans_pix_access_active: ["Educador Pro ativo", "Educator Pro active", "Educador Pro activo", "Enseignant Pro actif"],
+  plans_pix_access_until: ["Acesso válido até {date}.", "Access valid until {date}.", "Acceso válido hasta el {date}.", "Accès valable jusqu’au {date}."],
   plans_pix_paid: ["Pix confirmado. Educador Pro ativo até {date}.", "Pix confirmed. Educator Pro is active until {date}.", "Pix confirmado. Educador Pro activo hasta el {date}.", "Pix confirmé. Éducateur Pro actif jusqu’au {date}."],
   plans_pix_closed: ["A cobrança foi encerrada. Você pode gerar um novo Pix.", "The charge is closed. You can create a new Pix payment.", "El cobro se cerró. Puedes generar un nuevo Pix.", "Le paiement est clos. Vous pouvez créer un nouveau Pix."],
   plans_pix_failed: ["O Mercado Pago não conseguiu gerar o Pix. Nenhum valor foi pago nesta tentativa.", "Mercado Pago could not create the Pix payment. No amount was paid on this attempt.", "Mercado Pago no pudo generar el Pix. No se pagó ningún importe en este intento.", "Mercado Pago n’a pas pu générer le paiement Pix. Aucun montant n’a été payé pour cette tentative."],

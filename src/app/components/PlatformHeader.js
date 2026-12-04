@@ -20,6 +20,7 @@ import {
 } from '@clerk/nextjs';
 import { useTheme } from '@/app/components/ThemeProvider';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { usePixPlan } from '@/lib/usePixPlan';
 import { LANGUAGES } from '@/locales/interfaceCopy';
 
 const HEADER_THEMES = {
@@ -134,9 +135,11 @@ export default function PlatformHeader() {
     user?.unsafeMetadata?.plan_tier ||
     'free';
 
+  const effectivePlan = usePixPlan(user?.id, userRole, planTier);
+  const isPixEducator = effectivePlan.key === 'creator_pro';
   const isOwner = userRole === 'owner';
   const isManager = userRole === 'manager' || isOwner;
-  const isEducator = [
+  const isEducator = isPixEducator || [
     'educator',
     'teacher',
     'creator',
@@ -147,7 +150,7 @@ export default function PlatformHeader() {
   ].includes(userRole);
 
   const isPaidPlan =
-    isOwner ||
+    isPixEducator || isOwner ||
     ['student_pro', 'creator_pro', 'institutional'].includes(planTier) ||
     ['creator_pro', 'student_pro', 'manager'].includes(userRole);
 
@@ -189,7 +192,7 @@ export default function PlatformHeader() {
     };
   };
 
-  const roleBadge = getRoleBadgeInfo(userRole, planTier);
+  const roleBadge = getRoleBadgeInfo(userRole, isPixEducator ? "creator_pro" : planTier);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
