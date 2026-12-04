@@ -14,6 +14,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabase";
@@ -279,6 +280,7 @@ export default function PlansPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           expectedCents: Math.round(annualTotal(selectedPlan) * 100),
+          deviceId: window.MP_DEVICE_SESSION_ID,
           orderId: pix?.status === "pending" ? pix.orderId : undefined,
         }),
       });
@@ -633,6 +635,10 @@ export default function PlansPage() {
           </div>
         </section>
       </div>
+
+      {canPayPix && (
+        <Script src="https://www.mercadopago.com/v2/security.js" strategy="afterInteractive" view="checkout" />
+      )}
 
       {/* Modal de Pré-Checkout */}
       {selectedPlan && (

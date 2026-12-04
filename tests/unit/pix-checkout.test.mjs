@@ -21,16 +21,20 @@ test("a emissão usa o valor persistido e mantém a chave idempotente na repeti�
   const api = await load({
     env: { MERCADO_PAGO_ACCESS_TOKEN: "synthetic" },
     fetch: async (url, options) => {
-      requests.push([url, options.headers["X-Idempotency-Key"], JSON.parse(options.body)]);
+      requests.push([url, options.headers["X-Idempotency-Key"], JSON.parse(options.body), options.headers["X-meli-session-id"]]);
       return { ok: true, json: async () => ({ id: "ORDTEST", external_reference: reference, total_amount: "1.00" }) };
     },
   });
   const charge = { reference, amount: "1.00", payer_email: "buyer@example.test" };
-  await api.requestPixOrder(charge);
-  await api.requestPixOrder(charge);
+  await api.requestPixOrder(charge, "synthetic-device");
+  await api.requestPixOrder(charge, "synthetic-device");
   assert.deepEqual(requests[0], requests[1]);
   assert.equal(requests[0][1], reference);
+  assert.equal(requests[0][3], "synthetic-device");
+  await api.requestPixOrder(charge);
+  assert.equal(requests[2][3], undefined);
   assert.equal(requests[0][2].total_amount, "1.00");
+  assert.deepEqual(requests[0][2].items, [{ title: "Educador Pro anual", quantity: 1, unit_price: "1.00" }]);
   assert.equal(requests[0][2].transactions.payments[0].amount, "1.00");
 });
 
