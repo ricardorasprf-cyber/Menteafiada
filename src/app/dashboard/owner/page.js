@@ -179,6 +179,7 @@ export default function OwnerDashboard() {
   const [deletingId, setDeletingId] = useState(null);
   const [savingRoleId, setSavingRoleId] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
+  const [expandedEmail, setExpandedEmail] = useState(null);
 
   useEffect(() => {
     fetchInitialData();
@@ -397,15 +398,30 @@ export default function OwnerDashboard() {
     return role;
   };
 
-  const filteredUsers = visibleUsers
-    .filter((u) => {
-      if (activeTab === "all") return true;
-      return effectiveRole(u) === activeTab;
-    })
-    .sort((a, b) => {
-      const priorityA = rolePriority[effectiveRole(a)] || 6;
-      const priorityB = rolePriority[effectiveRole(b)] || 6;
-      return priorityA - priorityB;
+  const compareProfiles = (a, b) =>
+    (rolePriority[effectiveRole(a)] || 6) - (rolePriority[effectiveRole(b)] || 6) ||
+    Number(accessByClerkId.has(b.clerk_id || b.id)) - Number(accessByClerkId.has(a.clerk_id || a.id));
+
+  const groupsByEmail = new Map();
+  for (const profile of visibleUsers) {
+    const email = profile.email?.trim().toLowerCase();
+    const key = email ? "email:" + email : "profile:" + profile.id;
+    if (!groupsByEmail.has(key)) groupsByEmail.set(key, []);
+    groupsByEmail.get(key).push(profile);
+  }
+
+  const groups = [...groupsByEmail].map(([key, members]) => {
+    const [primary] = [...members].sort(compareProfiles);
+    return { key, primary, members };
+  }).sort((a, b) => compareProfiles(a.primary, b.primary));
+
+  const filteredUsers = groups
+    .filter(({ primary }) => activeTab === "all" || effectiveRole(primary) === activeTab)
+    .flatMap(({ key, primary, members }) => {
+      const grouped = members.length > 1;
+      const summary = { key, user: primary, grouped, members };
+      if (!grouped || expandedEmail !== key) return [summary];
+      return [summary, ...members.map((user) => ({ key: "member:" + user.id, user, detail: true }))];
     });
 
   const formatAgeFromBirthdate = (dateString) => {
@@ -421,9 +437,9 @@ export default function OwnerDashboard() {
     return t(age === 1 ? "owner_age_one" : "owner_age_years", { count: formatNumber(age) });
   };
 
-  const counts = { all: visibleUsers.length };
+  const counts = { all: groups.length };
   for (const role of ["owner", "manager", "creator_pro", "student_pro", "student_free"]) {
-    counts[role] = visibleUsers.filter((profile) => effectiveRole(profile) === role).length;
+    counts[role] = groups.filter(({ primary }) => effectiveRole(primary) === role).length;
   }
 
   // Indicadores Financeiros: Caixa Real (PIX/Cartão efetivados) vs. Projeção MRR
@@ -707,7 +723,7 @@ export default function OwnerDashboard() {
                 <p className="text-3xl font-black text-amber-500">
                   {formatNumber(activePaidAccounts)}{" "}
                   <span className="text-sm font-bold opacity-70">
-                    / {formatNumber(users.length)}
+                    / {formatNumber(counts.all)}
                   </span>
                 </p>
                 <span className="text-xs opacity-70 block">
@@ -1001,11 +1017,11 @@ export default function OwnerDashboard() {
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${styles.tableDivider}`}>
-                      {filteredUsers.map((u) => {
+                      {filteredUsers.map(({ user: u, key, grouped, members, detail }) => {
                         const isSelf =
                           currentUserId &&
-                          (u.clerk_id === currentUserId ||
-                            u.id === currentUserId);
+                          (grouped ? members : [u]).some((profile) =>
+                            profile.clerk_id === currentUserId || profile.id === currentUserId);
                         const isDeleting = deletingId === u.id;
                         const isSavingRole = savingRoleId === u.id;
                         const normalizedRole = normalizeUserRole(u.role);
@@ -1021,13 +1037,16 @@ export default function OwnerDashboard() {
 
                         return (
                           <tr
-                            key={u.id}
+                            key={key}
                             className={`transition-colors ${getRoleRowStyle(
                               planRole
                             )}`}
                           >
                             <td className="py-4 px-5 font-semibold whitespace-nowrap">
                               {u.name || t("owner_no_name")}
+                              {detail && (
+                                <span className="block mt-1 text-[11px] font-mono opacity-70">{u.clerk_id || u.id}</span>
+                              )}
                               {isSelf && (
                                 <span className="ml-2 text-[10px] bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded-full font-bold">
                                   {t("owner_you")}
@@ -1059,8 +1078,8 @@ export default function OwnerDashboard() {
                               <div className="flex items-center gap-2">
                                 <select
                                   value={normalizedRole}
-                                  aria-label={t("owner_role")}
-                                  disabled={isSavingRole || u.accessOnly}
+                                  aria-label={detail ? t("owner_role") + " · " + (u.clerk_id || u.id) : t("owner_role")}
+                                  disabled={grouped || isSavingRole || u.accessOnly}
                                   onChange={(e) =>
                                     handleRoleChange(u.id, e.target.value)
                                   }
@@ -1107,13 +1126,24 @@ export default function OwnerDashboard() {
                             </td>
 
                             <td className="py-4 px-5 text-right whitespace-nowrap">
-                              {!isSelf && !u.accessOnly && !accessByClerkId.has(u.clerk_id || u.id) ? (
+                              {grouped ? (
+                                <button
+                                  type="button"
+                                  aria-expanded={expandedEmail === key}
+                                  aria-label={t(expandedEmail === key ? "owner_hide_records" : "owner_show_records") + " · " + u.email}
+                                  onClick={() => setExpandedEmail(expandedEmail === key ? null : key)}
+                                  className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold hover:opacity-75"
+                                >
+                                  {t(expandedEmail === key ? "owner_hide_records" : "owner_show_records")} ({formatNumber(members.length)})
+                                </button>
+                              ) : !isSelf && !u.accessOnly && !accessByClerkId.has(u.clerk_id || u.id) ? (
                                 <button
                                   type="button"
                                   disabled={isDeleting}
                                   onClick={() => handleDeleteUser(u)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition disabled:opacity-50 cursor-pointer"
                                   title={t("owner_delete_title")}
+                                  aria-label={detail ? t("owner_delete") + " · " + (u.clerk_id || u.id) : undefined}
                                 >
                                   <span>🗑️</span>
                                   <span>

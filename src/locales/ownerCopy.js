@@ -45,6 +45,8 @@ export const ownerCopy = {
   owner_actions: ["Ações","Actions","Acciones","Actions"],
   owner_you: ["Você","You","Tú","Vous"],
   owner_protected: ["Protegido","Protected","Protegido","Protégé"],
+  owner_show_records: ["Ver registros", "Show records", "Ver registros", "Afficher les profils"],
+  owner_hide_records: ["Ocultar registros", "Hide records", "Ocultar registros", "Masquer les profils"],
   owner_all: ["Todos","All","Todos","Tous"],
   owner_owners: ["Proprietários","Owners","Propietarios","Propriétaires"],
   owner_institutional: ["Institucional","Institutional","Institucional","Établissement"],
