@@ -42,7 +42,21 @@ async function loadRoute({ env = {}, provider } = {}) {
       return provider?.() ?? Response.json({ id: orderId, status: "action_required", status_detail: "waiting_transfer" });
     },
   });
-  const route = new SourceTextModule(source, { context });
+  const route = new SourceTextModule(source, {
+    context,
+    importModuleDynamically: async (specifier) => {
+      assert.equal(specifier, "@/lib/pixCheckout");
+      const settlement = new SyntheticModule(["settlePixOrder"], function () {
+        this.setExport("settlePixOrder", async (order) => {
+          assert.equal(order.id, orderId);
+          return "ignored";
+        });
+      }, { context });
+      await settlement.link(() => {});
+      await settlement.evaluate();
+      return settlement;
+    },
+  });
   await route.link((specifier) => {
     assert.equal(specifier, "node:crypto");
     return new SyntheticModule(["createHmac", "timingSafeEqual"], function () {
@@ -75,4 +89,22 @@ test("classifica rejeições em produção sem registrar valores da requisição
   assert.deepEqual(warnings, ["missing_header", "invalid_format", "signature_mismatch"]
     .map((reason) => ["[mercado-pago-webhook] notification rejected", reason]));
   assert.equal(calls.length, 0);
+});
+
+test("aceita IDs de order assinados em minusculas e consulta o ID original", async () => {
+  const { post, calls } = await loadRoute({ env: {
+    VERCEL_ENV: "production",
+    MERCADO_PAGO_PIX_ENABLED: "1",
+    MERCADO_PAGO_WEBHOOK_SECRET: secret,
+    MERCADO_PAGO_ACCESS_TOKEN: "synthetic-production-token",
+  } });
+  const canonicalSignature = createHmac("sha256", secret)
+    .update(`id:${orderId.toLowerCase()};request-id:${requestId};ts:${timestamp};`)
+    .digest("hex");
+
+  for (const request of [notification({ signature: canonicalSignature }), notification()]) {
+    assert.equal((await post(request)).status, 200);
+  }
+  assert.equal((await post(notification({ signature: canonicalSignature, url: endpoint.replace(orderId, "ORDOTHER") }))).status, 401);
+  assert.deepEqual(calls.map(({ url }) => url), Array(2).fill(`https://api.mercadopago.com/v1/orders/${orderId}`));
 });

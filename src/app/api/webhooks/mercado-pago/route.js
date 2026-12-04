@@ -14,9 +14,14 @@ function signatureFailure(request, orderId, secret) {
     return "invalid_format";
   }
 
-  const manifest = `id:${orderId};request-id:${requestId};ts:${timestamp};`;
-  const expected = createHmac("sha256", secret).update(manifest).digest();
-  return timingSafeEqual(expected, Buffer.from(digest, "hex")) ? null : "signature_mismatch";
+  const received = Buffer.from(digest, "hex");
+  // Order IDs can be signed in lowercase while the API still returns the original ID.
+  const matches = [orderId.toLowerCase(), orderId].some((signedId) => {
+    const manifest = `id:${signedId};request-id:${requestId};ts:${timestamp};`;
+    const expected = createHmac("sha256", secret).update(manifest).digest();
+    return timingSafeEqual(expected, received);
+  });
+  return matches ? null : "signature_mismatch";
 }
 
 export async function POST(request) {
