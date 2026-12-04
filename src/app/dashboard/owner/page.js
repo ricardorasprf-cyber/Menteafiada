@@ -180,6 +180,7 @@ export default function OwnerDashboard() {
   const [savingRoleId, setSavingRoleId] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
   const [expandedEmail, setExpandedEmail] = useState(null);
+  const [selectedRecordId, setSelectedRecordId] = useState("");
 
   useEffect(() => {
     fetchInitialData();
@@ -415,14 +416,8 @@ export default function OwnerDashboard() {
     return { key, primary, members };
   }).sort((a, b) => compareProfiles(a.primary, b.primary));
 
-  const filteredUsers = groups
-    .filter(({ primary }) => activeTab === "all" || effectiveRole(primary) === activeTab)
-    .flatMap(({ key, primary, members }) => {
-      const grouped = members.length > 1;
-      const summary = { key, user: primary, grouped, members };
-      if (!grouped || expandedEmail !== key) return [summary];
-      return [summary, ...members.map((user) => ({ key: "member:" + user.id, user, detail: true }))];
-    });
+  const filteredUsers = groups.filter(({ primary }) =>
+    activeTab === "all" || effectiveRole(primary) === activeTab);
 
   const formatAgeFromBirthdate = (dateString) => {
     if (!dateString) return t("owner_no_value");
@@ -1017,14 +1012,21 @@ export default function OwnerDashboard() {
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${styles.tableDivider}`}>
-                      {filteredUsers.map(({ user: u, key, grouped, members, detail }) => {
+                      {filteredUsers.map(({ primary: u, key, members }) => {
+                        const grouped = members.length > 1;
+                        const expanded = grouped && expandedEmail === key;
+                        const actionTarget = grouped
+                          ? (expanded ? members.find((profile) => profile.id === selectedRecordId) : undefined)
+                          : u;
+                        const targetIsSelf = Boolean(currentUserId && actionTarget &&
+                          [actionTarget.clerk_id, actionTarget.id].includes(currentUserId));
                         const isSelf =
                           currentUserId &&
                           (grouped ? members : [u]).some((profile) =>
                             profile.clerk_id === currentUserId || profile.id === currentUserId);
-                        const isDeleting = deletingId === u.id;
-                        const isSavingRole = savingRoleId === u.id;
-                        const normalizedRole = normalizeUserRole(u.role);
+                        const isDeleting = deletingId === actionTarget?.id;
+                        const isSavingRole = savingRoleId === actionTarget?.id;
+                        const normalizedRole = normalizeUserRole(actionTarget?.role ?? u.role);
                         const planRole = effectiveRole(u);
                         const planBadge = getPlanBadgeDisplay(planRole);
                         const pixUntil = planRole === "creator_pro"
@@ -1044,9 +1046,6 @@ export default function OwnerDashboard() {
                           >
                             <td className="py-4 px-5 font-semibold whitespace-nowrap">
                               {u.name || t("owner_no_name")}
-                              {detail && (
-                                <span className="block mt-1 text-[11px] font-mono opacity-70">{u.clerk_id || u.id}</span>
-                              )}
                               {isSelf && (
                                 <span className="ml-2 text-[10px] bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded-full font-bold">
                                   {t("owner_you")}
@@ -1076,12 +1075,27 @@ export default function OwnerDashboard() {
 
                             <td className="py-4 px-5 text-sm whitespace-nowrap">
                               <div className="flex items-center gap-2">
+                                {expanded && (
+                                  <select
+                                    value={selectedRecordId}
+                                    aria-label={t("owner_select_record")}
+                                    onChange={(event) => setSelectedRecordId(event.target.value)}
+                                    className={`max-w-52 rounded-xl border px-2 py-1.5 text-xs ${styles.roleSelect}`}
+                                  >
+                                    <option value="">{t("owner_select_record")}</option>
+                                    {members.map((profile) => (
+                                      <option key={profile.id} value={profile.id}>
+                                        {profile.name || t("owner_no_name")} · {profile.clerk_id || profile.id}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                                 <select
                                   value={normalizedRole}
-                                  aria-label={detail ? t("owner_role") + " · " + (u.clerk_id || u.id) : t("owner_role")}
-                                  disabled={grouped || isSavingRole || u.accessOnly}
+                                  aria-label={t("owner_role")}
+                                  disabled={!actionTarget || isSavingRole || actionTarget.accessOnly}
                                   onChange={(e) =>
-                                    handleRoleChange(u.id, e.target.value)
+                                    actionTarget && handleRoleChange(actionTarget.id, e.target.value)
                                   }
                                   className={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 transition cursor-pointer disabled:opacity-50 ${styles.roleSelect}`}
                                 >
@@ -1129,21 +1143,24 @@ export default function OwnerDashboard() {
                               {grouped ? (
                                 <button
                                   type="button"
-                                  aria-expanded={expandedEmail === key}
+                                  aria-expanded={expanded}
                                   aria-label={t(expandedEmail === key ? "owner_hide_records" : "owner_show_records") + " · " + u.email}
-                                  onClick={() => setExpandedEmail(expandedEmail === key ? null : key)}
+                                  onClick={() => {
+                                    setExpandedEmail(expanded ? null : key);
+                                    setSelectedRecordId("");
+                                  }}
                                   className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold hover:opacity-75"
                                 >
                                   {t(expandedEmail === key ? "owner_hide_records" : "owner_show_records")} ({formatNumber(members.length)})
                                 </button>
-                              ) : !isSelf && !u.accessOnly && !accessByClerkId.has(u.clerk_id || u.id) ? (
+                              ) : null}
+                              {actionTarget && (!targetIsSelf && !actionTarget.accessOnly && !accessByClerkId.has(actionTarget.clerk_id || actionTarget.id) ? (
                                 <button
                                   type="button"
                                   disabled={isDeleting}
-                                  onClick={() => handleDeleteUser(u)}
+                                  onClick={() => handleDeleteUser(actionTarget)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition disabled:opacity-50 cursor-pointer"
                                   title={t("owner_delete_title")}
-                                  aria-label={detail ? t("owner_delete") + " · " + (u.clerk_id || u.id) : undefined}
                                 >
                                   <span>🗑️</span>
                                   <span>
@@ -1154,7 +1171,7 @@ export default function OwnerDashboard() {
                                 <span className="text-[11px] opacity-50 italic">
                                   {t("owner_protected")}
                                 </span>
-                              )}
+                              ))}
                             </td>
                           </tr>
                         );
