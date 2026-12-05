@@ -9,18 +9,36 @@ export function getPaymentsDatabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+export function isPixSimulationEnabled() {
+  return process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "qa/pix-ciclos-preview" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://gnbrajhnsvfyeswotbxp.supabase.co" &&
+    process.env.CLERK_SECRET_KEY?.startsWith("sk_test_");
+}
+
 export function isPixCheckoutEnabled() {
+  if (isPixSimulationEnabled()) return true;
   return process.env.VERCEL_ENV === "production" && process.env.MERCADO_PAGO_PIX_ENABLED === "1";
 }
 
 export async function getPixAccess(userId) {
-  if (!isPixCheckoutEnabled()) return null;
-  const { data, error } = await getPaymentsDatabase().from("pix_charges")
-    .select("access_until").eq("clerk_id", userId)
-    .gt("access_until", new Date().toISOString())
+  return (await getPixEntitlement(userId))?.access_until ?? null;
+}
+
+export async function getPixEntitlement(userId) {
+  const db = getPaymentsDatabase();
+  const cutoff = new Date().toISOString();
+  const query = (columns) => db.from("pix_charges")
+    .select(columns).eq("clerk_id", userId).gt("access_until", cutoff)
     .order("access_until", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await query("plan_id, billing_cycle, access_until");
+  if (error?.code === "42703") {
+    const legacy = await query("access_until");
+    if (legacy.error) throw legacy.error;
+    return legacy.data && { ...legacy.data, plan_id: "creator_pro", billing_cycle: "annual" };
+  }
   if (error) throw error;
-  return data?.access_until ?? null;
+  return data;
 }
 
 export async function settlePixOrder(order) {
@@ -40,25 +58,40 @@ export async function settlePixOrder(order) {
       (order.total_paid_amount != null && Number(order.total_paid_amount) !== Number(paid))) {
     return "amount_mismatch";
   }
-  const database = getPaymentsDatabase();
-  const { data, error } = await database.rpc("confirm_pix_charge", {
+  const { data, error } = await getPaymentsDatabase().rpc("confirm_pix_charge", {
     p_reference: order.external_reference, p_order_id: order.id,
     p_payment_id: payment.id, p_amount: paid,
   });
   if (error) throw error;
-  if (data === "confirmed" || data === "already_confirmed") {
-    const { data: charge, error: lookupError } = await database.from("pix_charges")
-      .select("clerk_id, payer_name, payer_email").eq("reference", order.external_reference).single();
-    if (lookupError || !charge) throw lookupError ?? new Error("Missing confirmed charge");
-    const { error: profileError } = await database.from("profiles").upsert({
-      clerk_id: charge.clerk_id, name: charge.payer_name, email: charge.payer_email, role: "participant",
-    }, { onConflict: "clerk_id", ignoreDuplicates: true });
-    if (profileError) throw profileError;
-  }
   return data;
 }
 
 export async function requestPixOrder(charge, deviceId) {
+  if (isPixSimulationEnabled()) {
+    const amount = Number(charge.amount).toFixed(2);
+    const suffix = charge.reference.replaceAll("-", "").toUpperCase();
+    const id = "ORDQA" + suffix;
+    const status = charge.order_id ? "processed" : "action_required";
+    const statusDetail = charge.order_id ? "accredited" : "waiting_transfer";
+    return {
+      id,
+      status,
+      status_detail: statusDetail,
+      currency_id: "BRL",
+      external_reference: charge.reference,
+      total_amount: amount,
+      total_paid_amount: charge.order_id ? amount : "0.00",
+      transactions: {
+        payments: [{
+          id: "PAYQA" + suffix,
+          amount,
+          status,
+          status_detail: statusDetail,
+          payment_method: { id: "pix", type: "bank_transfer", qr_code: "SIMULAÇÃO QA — SEM COBRANÇA" },
+        }],
+      },
+    };
+  }
   const token = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error("Credencial do Pix indisponível.");
   const headers = { Authorization: `Bearer ${token}` };
@@ -77,7 +110,12 @@ export async function requestPixOrder(charge, deviceId) {
         body: JSON.stringify({
           type: "online", processing_mode: "automatic", external_reference: charge.reference,
           total_amount: amount, payer: { email: charge.payer_email },
-          items: [{ title: "Educador Pro anual", quantity: 1, unit_price: amount }],
+          items: [{
+            title: (charge.plan_id === "student_pro" ? "Aluno Pro" : "Educador Pro") +
+              (charge.billing_cycle === "monthly" ? " mensal" : " anual"),
+            quantity: 1,
+            unit_price: amount,
+          }],
           transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" } }] },
         }),
       });

@@ -1,3 +1,13 @@
+if (process.env.VERCEL === "1" && (
+  process.env.VERCEL_ENV !== "preview" ||
+  process.env.VERCEL_GIT_COMMIT_REF !== "qa/pix-ciclos-preview" ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://gnbrajhnsvfyeswotbxp.supabase.co" ||
+  !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_") ||
+  !process.env.CLERK_SECRET_KEY?.startsWith("sk_test_") ||
+  !process.env.SUPABASE_SERVICE_ROLE_KEY
+)) {
+  throw new Error("Pix preview requires isolated QA configuration.");
+}
 /**
  * ============================================================================
  * Plataforma Educacional MenteAfiada

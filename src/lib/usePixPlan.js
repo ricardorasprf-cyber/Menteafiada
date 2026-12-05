@@ -24,12 +24,12 @@ export function usePixPlan(userId, role, tier) {
     fetch("/api/payments/pix", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((data) => {
-        if (!controller.signal.aborted) setAccess({ userId, until: data?.accessUntil });
+        if (!controller.signal.aborted) setAccess({ userId, until: data?.accessUntil, planId: data?.planId });
       })
       .catch(() => {});
     return () => controller.abort();
   }, [eligible, userId, revision]);
 
   return eligible && access?.userId === userId && access?.until
-    ? resolveUserPlan(role, "creator_pro") : plan;
+    ? resolveUserPlan(role, access.planId ?? "creator_pro") : plan;
 }
