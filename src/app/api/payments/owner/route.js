@@ -16,7 +16,7 @@ export async function GET() {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data: charges, error: accessError } = await database.from("pix_charges")
-      .select("clerk_id, payer_name, payer_email, access_until")
+      .select("clerk_id, payer_name, payer_email, plan_id, access_until")
       .gt("access_until", cutoff)
       .order("access_until", { ascending: false })
       .order("reference")

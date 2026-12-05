@@ -36,6 +36,14 @@ test("a emissão usa o valor persistido e mantém a chave idempotente na repeti�
   assert.equal(requests[0][2].total_amount, "1.00");
   assert.deepEqual(requests[0][2].items, [{ title: "Educador Pro anual", quantity: 1, unit_price: "1.00" }]);
   assert.equal(requests[0][2].transactions.payments[0].amount, "1.00");
+  for (const [plan_id, billing_cycle, title] of [
+    ["student_pro", "monthly", "Aluno Pro mensal"],
+    ["student_pro", "annual", "Aluno Pro anual"],
+    ["creator_pro", "monthly", "Educador Pro mensal"],
+  ]) {
+    await api.requestPixOrder({ ...charge, plan_id, billing_cycle });
+    assert.deepEqual(requests.at(-1)[2].items, [{ title, quantity: 1, unit_price: "1.00" }]);
+  }
 });
 
 test("um 402 com ordem Pix terminal e sem valor pago é recuperado", async () => {

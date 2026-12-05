@@ -14,13 +14,23 @@ export function isPixCheckoutEnabled() {
 }
 
 export async function getPixAccess(userId) {
-  if (!isPixCheckoutEnabled()) return null;
-  const { data, error } = await getPaymentsDatabase().from("pix_charges")
-    .select("access_until").eq("clerk_id", userId)
-    .gt("access_until", new Date().toISOString())
+  return (await getPixEntitlement(userId))?.access_until ?? null;
+}
+
+export async function getPixEntitlement(userId) {
+  const db = getPaymentsDatabase();
+  const cutoff = new Date().toISOString();
+  const query = (columns) => db.from("pix_charges")
+    .select(columns).eq("clerk_id", userId).gt("access_until", cutoff)
     .order("access_until", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await query("plan_id, billing_cycle, access_until");
+  if (error?.code === "42703") {
+    const legacy = await query("access_until");
+    if (legacy.error) throw legacy.error;
+    return legacy.data && { ...legacy.data, plan_id: "creator_pro", billing_cycle: "annual" };
+  }
   if (error) throw error;
-  return data?.access_until ?? null;
+  return data;
 }
 
 export async function settlePixOrder(order) {
@@ -77,7 +87,12 @@ export async function requestPixOrder(charge, deviceId) {
         body: JSON.stringify({
           type: "online", processing_mode: "automatic", external_reference: charge.reference,
           total_amount: amount, payer: { email: charge.payer_email },
-          items: [{ title: "Educador Pro anual", quantity: 1, unit_price: amount }],
+          items: [{
+            title: (charge.plan_id === "student_pro" ? "Aluno Pro" : "Educador Pro") +
+              (charge.billing_cycle === "monthly" ? " mensal" : " anual"),
+            quantity: 1,
+            unit_price: amount,
+          }],
           transactions: { payments: [{ amount, payment_method: { id: "pix", type: "bank_transfer" } }] },
         }),
       });

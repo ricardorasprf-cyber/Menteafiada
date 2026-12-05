@@ -14,6 +14,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
+import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
 
@@ -104,7 +105,8 @@ export default function CourseClassroomPage() {
     user?.unsafeMetadata?.plan_tier ||
     "free";
 
-  const hasProAccess =
+  const paidPlan = usePixPlan(user?.id, userRole, planTier);
+  const hasProAccess = paidPlan.hasProCoursesAccess ||
     ["owner", "admin", "manager", "creator_pro", "student_pro"].includes(
       userRole
     ) || ["student_pro", "creator_pro", "institutional"].includes(planTier);

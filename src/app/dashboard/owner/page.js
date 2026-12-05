@@ -170,7 +170,7 @@ export default function OwnerDashboard() {
 
   const [currentSection, setCurrentSection] = useState("perfis");
   const [users, setUsers] = useState([]);
-  const [pixAccess, setPixAccess] = useState([]);
+  const [pixAccess, setPixAccess] = useState(null);
   const [plansConfig, setPlansConfig] = useState(DEFAULT_PLANS_CONFIG);
   const [transactions, setTransactions] = useState([]);
   const [savingPlans, setSavingPlans] = useState(false);
@@ -226,7 +226,7 @@ export default function OwnerDashboard() {
       setTransactions(transactions);
     } catch {
       setTransactions([]);
-      setPixAccess([]);
+      setPixAccess(null);
     } finally {
       setLoading(false);
     }
@@ -378,11 +378,11 @@ export default function OwnerDashboard() {
     student_free: 5,
   };
 
-  const accessByClerkId = new Map(pixAccess.map((access) => [access.clerk_id, access]));
+  const accessByClerkId = new Map((pixAccess ?? []).map((access) => [access.clerk_id, access]));
   const profileIds = new Set(users.map((profile) => profile.clerk_id || profile.id));
   const visibleUsers = [
     ...users,
-    ...pixAccess.filter((access) => !profileIds.has(access.clerk_id)).map((access) => ({
+    ...(pixAccess ?? []).filter((access) => !profileIds.has(access.clerk_id)).map((access) => ({
       id: access.clerk_id,
       clerk_id: access.clerk_id,
       name: access.payer_name,
@@ -394,8 +394,8 @@ export default function OwnerDashboard() {
 
   const effectiveRole = (profile) => {
     const role = normalizeUserRole(profile.role);
-    if ((role === "student_free" || role === "student_pro") &&
-        accessByClerkId.has(profile.clerk_id || profile.id)) return "creator_pro";
+    const access = accessByClerkId.get(profile.clerk_id || profile.id);
+    if (access && (role === "student_free" || role === "student_pro")) return access.plan_id ?? "creator_pro";
     return role;
   };
 
@@ -1029,13 +1029,16 @@ export default function OwnerDashboard() {
                         const normalizedRole = normalizeUserRole(actionTarget?.role ?? u.role);
                         const planRole = effectiveRole(u);
                         const planBadge = getPlanBadgeDisplay(planRole);
-                        const pixUntil = planRole === "creator_pro"
-                          ? accessByClerkId.get(u.clerk_id || u.id)?.access_until : null;
+                        const access = accessByClerkId.get(u.clerk_id || u.id);
+                        const pixUntil = access && (access.plan_id ?? "creator_pro") === planRole ? access.access_until : null;
+                        const pixPlanName = t(planRole === "student_pro" ? "role_student_pro" : "role_educator_pro");
                         const planLabel = pixUntil
-                          ? `${t("role_educator_pro")} • Pix • ${new Intl.DateTimeFormat(locale, {
+                          ? `${pixPlanName} • Pix • ${new Intl.DateTimeFormat(locale, {
                               dateStyle: "short", timeZone: "America/Sao_Paulo",
                             }).format(new Date(pixUntil))}`
-                          : planBadge.text;
+                          : pixAccess === null && ["student_free", "student_pro"].includes(planRole)
+                            ? t("owner_pix_access_unavailable")
+                            : planBadge.text;
 
                         return (
                           <tr
@@ -1160,7 +1163,7 @@ export default function OwnerDashboard() {
                                   {t(expandedEmail === key ? "owner_hide_records" : "owner_show_records")} ({formatNumber(members.length)})
                                 </button>
                               ) : null}
-                              {actionTarget && (!targetIsSelf && !actionTarget.accessOnly && !accessByClerkId.has(actionTarget.clerk_id || actionTarget.id) ? (
+                              {actionTarget && (pixAccess !== null && !targetIsSelf && !actionTarget.accessOnly && !accessByClerkId.has(actionTarget.clerk_id || actionTarget.id) ? (
                                 <button
                                   type="button"
                                   disabled={isDeleting}
