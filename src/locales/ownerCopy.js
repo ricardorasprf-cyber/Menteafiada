@@ -41,6 +41,7 @@ export const ownerCopy = {
   owner_age_one: ["{count} ano", "{count} year", "{count} año", "{count} an"],
   owner_age_years: ["{count} anos", "{count} years", "{count} años", "{count} ans"],
   owner_current_plan: ["Plano Vigente","Current Plan","Plan vigente","Offre actuelle"],
+  owner_pix_access_unavailable: ["Vigência indisponível", "Plan validity unavailable", "Vigencia no disponible", "Validité indisponible"],
   owner_role: ["Perfil / Atribuição","Role / Assignment","Perfil / Asignación","Rôle / Attribution"],
   owner_actions: ["Ações","Actions","Acciones","Actions"],
   owner_you: ["Você","You","Tú","Vous"],

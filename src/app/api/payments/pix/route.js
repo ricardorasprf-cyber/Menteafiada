@@ -1,12 +1,23 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { getPaymentsDatabase, getPixAccess, isPixCheckoutEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
+import { getPaymentsDatabase, getPixEntitlement, getPixAccess, isPixCheckoutEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
-export async function GET() {
+export async function GET(request) {
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
   try {
-    const accessUntil = await getPixAccess(user.id);
-    return Response.json({ enabled: isPixCheckoutEnabled(), accessUntil });
+    const entitlement = await getPixEntitlement(user.id);
+    const summary = {
+      enabled: isPixCheckoutEnabled(),
+      accessUntil: entitlement?.access_until ?? null,
+      planId: entitlement?.plan_id ?? null,
+      billingCycle: entitlement?.billing_cycle ?? null,
+    };
+    if (new URL(request.url).searchParams.get("view") !== "summary") return Response.json(summary);
+    const { data, error } = await getPaymentsDatabase().from("payment_transactions")
+      .select("plan_id, plan_name, billing_cycle, payment_method, gross_amount, status, paid_at, gateway_tx_id")
+      .eq("clerk_id", user.id).order("paid_at", { ascending: false }).limit(50);
+    if (error) throw error;
+    return Response.json({ ...summary, payments: data }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return new Response(null, { status: 503 });
   }
@@ -26,6 +37,13 @@ export async function POST(request) {
     return new Response(null, { status: 400 });
   }
 
+  const planId = body.planId ?? "creator_pro";
+  const billingCycle = body.billingCycle ?? "annual";
+  if (!["student_pro", "creator_pro"].includes(planId) ||
+      !["monthly", "annual"].includes(billingCycle)) {
+    return new Response(null, { status: 400 });
+  }
+
   try {
     const db = getPaymentsDatabase();
     const pending = () => db.from("pix_charges").select("*")
@@ -40,21 +58,30 @@ export async function POST(request) {
       return Response.json({ orderId: charge.order_id, status: "paid", accessUntil: charge.access_until });
     }
     if (!charge) {
+      const active = await getPixEntitlement(user.id);
+      if (active && active.plan_id !== planId) {
+        return Response.json({ reason: "active_other_plan" }, { status: 409 });
+      }
       const { data: plan, error: planError } = await db.from("subscription_plans")
-        .select("annual_total_price, annual_monthly_price").eq("id", "creator_pro").eq("is_active", true).single();
+        .select("monthly_price, annual_total_price, annual_monthly_price").eq("id", planId).eq("is_active", true).single();
       if (planError) throw planError;
-      const cents = plan.annual_total_price == null
-        ? Math.round(Number(plan.annual_monthly_price) * 100) * 12
-        : Math.round(Number(plan.annual_total_price) * 100);
+      const cents = billingCycle === "monthly"
+        ? Math.round(Number(plan.monthly_price) * 100)
+        : Math.round(Number(plan.annual_total_price ?? Number(plan.annual_monthly_price) * 12) * 100);
       if (cents !== body.expectedCents) return Response.json({ reason: "price_changed" }, { status: 409 });
       ({ data: charge, error } = await db.from("pix_charges").insert({
+        plan_id: planId, billing_cycle: billingCycle,
         clerk_id: user.id, payer_email: email.emailAddress,
         payer_name: user.fullName || email.emailAddress, amount: (cents / 100).toFixed(2),
       }).select().single());
+      if (error?.code === "PXP01") return Response.json({ reason: "active_other_plan" }, { status: 409 });
       if (error?.code === "23505") ({ data: charge, error } = await pending());
       if (error || !charge) throw error ?? new Error("Cobrança indisponível.");
     }
 
+    if (!body.orderId && (charge.plan_id !== planId || charge.billing_cycle !== billingCycle)) {
+      return Response.json({ reason: "pending_other_purchase" }, { status: 409 });
+    }
     const deviceId = typeof body.deviceId === "string" && /^[A-Za-z0-9._~+\/=-]{1,256}$/.test(body.deviceId)
       ? body.deviceId : undefined;
     const order = await requestPixOrder(charge, deviceId);

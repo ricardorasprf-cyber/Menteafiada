@@ -44,8 +44,9 @@ export async function POST(req) {
     if (process.env.VERCEL_ENV === "production" &&
         process.env.MERCADO_PAGO_PIX_ENABLED === "1" &&
         ["free", "student_pro"].includes(plan.key)) {
-      const { getPixAccess } = await import("@/lib/pixCheckout");
-      if (await getPixAccess(userId)) plan = resolveUserPlan(userRole, "creator_pro");
+      const { getPixEntitlement } = await import("@/lib/pixCheckout");
+      const access = await getPixEntitlement(userId);
+      if (access) plan = resolveUserPlan(userRole, access.plan_id);
     }
 
     // 2. Bloqueio do perfil Explorador (Grátis) no Gerador IA

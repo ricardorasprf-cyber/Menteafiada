@@ -15,11 +15,12 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Script from "next/script";
+import { pixAccessChangedEvent } from "@/lib/usePixPlan";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
+import { resolveUserPlan } from "@/lib/planLimits";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
-import { pixAccessChangedEvent } from "@/lib/usePixPlan";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const PLANS_THEMES = {
@@ -254,30 +255,44 @@ export default function PlansPage() {
   const [plans, setPlans] = useState(INITIAL_PLANS_DATA);
   const [billingCycle, setBillingCycle] = useState("annual"); // 'monthly' | 'annual'
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [pixAccount, setPixAccount] = useState(null);
-  const userId = isSignedIn ? user?.id : undefined;
-  const pixEnabled = Boolean(userId && pixAccount?.userId === userId && pixAccount.enabled);
-  const accessUntil = userId && pixAccount?.userId === userId ? pixAccount.accessUntil : null;
-  const pixAccessDate = accessUntil ? new Date(accessUntil) : null;
+  const [summary, setSummary] = useState(null);
+  const [summaryRevision, setSummaryRevision] = useState(0);
   const [pix, setPix] = useState(null);
   const [pixBusy, setPixBusy] = useState(false);
   const [pixError, setPixError] = useState("");
 
   useEffect(() => {
-    if (!userId) return;
+    if (!user?.id) return;
     const controller = new AbortController();
-    fetch("/api/payments/pix", { cache: "no-store", signal: controller.signal })
+    fetch("/api/payments/pix?view=summary", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setPixAccount({ userId, enabled: data?.enabled === true, accessUntil: data?.accessUntil });
-      })
-      .catch(() => {});
+      .then((data) => setSummary({ userId: user.id, data }))
+      .catch(() => {
+        if (!controller.signal.aborted) setSummary({ userId: user.id, data: null });
+      });
     return () => controller.abort();
-  }, [userId]);
+  }, [user?.id, summaryRevision]);
 
   const annualTotal = (plan) => plan.annualTotal ?? plan.annualPrice * 12;
-  const canPayPix = pixEnabled && selectedPlan?.id === "creator_pro" && billingCycle === "annual";
+  const accountSummary = summary?.userId === user?.id ? summary?.data : null;
+  const canPayPix = accountSummary?.enabled === true && ["student_pro", "creator_pro"].includes(selectedPlan?.id);
+  const accountRole = user?.publicMetadata?.role;
+  const accountTier = user?.publicMetadata?.plan_tier;
+  const manualPlan = resolveUserPlan(accountRole, accountTier);
+  const currentPlan = ["free", "student_pro"].includes(manualPlan.key) && accountSummary?.planId
+    ? resolveUserPlan(accountRole, accountSummary.planId)
+    : manualPlan;
+  const planNames = {
+    free: "owner_explorer",
+    student_pro: "role_student_pro",
+    creator_pro: "role_educator_pro",
+    institutional: "owner_institutional",
+    owner: "role_owner",
+  };
+  const hasActivePix = Boolean(accountSummary?.accessUntil && currentPlan.key === accountSummary.planId);
+  const formatDate = (date, dateStyle = "short") => new Intl.DateTimeFormat(locale, {
+    dateStyle, timeZone: "America/Sao_Paulo",
+  }).format(new Date(date));
 
   async function submitPix() {
     setPixBusy(true);
@@ -287,21 +302,27 @@ export default function PlansPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          expectedCents: Math.round(annualTotal(selectedPlan) * 100),
+          planId: selectedPlan.id,
+          billingCycle,
           deviceId: window.MP_DEVICE_SESSION_ID,
+          expectedCents: Math.round((billingCycle === "annual" ? annualTotal(selectedPlan) : selectedPlan.monthlyPrice) * 100),
           orderId: pix?.status === "pending" ? pix.orderId : undefined,
         }),
       });
       if (response.status === 409) {
-        setPixError(t("plans_pix_price_changed"));
+        const { reason } = await response.json();
+        const errors = {
+          active_other_plan: "plans_pix_active_other",
+          pending_other_purchase: "plans_pix_pending_other",
+        };
+        setPixError(t(errors[reason] ?? "plans_pix_price_changed"));
         return;
       }
       if (!response.ok) throw new Error();
       const result = await response.json();
       setPix(result);
       if (result.status === "paid") {
-        setPixAccount((current) => current?.userId === userId
-          ? { ...current, accessUntil: result.accessUntil } : current);
+        setSummaryRevision((revision) => revision + 1);
         window.dispatchEvent(new Event(pixAccessChangedEvent));
       }
     } catch {
@@ -390,20 +411,59 @@ export default function PlansPage() {
         className={`fixed inset-0 pointer-events-none transition-opacity duration-500 ${styles.ambientGlow}`}
       />
 
+      {canPayPix && (
+        <Script src="https://www.mercadopago.com/v2/security.js" strategy="afterInteractive" view="checkout" />
+      )}
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-8 space-y-12">
-        {pixAccessDate && Number.isFinite(pixAccessDate.getTime()) && (
-          <div role="status" className="flex items-start gap-4 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-5 text-emerald-950 shadow-sm sm:items-center sm:px-7">
-            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl font-bold text-white sm:size-12">✓</span>
-            <div className="min-w-0">
-              <p className="text-lg font-extrabold leading-tight sm:text-2xl">{t("plans_pix_access_active")}</p>
-              <p className="mt-1 text-sm font-semibold text-emerald-900 sm:text-base">
-                {t("plans_pix_access_until", {
-                  date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(pixAccessDate),
-                })}
-              </p>
+        {isSignedIn && (
+          <section aria-labelledby="current-plan-title" className="overflow-hidden rounded-2xl border border-emerald-300 bg-emerald-50 text-emerald-950 shadow-sm">
+            <div className="flex items-start gap-4 px-5 py-5 sm:items-center sm:px-7">
+              <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl font-bold text-white sm:size-12">
+                {accountSummary ? "✓" : "…"}
+              </span>
+              <div className="min-w-0">
+                <h2 id="current-plan-title" className="text-lg font-extrabold leading-tight sm:text-2xl">
+                  {accountSummary ? t("plans_current_plan_title", { plan: t(planNames[currentPlan.key]) }) : t("plans_my_plan")}
+                </h2>
+                {hasActivePix && (
+                  <p className="mt-1 text-sm font-semibold text-emerald-900 sm:text-base">
+                    {t("plans_valid_until", { date: formatDate(accountSummary.accessUntil, "long") })}
+                    {" · "}{t(accountSummary.billingCycle === "monthly" ? "plans_monthly" : "plans_annual")}
+                  </p>
+                )}
+                {!accountSummary && (
+                  <p className="mt-1 text-sm" role="status">
+                    {t(summary?.userId === user?.id ? "plans_history_unavailable" : "plans_pix_loading")}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
+            {accountSummary && (
+              <details className="border-t border-emerald-200 px-5 py-3 sm:px-7">
+                <summary className="cursor-pointer text-sm font-semibold">{t("plans_payment_history")}</summary>
+                {accountSummary.payments?.length ? (
+                  <ul className="mt-3 divide-y divide-current/15 text-sm">
+                    {accountSummary.payments.map((payment) => (
+                      <li key={payment.gateway_tx_id} className="grid gap-1 py-2 sm:grid-cols-2">
+                        <span>
+                          <strong>{planNames[payment.plan_id] ? t(planNames[payment.plan_id]) : payment.plan_name}</strong>
+                          {" · "}{t(payment.billing_cycle === "monthly" ? "plans_monthly" : "plans_annual")}
+                        </span>
+                        <span className="sm:text-right">
+                          {formatDate(payment.paid_at)} · {formatBRL(payment.gross_amount)} · {payment.payment_method === "pix" ? "Pix" : payment.payment_method}
+                          {" · "}{t({ approved: "plans_payment_approved", refunded: "plans_payment_refunded" }[payment.status] ?? "plans_payment_other")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm">{t("plans_no_payments")}</p>
+                )}
+              </details>
+            )}
+          </section>
         )}
+
         {/* Faixa Promocional de Lançamento */}
         <div
           className={`rounded-2xl px-5 py-3 text-center text-xs md:text-sm font-extrabold tracking-wide flex flex-wrap items-center justify-center gap-2 ${styles.promoBanner}`}
@@ -662,10 +722,6 @@ export default function PlansPage() {
           </div>
         </section>
       </div>
-
-      {canPayPix && (
-        <Script src="https://www.mercadopago.com/v2/security.js" strategy="afterInteractive" view="checkout" />
-      )}
 
       {/* Modal de Pré-Checkout */}
       {selectedPlan && (
