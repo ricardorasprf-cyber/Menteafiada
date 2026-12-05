@@ -28,10 +28,10 @@ export async function POST(request) {
   if (!isPixCheckoutEnabled()) return new Response(null, { status: 404 });
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
-  const email = user.primaryEmailAddress;
-  if (isPixSimulationEnabled() && !email?.emailAddress.includes("+clerk_test@")) {
-    return new Response(null, { status: 403 });
-  }
+  const email = isPixSimulationEnabled()
+    ? user.emailAddresses.find((address) =>
+        address.emailAddress.includes("+clerk_test@") && address.verification?.status === "verified")
+    : user.primaryEmailAddress;
   if (email?.verification?.status !== "verified") return new Response(null, { status: 422 });
   const body = await request.json().catch(() => null);
   if (body?.orderId != null && !/^ORD[A-Z0-9]{1,77}$/i.test(body.orderId)) {
