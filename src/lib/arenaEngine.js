@@ -54,8 +54,9 @@ async function finishRoom(supabase, room) {
   const { data: players } = await supabase
     .from("game_players")
     .select("player_name, clerk_id, score")
-    .eq("session_id", room.id)
-    .order("score", { ascending: false });
+    .eq("room_id", room.id)
+    .order("score", { ascending: false })
+    .order("joined_at", { ascending: true });
 
   if (players && players.length > 0) {
     const quizTitle = room.title || "Batalha Oficial";
@@ -76,6 +77,11 @@ async function finishRoom(supabase, room) {
     );
     if (error) console.error("[Arena] Falha ao gravar histórico:", error.message);
     await addMonthlyScores(supabase, players, arenaStartsAt(room));
+  }
+  // Credenciais de convidado só valem durante a partida.
+  const { data: ids } = await supabase.from("game_players").select("id").eq("room_id", room.id);
+  if (ids?.length) {
+    await supabase.from("arena_guest_credentials").delete().in("player_id", ids.map((p) => p.id));
   }
   return true;
 }
