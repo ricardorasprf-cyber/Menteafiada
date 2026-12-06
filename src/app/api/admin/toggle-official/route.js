@@ -8,19 +8,16 @@
  */
 
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getRequester } from "@/lib/requester";
 import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req) {
   try {
-    const { userId, sessionClaims } = await auth();
+    const { userId, role: requesterRole } = await getRequester();
 
     // Extrai a role do utilizador garantindo suporte aos metadados do Clerk
-    const requesterRole =
-      sessionClaims?.metadata?.role ||
-      sessionClaims?.publicMetadata?.role;
 
     // Trava de segurança: apenas a credencial de proprietário ('owner') pode validar quizzes
     if (!userId || requesterRole !== "owner") {
