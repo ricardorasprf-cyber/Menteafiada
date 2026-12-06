@@ -1,0 +1,21 @@
+// Sala da Arena por PIN. Ordem: português, inglês, espanhol, francês.
+export const arenaRoomCopy = {
+  arena_room_not_found_msg: ["Sala da Arena não encontrada ou já encerrada.", "Arena room not found or already closed.", "Sala de la Arena no encontrada o ya cerrada.", "Salle de l’Arène introuvable ou déjà fermée."],
+  arena_room_finished_msg: ["Esta batalha da Arena já foi finalizada.", "This Arena battle has already ended.", "Esta batalla de la Arena ya terminó.", "Cette bataille de l’Arène est déjà terminée."],
+  arena_room_entry_closed_msg: ["🔒 O tempo de entrada (5 minutos antes do início) encerrou e esta batalha já está em andamento. Participe da próxima rodada oficial!", "🔒 The entry window (5 minutes before start) has closed and this battle is underway. Join the next official round!", "🔒 El tiempo de entrada (5 minutos antes del inicio) terminó y esta batalla ya está en curso. ¡Participa en la próxima ronda oficial!", "🔒 La fenêtre d’entrée (5 minutes avant le début) est fermée et la bataille a commencé. Participez à la prochaine manche officielle !"],
+  arena_room_join_error_msg: ["Não foi possível registrar sua entrada na Arena.", "Your Arena entry could not be registered.", "No se pudo registrar tu entrada en la Arena.", "Impossible d’enregistrer votre entrée dans l’Arène."],
+  arena_room_closed_title: ["Acesso à Rodada Encerrado", "Round access closed", "Acceso a la ronda cerrado", "Accès à la manche fermé"],
+  arena_room_back_schedule: ["← Voltar ao Cronograma da Arena", "← Back to the Arena schedule", "← Volver al calendario de la Arena", "← Retour au calendrier de l’Arène"],
+  arena_room_connecting: ["Conectando à Arena Oficial #{pin}...", "Connecting to Official Arena #{pin}...", "Conectando a la Arena oficial #{pin}...", "Connexion à l’Arène officielle #{pin}..."],
+  arena_room_header: ["⚔️ ARENA OFICIAL • PIN #{pin}", "⚔️ OFFICIAL ARENA • PIN #{pin}", "⚔️ ARENA OFICIAL • PIN #{pin}", "⚔️ ARÈNE OFFICIELLE • PIN #{pin}"],
+  arena_room_spot_title: ["Você garantiu sua vaga na Arena!", "You secured your spot in the Arena!", "¡Aseguraste tu lugar en la Arena!", "Votre place dans l’Arène est réservée !"],
+  arena_room_spot_text: ["Os portões fecham no horário exato da rodada. A batalha iniciará automaticamente em instantes.", "The gates close at the exact round time. The battle will start automatically in a moment.", "Las puertas se cierran a la hora exacta de la ronda. La batalla empezará automáticamente en unos instantes.", "Les portes ferment à l’heure exacte de la manche. La bataille commencera automatiquement dans un instant."],
+  arena_room_question_of: ["Questão {current} de {total}", "Question {current} of {total}", "Pregunta {current} de {total}", "Question {current} sur {total}"],
+  arena_room_one_answer: ["🛡️ 1 resposta por questão", "🛡️ 1 answer per question", "🛡️ 1 respuesta por pregunta", "🛡️ 1 réponse par question"],
+  arena_room_locked: ["🔒 Resposta já registrada para esta questão!", "🔒 Answer already recorded for this question!", "🔒 ¡Respuesta ya registrada para esta pregunta!", "🔒 Réponse déjà enregistrée pour cette question !"],
+  arena_room_correct: ["🎉 Correto! +{points} pts", "🎉 Correct! +{points} pts", "🎉 ¡Correcto! +{points} pts", "🎉 Correct ! +{points} pts"],
+  arena_room_recorded: ["❌ Resposta registrada! Aguarde a próxima questão.", "❌ Answer recorded! Wait for the next question.", "❌ ¡Respuesta registrada! Espera la siguiente pregunta.", "❌ Réponse enregistrée ! Attendez la question suivante."],
+  arena_room_over: ["🏆 Batalha Encerrada!", "🏆 Battle over!", "🏆 ¡Batalla terminada!", "🏆 Bataille terminée !"],
+  arena_room_final_score: ["Pontuação Final: {points} pts", "Final score: {points} pts", "Puntuación final: {points} pts", "Score final : {points} pts"],
+  arena_room_back_ranking: ["Voltar ao Ranking da Arena", "Back to the Arena ranking", "Volver al ranking de la Arena", "Retour au classement de l’Arène"],
+};

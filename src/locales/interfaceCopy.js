@@ -6,6 +6,8 @@ import { managerCopy } from "./managerCopy.js";
 import { creatorCopy } from "./creatorCopy.js";
 import { authCopy } from "./authCopy.js";
 import { achievementsCopy } from "./achievementsCopy.js";
+import { settingsCopy } from "./settingsCopy.js";
+import { arenaRoomCopy } from "./arenaRoomCopy.js";
 import { profileCopy } from "./profileCopy.js";
 
 export const LANGUAGES = [
@@ -25,6 +27,8 @@ export const interfaceCopy = {
   ...creatorCopy,
   ...authCopy,
   ...achievementsCopy,
+  ...settingsCopy,
+  ...arenaRoomCopy,
   ...profileCopy,
   language_menu: ["Selecionar idioma", "Select language", "Elegir idioma", "Choisir la langue"],
   home_nav: ["Início", "Home", "Inicio", "Accueil"],

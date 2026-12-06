@@ -20,6 +20,7 @@ import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
 import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import { sounds } from "@/lib/soundEffects";
@@ -48,6 +49,7 @@ export default function ArenaBattleRoomPage() {
   const pin = String(params?.pin || "").trim();
   const { user, isLoaded } = useUser();
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const styles = ARENA_ROOM_STYLES[theme] || ARENA_ROOM_STYLES["theme-classic"];
 
   const [room, setRoom] = useState(null);
@@ -134,13 +136,13 @@ export default function ArenaBattleRoomPage() {
         .maybeSingle();
 
       if (!arenaRoom) {
-        setAccessClosedMsg("Sala da Arena não encontrada ou já encerrada.");
+        setAccessClosedMsg("arena_room_not_found_msg");
         setLoading(false);
         return;
       }
 
       if (arenaRoom.status === "finished" || arenaRoom.status === "FINALIZADO") {
-        setAccessClosedMsg("Esta batalha da Arena já foi finalizada.");
+        setAccessClosedMsg("arena_room_finished_msg");
         setLoading(false);
         return;
       }
@@ -178,9 +180,7 @@ export default function ArenaBattleRoomPage() {
         arenaRoom.status === "EM_ANDAMENTO";
 
       if (isAlreadyStarted && !existingPlayer) {
-        setAccessClosedMsg(
-          "🔒 O tempo de entrada (5 minutos antes do início) encerrou e esta batalha já está em andamento. Participe da próxima rodada oficial!"
-        );
+        setAccessClosedMsg("arena_room_entry_closed_msg");
         setLoading(false);
         return;
       }
@@ -199,7 +199,7 @@ export default function ArenaBattleRoomPage() {
           .single();
 
         if (createErr) {
-          setAccessClosedMsg("Não foi possível registrar sua entrada na Arena.");
+          setAccessClosedMsg("arena_room_join_error_msg");
           setLoading(false);
           return;
         }
@@ -362,7 +362,7 @@ export default function ArenaBattleRoomPage() {
         className={`min-h-[calc(100vh-70px)] flex items-center justify-center font-sans ${styles.mainBg}`}
       >
         <p className="text-sm font-bold animate-pulse">
-          Conectando à Arena Oficial #{pin}...
+          {t("arena_room_connecting", { pin })}
         </p>
       </div>
     );
@@ -377,13 +377,13 @@ export default function ArenaBattleRoomPage() {
           className={`max-w-md w-full border rounded-3xl p-8 text-center space-y-5 ${styles.card}`}
         >
           <span className="text-4xl block">🔒</span>
-          <h1 className="text-xl font-black">Acesso à Rodada Encerrado</h1>
-          <p className="text-xs opacity-75 leading-relaxed">{accessClosedMsg}</p>
+          <h1 className="text-xl font-black">{t("arena_room_closed_title")}</h1>
+          <p className="text-xs opacity-75 leading-relaxed">{t(accessClosedMsg)}</p>
           <Link
             href="/arena"
             className="inline-block w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition"
           >
-            ← Voltar ao Cronograma da Arena
+            {t("arena_room_back_schedule")}
           </Link>
         </div>
       </div>
@@ -408,7 +408,7 @@ export default function ArenaBattleRoomPage() {
           <div className="flex items-center justify-between border-b border-inherit pb-4">
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-purple-500">
-                ⚔️ ARENA OFICIAL • PIN #{pin}
+                {t("arena_room_header", { pin })}
               </span>
               <p className="font-extrabold text-sm mt-0.5">
                 {player?.player_name}
@@ -426,11 +426,10 @@ export default function ArenaBattleRoomPage() {
             <div className="text-center py-8 space-y-3">
               <div className="inline-block w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
               <h2 className="text-xl font-black">
-                Você garantiu sua vaga na Arena!
+                {t("arena_room_spot_title")}
               </h2>
               <p className="text-xs opacity-75">
-                Os portões fecham no horário exato da rodada. A batalha iniciará
-                automaticamente em instantes.
+                {t("arena_room_spot_text")}
               </p>
             </div>
           )}
@@ -441,9 +440,9 @@ export default function ArenaBattleRoomPage() {
               <div className="space-y-4">
                 <div className="flex justify-between text-xs font-bold opacity-75">
                   <span>
-                    Questão {currentIdx + 1} de {questions.length}
+                    {t("arena_room_question_of", { current: currentIdx + 1, total: questions.length })}
                   </span>
-                  <span>🛡️ 1 resposta por questão</span>
+                  <span>{t("arena_room_one_answer")}</span>
                 </div>
 
                 <h2 className="text-lg font-bold text-center">
@@ -479,15 +478,15 @@ export default function ArenaBattleRoomPage() {
                   >
                     {alreadyLocked ? (
                       <span className="text-amber-500">
-                        🔒 Resposta já registrada para esta questão!
+                        {t("arena_room_locked")}
                       </span>
                     ) : scoreGained > 0 ? (
                       <span className="text-emerald-500">
-                        🎉 Correto! +{scoreGained} pts
+                        {t("arena_room_correct", { points: scoreGained })}
                       </span>
                     ) : (
                       <span className="text-rose-500">
-                        ❌ Resposta registrada! Aguarde a próxima questão.
+                        {t("arena_room_recorded")}
                       </span>
                     )}
                   </div>
@@ -498,10 +497,10 @@ export default function ArenaBattleRoomPage() {
           {(room?.status === "finished" || room?.status === "FINALIZADO") && (
             <div className="text-center py-6 space-y-4">
               <h2 className="text-2xl font-black text-amber-500">
-                🏆 Batalha Encerrada!
+                {t("arena_room_over")}
               </h2>
               <p className="text-sm font-bold">
-                Pontuação Final: {player?.score || 0} pts
+                {t("arena_room_final_score", { points: player?.score || 0 })}
               </p>
               <div className="space-y-2 text-left">
                 {playersList.slice(0, 5).map((p, i) => (
@@ -520,7 +519,7 @@ export default function ArenaBattleRoomPage() {
                 href="/arena"
                 className="inline-block w-full py-3 rounded-xl bg-purple-600 text-white font-bold text-xs"
               >
-                Voltar ao Ranking da Arena
+                {t("arena_room_back_ranking")}
               </Link>
             </div>
           )}
