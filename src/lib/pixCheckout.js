@@ -47,6 +47,23 @@ export async function getPixEntitlement(userId) {
   return data;
 }
 
+// Aceite automático: um convite de escola para o e-mail confirmado da conta é
+// ativado no primeiro uso do site, sem passar pelo painel. Erros não bloqueiam a navegação.
+export async function acceptPendingInstitutionalInvitations(user) {
+  if (!isInstitutionalPixEnabled()) return false;
+  const address = user?.primaryEmailAddress;
+  if (address?.verification?.status !== "verified") return false;
+  const email = address.emailAddress.trim().toLowerCase();
+  const db = getPaymentsDatabase();
+  const { data, error } = await db.from("institutional_educator_seats").select("organization_id")
+    .eq("invitation_email", email).is("educator_clerk_id", null).limit(1);
+  if (error || !data?.length) return false;
+  const result = await db.rpc("accept_institutional_educator_seat", {
+    p_organization_id: data[0].organization_id, p_email: email, p_educator: user.id,
+  });
+  return result.data === "accepted";
+}
+
 export async function getInstitutionalEducatorAccess(userId) {
   if (!isInstitutionalPixEnabled()) return null;
 
@@ -129,7 +146,8 @@ export async function settlePixOrder(order) {
     const { error: profileError } = await database.from("profiles").upsert({
       clerk_id: charge.clerk_id, name: charge.payer_name, email: charge.payer_email, role: "participant",
     }, { onConflict: "clerk_id", ignoreDuplicates: true });
-    if (profileError) throw profileError;
+    // O pagamento já está confirmado: falha no perfil é registrada sem virar erro para quem pagou.
+    if (profileError) console.error("Perfil do comprador não registrado:", profileError.code);
   }
   return data;
 }

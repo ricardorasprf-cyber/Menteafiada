@@ -1,12 +1,16 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
+import { acceptPendingInstitutionalInvitations, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
 export async function GET(request) {
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
   try {
     const entitlement = await getPixEntitlement(user.id);
-    const seatAccessUntil = !entitlement ? await getInstitutionalEducatorAccess(user.id) : null;
+    let seatAccessUntil = !entitlement ? await getInstitutionalEducatorAccess(user.id) : null;
+    if (!entitlement && !seatAccessUntil &&
+        await acceptPendingInstitutionalInvitations(user).catch(() => false)) {
+      seatAccessUntil = await getInstitutionalEducatorAccess(user.id);
+    }
     const summary = {
       enabled: isPixCheckoutEnabled(),
       simulation: isPixSimulationEnabled(),
