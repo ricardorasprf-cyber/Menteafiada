@@ -190,12 +190,10 @@ export default function OwnerDashboard() {
     setLoading(true);
 
     // 1. Busca usuários cadastrados
-    const { data: usersData, error: usersErr } = await supabase
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const usersResponse = await fetch("/api/admin/profiles", { cache: "no-store" }).catch(() => null);
+    const usersData = usersResponse?.ok ? (await usersResponse.json()).profiles : null;
 
-    if (!usersErr && usersData) {
+    if (usersData) {
       setUsers(usersData);
     }
 
@@ -309,13 +307,14 @@ export default function OwnerDashboard() {
       prev.map((u) => (u.id === userId ? { ...u, role: dbRoleValue } : u))
     );
 
-    const { error: dbError } = await supabase
-      .from("profiles")
-      .update({ role: dbRoleValue })
-      .eq("id", userId);
+    const roleResponse = await fetch("/api/admin/profiles", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: Number(userId), role: dbRoleValue }),
+    }).catch(() => null);
 
-    if (dbError) {
-      console.error("Erro ao atualizar perfil no Supabase:", dbError);
+    if (!roleResponse?.ok) {
+      console.error("Erro ao atualizar perfil no Supabase:", roleResponse?.status);
       alert(t("owner_profile_error"));
       fetchInitialData();
       setSavingRoleId(null);

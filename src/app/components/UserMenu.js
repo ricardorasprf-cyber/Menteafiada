@@ -14,7 +14,6 @@ import Link from "next/link";
 import { useClerk, useUser } from "@clerk/nextjs";
 import SettingsModal from "./SettingsModal";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { supabase } from "@/lib/supabase";
 
 export default function UserMenu({ userName, userRole }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -36,11 +35,8 @@ export default function UserMenu({ userName, userRole }) {
     async function fetchRoleFromDB() {
       if (user?.id) {
         try {
-          const { data } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("clerk_id", user.id)
-            .single();
+          const response = await fetch("/api/profile", { cache: "no-store" });
+          const data = response.ok ? await response.json() : null;
 
           if (data?.role) {
             setCurrentRole(data.role);

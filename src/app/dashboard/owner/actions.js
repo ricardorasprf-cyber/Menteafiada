@@ -2,7 +2,6 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { getPaymentsDatabase } from "@/lib/pixCheckout";
-import { supabase } from "@/lib/supabase";
 import { createClerkClient } from "@clerk/nextjs/server";
 
 export async function excluirPerfil(profileId) {
@@ -37,7 +36,7 @@ export async function excluirPerfil(profileId) {
     if (protectedCharges.length) return { success: false, error: "Perfil com Pix pendente ou vigente." };
 
     // 3. Exclui o registro da tabela profiles do Supabase
-    const { error: dbError } = await supabase
+    const { error: dbError } = await database
       .from("profiles")
       .delete()
       .eq("id", profileId);

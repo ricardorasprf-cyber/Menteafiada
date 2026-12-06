@@ -1,0 +1,44 @@
+import { auth } from "@clerk/nextjs/server";
+import { getProfilesDatabase, sanitizePreferences } from "@/lib/profileServer";
+
+export const dynamic = "force-dynamic";
+
+const noStore = { "Cache-Control": "private, no-store" };
+
+// Perfil da própria conta: papel e preferências de jogo.
+export async function GET() {
+  const { userId } = await auth();
+  if (!userId) return new Response(null, { status: 401 });
+  try {
+    const { data, error } = await getProfilesDatabase().from("profiles")
+      .select("role, game_preferences").eq("clerk_id", userId).maybeSingle();
+    if (error) throw error;
+    return Response.json({ role: data?.role ?? null, game_preferences: data?.game_preferences ?? null },
+      { headers: noStore });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
+// Atualiza somente as preferências de jogo da própria conta.
+export async function PATCH(request) {
+  const { userId } = await auth();
+  if (!userId) return new Response(null, { status: 401 });
+  const body = await request.json().catch(() => null);
+  const preferences = sanitizePreferences(body?.game_preferences);
+  if (!preferences) return new Response(null, { status: 400 });
+  try {
+    const db = getProfilesDatabase();
+    const { data: current, error: readError } = await db.from("profiles")
+      .select("game_preferences").eq("clerk_id", userId).maybeSingle();
+    if (readError) throw readError;
+    if (!current) return new Response(null, { status: 404 });
+    const { error } = await db.from("profiles")
+      .update({ game_preferences: { ...(current.game_preferences ?? {}), ...preferences } })
+      .eq("clerk_id", userId);
+    if (error) throw error;
+    return Response.json({ saved: true }, { headers: noStore });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
