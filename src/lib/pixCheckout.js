@@ -9,7 +9,21 @@ export function getPaymentsDatabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+export function isPixSimulationEnabled() {
+  return process.env.VERCEL_ENV === "preview" &&
+    ["qa/pix-ciclos-preview", "qa/pix-institucional", "feat/institucional-gestor"].includes(process.env.VERCEL_GIT_COMMIT_REF) &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://gnbrajhnsvfyeswotbxp.supabase.co" &&
+    process.env.CLERK_SECRET_KEY?.startsWith("sk_test_");
+}
+
+// Institucional: no Preview isolado de QA ou em produção com a chave própria ligada.
+export function isInstitutionalPixEnabled() {
+  if (isPixSimulationEnabled()) return true;
+  return isPixCheckoutEnabled() && process.env.INSTITUTIONAL_PIX_ENABLED === "1";
+}
+
 export function isPixCheckoutEnabled() {
+  if (isPixSimulationEnabled()) return true;
   return process.env.VERCEL_ENV === "production" && process.env.MERCADO_PAGO_PIX_ENABLED === "1";
 }
 
@@ -31,6 +45,32 @@ export async function getPixEntitlement(userId) {
   }
   if (error) throw error;
   return data;
+}
+
+export async function getInstitutionalEducatorAccess(userId) {
+  if (!isInstitutionalPixEnabled()) return null;
+
+  const db = getPaymentsDatabase();
+  const { data: member, error: memberError } = await db.from("profiles")
+    .select("org_id").eq("clerk_id", userId).maybeSingle();
+  if (memberError) throw memberError;
+  if (member?.org_id == null) return null;
+
+  const [seat, organization] = await Promise.all([
+    db.from("institutional_educator_seats").select("seat_number")
+      .eq("organization_id", member.org_id).eq("educator_clerk_id", userId).maybeSingle(),
+    db.from("organizations").select("manager_id").eq("id", member.org_id).maybeSingle(),
+  ]);
+  if (seat.error) throw seat.error;
+  if (organization.error) throw organization.error;
+  if (!seat.data || !organization.data?.manager_id) return null;
+
+  const { data: charge, error } = await db.from("pix_charges").select("access_until")
+    .eq("plan_id", "manager").eq("organization_id", member.org_id)
+    .eq("clerk_id", organization.data.manager_id).gt("access_until", new Date().toISOString())
+    .order("access_until", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  return charge?.access_until ?? null;
 }
 
 const reversalStatuses = ["refunded", "charged_back"];
@@ -95,6 +135,31 @@ export async function settlePixOrder(order) {
 }
 
 export async function requestPixOrder(charge, deviceId) {
+  if (isPixSimulationEnabled()) {
+    const amount = Number(charge.amount).toFixed(2);
+    const suffix = charge.reference.replaceAll("-", "").toUpperCase();
+    const id = "ORDQA" + suffix;
+    const status = charge.order_id ? "processed" : "action_required";
+    const statusDetail = charge.order_id ? "accredited" : "waiting_transfer";
+    return {
+      id,
+      status,
+      status_detail: statusDetail,
+      currency_id: "BRL",
+      external_reference: charge.reference,
+      total_amount: amount,
+      total_paid_amount: charge.order_id ? amount : "0.00",
+      transactions: {
+        payments: [{
+          id: "PAYQA" + suffix,
+          amount,
+          status,
+          status_detail: statusDetail,
+          payment_method: { id: "pix", type: "bank_transfer", qr_code: "SIMULAÇÃO QA — SEM COBRANÇA" },
+        }],
+      },
+    };
+  }
   const token = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error("Credencial do Pix indisponível.");
   const headers = { Authorization: `Bearer ${token}` };
@@ -114,7 +179,8 @@ export async function requestPixOrder(charge, deviceId) {
           type: "online", processing_mode: "automatic", external_reference: charge.reference,
           total_amount: amount, payer: { email: charge.payer_email },
           items: [{
-            title: (charge.plan_id === "student_pro" ? "Aluno Pro" : "Educador Pro") +
+            title: (charge.plan_id === "student_pro" ? "Aluno Pro"
+              : charge.plan_id === "manager" ? "Institucional" : "Educador Pro") +
               (charge.billing_cycle === "monthly" ? " mensal" : " anual"),
             quantity: 1,
             unit_price: amount,

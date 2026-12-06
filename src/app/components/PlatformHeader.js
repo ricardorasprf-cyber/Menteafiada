@@ -138,8 +138,8 @@ export default function PlatformHeader() {
   const effectivePlan = usePixPlan(user?.id, userRole, planTier);
   const isPixEducator = effectivePlan.key === 'creator_pro';
   const isOwner = userRole === 'owner';
-  const isManager = userRole === 'manager' || isOwner;
-  const isEducator = isPixEducator || [
+  const isManager = effectivePlan.key === 'institutional' || userRole === 'manager' || isOwner;
+  const isEducator = isPixEducator || isManager || [
     'educator',
     'teacher',
     'creator',
@@ -151,7 +151,7 @@ export default function PlatformHeader() {
 
   const isPaidPlan =
     isPixEducator || isOwner ||
-    ['student_pro', 'creator_pro', 'institutional'].includes(planTier) ||
+    ['student_pro', 'creator_pro', 'institutional'].includes(effectivePlan.key) ||
     ['creator_pro', 'student_pro', 'manager'].includes(userRole);
 
   const getRoleBadgeInfo = (role, tier) => {
@@ -192,7 +192,7 @@ export default function PlatformHeader() {
     };
   };
 
-  const roleBadge = getRoleBadgeInfo(userRole, isPixEducator ? "creator_pro" : planTier);
+  const roleBadge = getRoleBadgeInfo(userRole, effectivePlan.key);
 
   useEffect(() => {
     const handleClickOutside = (event) => {

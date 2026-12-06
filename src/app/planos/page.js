@@ -275,7 +275,8 @@ export default function PlansPage() {
 
   const annualTotal = (plan) => plan.annualTotal ?? plan.annualPrice * 12;
   const accountSummary = summary?.userId === user?.id ? summary?.data : null;
-  const canPayPix = accountSummary?.enabled === true && ["student_pro", "creator_pro"].includes(selectedPlan?.id);
+  const canPayPix = accountSummary?.enabled === true && (["student_pro", "creator_pro"].includes(selectedPlan?.id) ||
+    (selectedPlan?.id === "institutional" && accountSummary.institutionalEnabled));
   const accountRole = user?.publicMetadata?.role;
   const accountTier = user?.publicMetadata?.plan_tier;
   const manualPlan = resolveUserPlan(accountRole, accountTier);
@@ -411,10 +412,13 @@ export default function PlansPage() {
         className={`fixed inset-0 pointer-events-none transition-opacity duration-500 ${styles.ambientGlow}`}
       />
 
-      {canPayPix && (
+      {canPayPix && !accountSummary?.simulation && (
         <Script src="https://www.mercadopago.com/v2/security.js" strategy="afterInteractive" view="checkout" />
       )}
       <div className="relative z-10 max-w-7xl mx-auto px-6 pt-8 space-y-12">
+        {accountSummary?.simulation && (
+          <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">QA · Pix simulado, sem cobrança.</p>
+        )}
         {isSignedIn && (
           <section aria-labelledby="current-plan-title" className="overflow-hidden rounded-2xl border border-emerald-300 bg-emerald-50 text-emerald-950 shadow-sm">
             <div className="flex items-start gap-4 px-5 py-5 sm:items-center sm:px-7">
