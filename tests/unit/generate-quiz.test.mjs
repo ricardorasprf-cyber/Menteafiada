@@ -29,12 +29,14 @@ async function setup({
   const stub = (name, value) => new SyntheticModule([name], function () {
     this.setExport(name, value);
   }, { context });
+  const planLimits = new SourceTextModule(planSource, { context });
+  await planLimits.link(() => { throw new Error('planLimits não tem dependências'); });
+  await planLimits.evaluate();
   const dependencies = {
     'next/server': stub('NextResponse', Response),
-    '@clerk/nextjs/server': stub('auth', async () => ({
-      userId,
-      sessionClaims: { metadata: { plan_tier: planTier } },
-    })),
+    '@/lib/serverPlan': stub('getRequesterWithPlan', async () => (userId
+      ? { userId, plan: planLimits.namespace.resolveUserPlan(null, planTier) }
+      : null)),
     '@google/genai': stub('GoogleGenAI', class {
       models = {
         generateContent: async (request) => {
@@ -43,7 +45,6 @@ async function setup({
         },
       };
     }),
-    '@/lib/planLimits': new SourceTextModule(planSource, { context }),
   };
   const route = new SourceTextModule(routeSource, { context });
   await route.link((specifier) => {

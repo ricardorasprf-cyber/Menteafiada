@@ -16,7 +16,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { quizApi } from "@/lib/quizApi";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -521,58 +521,27 @@ export default function ImportQuizModal({
     setImporting(true);
 
     try {
-      let { data: newQuiz, error: quizErr } = await supabase
-        .from("quizzes")
-        .insert({
+      // Gravação pelo servidor: confere o plano e o limite de questões.
+      let newQuiz;
+      try {
+        const saved = await quizApi("create_with_questions", {
           title: title.trim(),
           category,
-          created_by: currentUserId,
-          author_name: authorName,
-          is_public: false,
-          is_official: false,
-          is_arena_eligible: true,
-        })
-        .select()
-        .single();
-
-      if (quizErr && quizErr.message?.includes("author_name")) {
-        const fallback = await supabase
-          .from("quizzes")
-          .insert({
-            title: title.trim(),
-            category,
-            created_by: currentUserId,
-            is_public: false,
-            is_official: false,
-          })
-          .select()
-          .single();
-        newQuiz = fallback.data;
-        quizErr = fallback.error;
-      }
-
-      if (quizErr || !newQuiz) {
-        alert(t("qz_create_error", { error: quizErr?.message || "" }));
-        setImporting(false);
-        return;
-      }
-
-      const payloadQuestions = parsedQuestions.map((q, idx) => ({
-        quiz_id: newQuiz.id,
-        question_text: q.question_text,
-        image_url: q.image_url || null,
-        options: q.options,
-        correct_option: q.correct_option,
-        time_seconds: q.time_seconds,
-        question_order: idx + 1,
-      }));
-
-      const { error: qErr } = await supabase
-        .from("questions")
-        .insert(payloadQuestions);
-
-      if (qErr) {
-        alert(t("imp_questions_error", { error: qErr.message }));
+          questions: parsedQuestions.map((q) => ({
+            question_text: q.question_text,
+            image_url: q.image_url || null,
+            options: q.options,
+            correct_option: q.correct_option,
+            time_seconds: q.time_seconds,
+          })),
+        });
+        newQuiz = saved.quiz;
+      } catch (error) {
+        alert(
+          error.code === "quiz_limit" || error.code === "question_limit"
+            ? t("imp_too_many", { count: parsedQuestions.length, max: error.max })
+            : t("imp_questions_error", { error: error.message })
+        );
         setImporting(false);
         return;
       }

@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { quizApi } from "@/lib/quizApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import AiQuizGeneratorModal from "@/app/components/AiQuizGeneratorModal";
 import ImportQuizModal from "@/app/components/ImportQuizModal";
@@ -269,24 +270,13 @@ export default function ManageQuizzesPage() {
     setShowImportModal(true);
   };
 
-  const insertQuizDefensive = async (payload) => {
-    let result = await supabase
-      .from("quizzes")
-      .insert(payload)
-      .select()
-      .single();
-
-    if (result.error && result.error.message?.includes("author_name")) {
-      const fallbackPayload = { ...payload };
-      delete fallbackPayload.author_name;
-      result = await supabase
-        .from("quizzes")
-        .insert(fallbackPayload)
-        .select()
-        .single();
-    }
-    return result;
-  };
+  // Mensagem amigável para as recusas do servidor (limite de plano ou falha).
+  const quizErrorMessage = (error) =>
+    error?.code === "quiz_limit"
+      ? t("qz_limit_short", { max: error.max, plan: error.plan })
+      : error?.code === "question_limit"
+      ? t("qz_limit_questions", { max: error.max, plan: error.plan })
+      : t("qz_create_error", { error: error?.message || t("qz_unknown_error") });
 
   const handleCreateQuiz = async (e) => {
     e.preventDefault();
@@ -301,18 +291,8 @@ export default function ManageQuizzesPage() {
     }
 
     setLoading(true);
-    const initialPayload = {
-      title: newQuizTitle.trim(),
-      category: newQuizCategory,
-      created_by: currentUserId,
-      author_name: authorName,
-      is_public: false,
-      is_official: false,
-      is_arena_eligible: true,
-    };
-
-    const { data, error } = await insertQuizDefensive(initialPayload);
-    if (!error && data) {
+    try {
+      const { quiz: data } = await quizApi("create", { title: newQuizTitle.trim(), category: newQuizCategory });
       setActiveTab("my");
       setQuizzes((prev) => [data, ...prev]);
       setMyQuizCount((prev) => prev + 1);
@@ -321,8 +301,13 @@ export default function ManageQuizzesPage() {
       setNewQuizTitle("");
       setNewQuizCategory(QUIZ_CATEGORIES[0]?.id || "Concurso Público");
       setShowQuizModal(false);
-    } else {
-      alert(t("qz_create_error", { error: error?.message || t("qz_unknown_error") }));
+    } catch (error) {
+      if (error.code === "quiz_limit") {
+        setShowQuizModal(false);
+        setUpgradeModalReason(quizErrorMessage(error));
+      } else {
+        alert(quizErrorMessage(error));
+      }
     }
     setLoading(false);
   };
@@ -397,33 +382,14 @@ export default function ManageQuizzesPage() {
       };
     });
 
-    const { data: quiz, error: quizError } = await insertQuizDefensive({
-      title: title.trim(),
-      category,
-      created_by: user.id,
-      author_name: authorName,
-      is_public: false,
-      is_official: false,
-      is_arena_eligible: true,
-    });
-    if (quizError || !quiz) {
-      throw new Error("Falha ao criar o quiz. " + (quizError?.message || ""));
-    }
-
+    let quiz;
     let persistedQuestions;
     try {
-      const { data, error } = await supabase.from("questions")
-        .insert(payloadQuestions.map((question) => ({ ...question, quiz_id: quiz.id })))
-        .select("id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order");
-      if (error) throw error;
-      persistedQuestions = data.sort((first, second) => first.question_order - second.question_order);
+      const saved = await quizApi("create_with_questions", { title: title.trim(), category, questions: payloadQuestions });
+      quiz = saved.quiz;
+      persistedQuestions = saved.questions;
     } catch (error) {
-      const cleanup = await supabase.from("quizzes").delete()
-        .eq("id", quiz.id).eq("created_by", user.id).select("id");
-      if (cleanup.error || !cleanup.data?.length) {
-        throw new Error("Falha ao salvar as perguntas. Confira se ficou um quiz incompleto antes de tentar novamente.");
-      }
-      throw new Error("Falha ao salvar as perguntas. " + error.message);
+      throw new Error(quizErrorMessage(error));
     }
 
     setMyQuizCount((previous) => previous + 1);
@@ -456,10 +422,12 @@ export default function ManageQuizzesPage() {
   const toggleShareQuiz = async (quiz) => {
     if (quiz.created_by !== currentUserId) return;
     const updatedStatus = !quiz.is_public;
-    const { error } = await supabase
-      .from("quizzes")
-      .update({ is_public: updatedStatus })
-      .eq("id", quiz.id);
+    let error = null;
+    try {
+      await quizApi("set_visibility", { quizId: quiz.id, isPublic: updatedStatus });
+    } catch (failure) {
+      error = failure;
+    }
 
     if (!error) {
       const updatedList = quizzes.map((q) =>
@@ -494,28 +462,10 @@ export default function ManageQuizzesPage() {
       if (res.ok && json.success) {
         atualizarQuizNaLista(quiz.id, newStatus);
       } else {
-        const { error: sbError } = await supabase
-          .from("quizzes")
-          .update({ is_official: newStatus })
-          .eq("id", quiz.id);
-        if (!sbError) {
-          atualizarQuizNaLista(quiz.id, newStatus);
-        } else {
-          alert(
-            t("qz_official_error", { error: json.error || sbError.message })
-          );
-        }
+        alert(t("qz_official_error", { error: json.error || "" }));
       }
-    } catch (err) {
-      const { error: sbError } = await supabase
-        .from("quizzes")
-        .update({ is_official: newStatus })
-        .eq("id", quiz.id);
-      if (!sbError) {
-        atualizarQuizNaLista(quiz.id, newStatus);
-      } else {
-        alert(t("qz_update_error"));
-      }
+    } catch {
+      alert(t("qz_update_error"));
     } finally {
       setTogglingOfficial(false);
     }
@@ -545,49 +495,14 @@ export default function ManageQuizzesPage() {
     }
 
     setLoading(true);
-    const clonePayload = {
-      title: t("qz_copy_suffix", { title: quizToClone.title }),
-      category: quizToClone.category || "Conhecimentos Gerais",
-      created_by: currentUserId,
-      author_name: authorName,
-      is_public: false,
-      is_official: false,
-      is_arena_eligible: true,
-    };
+    let cloneErr = null;
+    try {
+      await quizApi("clone", { quizId: quizToClone.id, title: t("qz_copy_suffix", { title: quizToClone.title }) });
+    } catch (error) {
+      cloneErr = error;
+    }
 
-    const { data: clonedQuiz, error: cloneErr } = await insertQuizDefensive(
-      clonePayload
-    );
-
-    if (!cloneErr && clonedQuiz) {
-      const { data: sourceQuestions } = await supabase
-        .from("questions")
-        .select("*")
-        .eq("quiz_id", quizToClone.id)
-        .order("question_order", { ascending: true });
-
-      if (sourceQuestions && sourceQuestions.length > 0) {
-        // Respeita o limite de questões por quiz do plano ao clonar
-        const limitedQuestions = sourceQuestions.slice(
-          0,
-          userPlan.maxQuestionsPerQuiz === Infinity
-            ? sourceQuestions.length
-            : userPlan.maxQuestionsPerQuiz
-        );
-
-        const clonedQuestions = limitedQuestions.map((q, idx) => ({
-          quiz_id: clonedQuiz.id,
-          question_text: q.question_text,
-          image_url: q.image_url || null,
-          options: q.options,
-          correct_option: q.correct_option,
-          time_seconds: q.time_seconds || 20,
-          question_order: idx + 1,
-        }));
-
-        await supabase.from("questions").insert(clonedQuestions);
-      }
-
+    if (!cloneErr) {
       setMyQuizCount((prev) => prev + 1);
       setActiveTab("my");
       alert(t("qz_cloned"));
@@ -684,38 +599,18 @@ export default function ManageQuizzesPage() {
         time_seconds: Number(timeSeconds) || 20,
       };
 
-      if (editingQuestionId) {
-        const { data, error } = await supabase
-          .from("questions")
-          .update(payload)
-          .eq("id", editingQuestionId)
-          .select()
-          .single();
-
-        if (!error && data) {
-          setQuestions((prev) =>
-            prev.map((q) => (q.id === editingQuestionId ? data : q))
-          );
-          resetQuestionForm();
+      try {
+        if (editingQuestionId) {
+          const { question: data } = await quizApi("update_question", { questionId: editingQuestionId, question: payload });
+          setQuestions((prev) => prev.map((q) => (q.id === editingQuestionId ? data : q)));
         } else {
-          alert(t("qz_question_update_error", { error: error?.message }));
-        }
-      } else {
-        const { data, error } = await supabase
-          .from("questions")
-          .insert({
-            ...payload,
-            question_order: questions.length + 1,
-          })
-          .select()
-          .single();
-
-        if (!error && data) {
+          const { question: data } = await quizApi("add_question", { quizId: selectedQuiz.id, question: payload });
           setQuestions((prev) => [...prev, data]);
-          resetQuestionForm();
-        } else {
-          alert(t("qz_question_save_error", { error: error?.message }));
         }
+        resetQuestionForm();
+      } catch (error) {
+        if (error.code === "question_limit") setUpgradeModalReason(quizErrorMessage(error));
+        else alert(t(editingQuestionId ? "qz_question_update_error" : "qz_question_save_error", { error: error.message }));
       }
     } finally {
       setSavingQuestion(false);
@@ -776,14 +671,24 @@ export default function ManageQuizzesPage() {
   const handleDeleteQuestion = async (id) => {
     if (!confirm(t("confirm_del_question") || "Deseja eliminar esta pergunta?"))
       return;
-    await supabase.from("questions").delete().eq("id", id);
+    try {
+      await quizApi("delete_question", { questionId: id });
+    } catch (error) {
+      alert(t("qz_question_update_error", { error: error.message }));
+      return;
+    }
     setQuestions((prev) => prev.filter((q) => q.id !== id));
     if (editingQuestionId === id) resetQuestionForm();
   };
 
   const handleDeleteQuiz = async (quizId) => {
     if (!confirm(t("confirm_del_quiz") || "Deseja eliminar este quiz?")) return;
-    await supabase.from("quizzes").delete().eq("id", quizId);
+    try {
+      await quizApi("delete", { quizId });
+    } catch (error) {
+      alert(t("qz_update_error") + " " + error.message);
+      return;
+    }
     setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
     setMyQuizCount((prev) => Math.max(0, prev - 1));
     if (selectedQuiz?.id === quizId) {
