@@ -18,6 +18,7 @@
 import React, { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 // 1. Modelo JSON completo com todas as 4 modalidades de questão
 const SAMPLE_JSON_TEMPLATE = {
@@ -103,7 +104,7 @@ export default function ImportQuizModal({
     QUIZ_CATEGORIES[0]?.id || "Concurso Público"
   );
   const [rawText, setRawText] = useState("");
-  const [parsedQuestions, setParsedQuestions] = useState([]);
+  const [parsedQuestions, setParsedQuestions] = useState([]);  const { t } = useLanguage();
   const [parseError, setParseError] = useState("");
   const [importing, setImporting] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -424,7 +425,7 @@ export default function ImportQuizModal({
 
       setParsedQuestions(results);
     } catch (err) {
-      setParseError("Erro ao interpretar o arquivo: " + err.message);
+      setParseError(t("imp_parse_error", { error: err.message }));
       setParsedQuestions([]);
     }
   };
@@ -501,19 +502,19 @@ export default function ImportQuizModal({
 
   const handleConfirmImport = async () => {
     if (!currentUserId?.trim()) {
-      alert("Entre na sua conta para importar um questionário.");
+      alert(t("imp_sign_in"));
       return;
     }
     if (!title.trim()) {
-      alert("Informe um título para o questionário.");
+      alert(t("imp_title_required"));
       return;
     }
     if (parsedQuestions.length === 0) {
-      alert("Nenhuma questão válida identificada para importar.");
+      alert(t("imp_none_valid"));
       return;
     }
     if (parsedQuestions.length > maxQuestions) {
-      alert(`O arquivo contém ${parsedQuestions.length} questões válidas. Seu plano permite até ${maxQuestions} por questionário.`);
+      alert(t("imp_too_many", { count: parsedQuestions.length, max: maxQuestions }));
       return;
     }
 
@@ -551,7 +552,7 @@ export default function ImportQuizModal({
       }
 
       if (quizErr || !newQuiz) {
-        alert("Erro ao criar quiz: " + (quizErr?.message || ""));
+        alert(t("qz_create_error", { error: quizErr?.message || "" }));
         setImporting(false);
         return;
       }
@@ -571,7 +572,7 @@ export default function ImportQuizModal({
         .insert(payloadQuestions);
 
       if (qErr) {
-        alert("Erro ao gravar questões: " + qErr.message);
+        alert(t("imp_questions_error", { error: qErr.message }));
         setImporting(false);
         return;
       }
@@ -584,7 +585,7 @@ export default function ImportQuizModal({
       }
       onClose();
     } catch (err) {
-      alert("Falha inesperada na importação: " + err.message);
+      alert(t("imp_unexpected", { error: err.message }));
     } finally {
       setImporting(false);
     }
@@ -593,13 +594,13 @@ export default function ImportQuizModal({
   const getFormatBadge = (format) => {
     switch (format) {
       case "fill_blanks":
-        return "🧩 Completar Lacunas";
+        return t("imp_fmt_fill");
       case "sequence_order":
-        return "🔀 Ordenação";
+        return t("imp_fmt_seq");
       case "true_false":
-        return "⚡ V ou F";
+        return t("imp_fmt_tf");
       default:
-        return "🔘 Múltipla Escolha";
+        return t("imp_fmt_mc");
     }
   };
 
@@ -616,37 +617,34 @@ export default function ImportQuizModal({
 
         <div>
           <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500">
-            IMPORTAÇÃO ESTRUTURADA EM LOTE
+            {t("imp_kicker")}
           </span>
           <h2 className="text-2xl font-extrabold mt-0.5">
-            📥 Importar Simulado (4 Modalidades)
+            {t("imp_title")}
           </h2>
           <p className="text-xs opacity-70 mt-1">
-            Suporte completo a <strong>Múltipla Escolha</strong>,{" "}
-            <strong>Completar Lacunas (___)</strong>,{" "}
-            <strong>Ordenação Sequencial</strong> e{" "}
-            <strong>Verdadeiro/Falso</strong> via JSON, CSV, TXT ou IA externa.
+            {t("imp_support")}
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-bold opacity-80 block mb-1">
-              Título do Questionário
-            </label>
+              {t("imp_quiz_title")}
+</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Simulado Completo de Legislação"
+              placeholder={t("imp_quiz_title_ph")}
               className="w-full bg-[var(--background)] border border-[var(--card-border)] rounded-xl p-3 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
             <label className="text-xs font-bold opacity-80 block mb-1">
-              Categoria
-            </label>
+              {t("imp_category")}
+</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
@@ -665,7 +663,7 @@ export default function ImportQuizModal({
         <div className="p-4 rounded-2xl bg-[var(--background)] border border-[var(--card-border)] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl cursor-pointer transition shadow">
-              📂 Carregar Arquivo (.JSON, .CSV, .TXT)
+              {t("imp_load_file")}
               <input
                 type="file"
                 accept=".json,.csv,.txt"
@@ -678,13 +676,13 @@ export default function ImportQuizModal({
               type="button"
               onClick={handleCopyAiPrompt}
               className="px-3.5 py-2.5 rounded-xl border border-purple-500/40 bg-purple-500/15 text-purple-400 hover:bg-purple-500/25 text-xs font-extrabold cursor-pointer transition flex items-center gap-1.5"
-              title="Copia um prompt pronto com exemplos das 4 modalidades para você colar no ChatGPT, Gemini ou Claude"
+              title={t("imp_prompt_title")}
             >
               <span>🤖</span>
               <span>
                 {copiedPrompt
-                  ? "✓ Prompt Copiado!"
-                  : "Copiar Prompt Modelo para IA"}
+                  ? t("imp_prompt_copied")
+                  : t("imp_copy_prompt")}
               </span>
             </button>
           </div>
@@ -698,13 +696,13 @@ export default function ImportQuizModal({
                 onClick={handleLoadJsonTemplate}
                 className="text-amber-500 hover:underline font-extrabold cursor-pointer truncate"
               >
-                ✨ Ver Modelo JSON
+                {t("imp_view_json")}
               </button>
               <button
                 type="button"
                 onClick={() => handleDownloadSampleFile("json")}
                 className="px-2 py-1 rounded bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 font-bold cursor-pointer flex-shrink-0"
-                title="Baixar arquivo modelo .JSON com as 4 modalidades"
+                title={t("imp_download", { ext: ".JSON" })}
               >
                 ⬇️ .JSON
               </button>
@@ -717,13 +715,13 @@ export default function ImportQuizModal({
                 onClick={handleLoadCsvTemplate}
                 className="text-emerald-500 hover:underline font-extrabold cursor-pointer truncate"
               >
-                📊 Ver Modelo CSV
+                {t("imp_view_csv")}
               </button>
               <button
                 type="button"
                 onClick={() => handleDownloadSampleFile("csv")}
                 className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 font-bold cursor-pointer flex-shrink-0"
-                title="Baixar arquivo modelo .CSV com as 4 modalidades"
+                title={t("imp_download", { ext: ".CSV" })}
               >
                 ⬇️ .CSV
               </button>
@@ -736,13 +734,13 @@ export default function ImportQuizModal({
                 onClick={handleLoadTxtTemplate}
                 className="text-cyan-500 hover:underline font-extrabold cursor-pointer truncate"
               >
-                📝 Ver Modelo TXT
+                {t("imp_view_txt")}
               </button>
               <button
                 type="button"
                 onClick={() => handleDownloadSampleFile("txt")}
                 className="px-2 py-1 rounded bg-cyan-500/15 text-cyan-500 hover:bg-cyan-500/25 font-bold cursor-pointer flex-shrink-0"
-                title="Baixar arquivo modelo .TXT com as 4 modalidades"
+                title={t("imp_download", { ext: ".TXT" })}
               >
                 ⬇️ .TXT
               </button>
@@ -753,13 +751,13 @@ export default function ImportQuizModal({
         {/* Área de Texto / Editor Direto */}
         <div>
           <label className="text-xs font-bold opacity-80 block mb-1">
-            Conteúdo Estruturado (Cole o conteúdo da IA ou edite o modelo):
+            {t("imp_content")}
           </label>
           <textarea
             rows={6}
             value={rawText}
             onChange={(e) => handleParseContent(e.target.value)}
-            placeholder='Clique em "Ver Modelo JSON", "Ver Modelo CSV" ou "Ver Modelo TXT" acima para testar ou baixar os exemplos...'
+            placeholder={t("imp_content_ph")}
             className="w-full bg-[var(--background)] border border-[var(--card-border)] rounded-xl p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
@@ -774,8 +772,7 @@ export default function ImportQuizModal({
         {parsedQuestions.length > 0 && (
           <div className="space-y-2.5">
             <span className="text-xs font-extrabold text-emerald-500 block">
-              ✅ {parsedQuestions.length} questão(ões) identificada(s) e pronta(s)
-              para importar:
+              {t("imp_found", { count: parsedQuestions.length })}
             </span>
             <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
               {parsedQuestions.map((q, idx) => (
@@ -789,7 +786,7 @@ export default function ImportQuizModal({
                     </span>
                     <span className="font-semibold">{q.question_text}</span>
                     <p className="text-[11px] text-emerald-500 mt-0.5 truncate">
-                      Gabarito: {q.previewAnswer}
+                      {t("imp_answer", { answer: q.previewAnswer })}
                     </p>
                   </div>
                   <span className="font-mono text-[10px] opacity-60 flex-shrink-0">
@@ -807,8 +804,8 @@ export default function ImportQuizModal({
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl border border-[var(--card-border)] text-xs font-bold cursor-pointer"
           >
-            Cancelar
-          </button>
+            {t("imp_cancel")}
+</button>
           <button
             type="button"
             disabled={importing || parsedQuestions.length === 0}
@@ -816,8 +813,8 @@ export default function ImportQuizModal({
             className="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs rounded-xl shadow-lg transition cursor-pointer disabled:opacity-50"
           >
             {importing
-              ? "Importando..."
-              : `🚀 Importar ${parsedQuestions.length} Questões`}
+              ? t("imp_importing")
+              : t("imp_import_n", { count: parsedQuestions.length })}
           </button>
         </div>
       </div>
