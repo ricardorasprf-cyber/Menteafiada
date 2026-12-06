@@ -11,9 +11,13 @@ export function getPaymentsDatabase() {
 
 export function isPixSimulationEnabled() {
   return process.env.VERCEL_ENV === "preview" &&
-    process.env.VERCEL_GIT_COMMIT_REF === "qa/pix-ciclos-preview" &&
+    ["qa/pix-ciclos-preview", "qa/pix-institucional"].includes(process.env.VERCEL_GIT_COMMIT_REF) &&
     process.env.NEXT_PUBLIC_SUPABASE_URL === "https://gnbrajhnsvfyeswotbxp.supabase.co" &&
     process.env.CLERK_SECRET_KEY?.startsWith("sk_test_");
+}
+
+export function isInstitutionalPixEnabled() {
+  return isPixSimulationEnabled() && process.env.VERCEL_GIT_COMMIT_REF === "qa/pix-institucional";
 }
 
 export function isPixCheckoutEnabled() {
@@ -39,6 +43,32 @@ export async function getPixEntitlement(userId) {
   }
   if (error) throw error;
   return data;
+}
+
+export async function getInstitutionalEducatorAccess(userId) {
+  if (!isInstitutionalPixEnabled()) return null;
+
+  const db = getPaymentsDatabase();
+  const { data: member, error: memberError } = await db.from("profiles")
+    .select("org_id").eq("clerk_id", userId).maybeSingle();
+  if (memberError) throw memberError;
+  if (member?.org_id == null) return null;
+
+  const [seat, organization] = await Promise.all([
+    db.from("institutional_educator_seats").select("seat_number")
+      .eq("organization_id", member.org_id).eq("educator_clerk_id", userId).maybeSingle(),
+    db.from("organizations").select("manager_id").eq("id", member.org_id).maybeSingle(),
+  ]);
+  if (seat.error) throw seat.error;
+  if (organization.error) throw organization.error;
+  if (!seat.data || !organization.data?.manager_id) return null;
+
+  const { data: charge, error } = await db.from("pix_charges").select("access_until")
+    .eq("plan_id", "manager").eq("organization_id", member.org_id)
+    .eq("clerk_id", organization.data.manager_id).gt("access_until", new Date().toISOString())
+    .order("access_until", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  return charge?.access_until ?? null;
 }
 
 export async function settlePixOrder(order) {

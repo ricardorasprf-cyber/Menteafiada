@@ -1,16 +1,18 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { getPaymentsDatabase, getPixEntitlement, getPixAccess, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
+import { getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
 export async function GET(request) {
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
   try {
     const entitlement = await getPixEntitlement(user.id);
+    const seatAccessUntil = !entitlement ? await getInstitutionalEducatorAccess(user.id) : null;
     const summary = {
       enabled: isPixCheckoutEnabled(),
       simulation: isPixSimulationEnabled(),
-      accessUntil: entitlement?.access_until ?? null,
-      planId: entitlement?.plan_id ?? null,
+      institutionalEnabled: isInstitutionalPixEnabled(),
+      accessUntil: entitlement?.access_until ?? seatAccessUntil,
+      planId: entitlement?.plan_id === "manager" ? "institutional" : entitlement?.plan_id ?? (seatAccessUntil ? "creator_pro" : null),
       billingCycle: entitlement?.billing_cycle ?? null,
     };
     if (new URL(request.url).searchParams.get("view") !== "summary") return Response.json(summary);
@@ -18,7 +20,9 @@ export async function GET(request) {
       .select("plan_id, plan_name, billing_cycle, payment_method, gross_amount, status, paid_at, gateway_tx_id")
       .eq("clerk_id", user.id).order("paid_at", { ascending: false }).limit(50);
     if (error) throw error;
-    return Response.json({ ...summary, payments: data }, { headers: { "Cache-Control": "private, no-store" } });
+    const payments = data.map((payment) => payment.plan_id === "manager"
+      ? { ...payment, plan_id: "institutional" } : payment);
+    return Response.json({ ...summary, payments }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return new Response(null, { status: 503 });
   }
@@ -43,7 +47,9 @@ export async function POST(request) {
 
   const planId = body.planId ?? "creator_pro";
   const billingCycle = body.billingCycle ?? "annual";
-  if (!["student_pro", "creator_pro"].includes(planId) ||
+  const institutional = planId === "institutional" && isInstitutionalPixEnabled();
+  const chargePlanId = institutional ? "manager" : planId;
+  if ((!institutional && !["student_pro", "creator_pro"].includes(planId)) ||
       !["monthly", "annual"].includes(billingCycle)) {
     return new Response(null, { status: 400 });
   }
@@ -63,8 +69,16 @@ export async function POST(request) {
     }
     if (!charge) {
       const active = await getPixEntitlement(user.id);
-      if (active && active.plan_id !== planId) {
+      if (active && active.plan_id !== chargePlanId) {
         return Response.json({ reason: "active_other_plan" }, { status: 409 });
+      }
+      let organizationId;
+      if (institutional) {
+        const { data: organization, error: organizationError } = await db.from("organizations")
+          .select("id").eq("manager_id", user.id).maybeSingle();
+        if (organizationError) throw organizationError;
+        if (!organization) return new Response(null, { status: 403 });
+        organizationId = organization.id;
       }
       const { data: plan, error: planError } = await db.from("subscription_plans")
         .select("monthly_price, annual_total_price, annual_monthly_price").eq("id", planId).eq("is_active", true).single();
@@ -74,7 +88,8 @@ export async function POST(request) {
         : Math.round(Number(plan.annual_total_price ?? Number(plan.annual_monthly_price) * 12) * 100);
       if (cents !== body.expectedCents) return Response.json({ reason: "price_changed" }, { status: 409 });
       ({ data: charge, error } = await db.from("pix_charges").insert({
-        plan_id: planId, billing_cycle: billingCycle,
+        plan_id: chargePlanId, billing_cycle: billingCycle,
+        ...(institutional ? { organization_id: organizationId } : {}),
         clerk_id: user.id, payer_email: email.emailAddress,
         payer_name: user.fullName || email.emailAddress, amount: (cents / 100).toFixed(2),
       }).select().single());
@@ -83,7 +98,7 @@ export async function POST(request) {
       if (error || !charge) throw error ?? new Error("Cobrança indisponível.");
     }
 
-    if (!body.orderId && (charge.plan_id !== planId || charge.billing_cycle !== billingCycle)) {
+    if (!body.orderId && (charge.plan_id !== chargePlanId || charge.billing_cycle !== billingCycle)) {
       return Response.json({ reason: "pending_other_purchase" }, { status: 409 });
     }
     const deviceId = typeof body.deviceId === "string" && /^[A-Za-z0-9._~+\/=-]{1,256}$/.test(body.deviceId)

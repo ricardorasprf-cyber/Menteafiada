@@ -138,7 +138,7 @@ export default function PlatformHeader() {
   const effectivePlan = usePixPlan(user?.id, userRole, planTier);
   const isPixEducator = effectivePlan.key === 'creator_pro';
   const isOwner = userRole === 'owner';
-  const isManager = userRole === 'manager' || isOwner;
+  const isManager = effectivePlan.key === 'institutional' || userRole === 'manager' || isOwner;
   const isEducator = isPixEducator || [
     'educator',
     'teacher',

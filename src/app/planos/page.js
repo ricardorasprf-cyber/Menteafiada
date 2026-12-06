@@ -275,7 +275,8 @@ export default function PlansPage() {
 
   const annualTotal = (plan) => plan.annualTotal ?? plan.annualPrice * 12;
   const accountSummary = summary?.userId === user?.id ? summary?.data : null;
-  const canPayPix = accountSummary?.enabled === true && ["student_pro", "creator_pro"].includes(selectedPlan?.id);
+  const canPayPix = accountSummary?.enabled === true && (["student_pro", "creator_pro"].includes(selectedPlan?.id) ||
+    (selectedPlan?.id === "institutional" && accountSummary.institutionalEnabled));
   const accountRole = user?.publicMetadata?.role;
   const accountTier = user?.publicMetadata?.plan_tier;
   const manualPlan = resolveUserPlan(accountRole, accountTier);
