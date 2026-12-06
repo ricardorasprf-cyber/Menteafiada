@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { evaluateAndUnlockBadges } from "@/lib/badgeEvaluator";
+import { badgeTranslations } from "@/locales/achievementsCopy";
 
 // Tokens visuais alinhados às 3 classes globais da plataforma
 const PAGE_STYLES = {
@@ -97,7 +98,12 @@ const PAGE_STYLES = {
 
 export default function ParticipantDashboard() {
   const { user, isLoaded } = useUser();
-  const { t } = useLanguage();
+  const { t, language, locale } = useLanguage();
+  // Título e descrição do emblema no idioma escolhido; o português vem do banco.
+  const badgeText = (badge) => {
+    const [title, description] = badgeTranslations[badge.id]?.[language] ?? [badge.title, badge.description];
+    return { title, description };
+  };
   const { theme } = useTheme();
 
   const styles = PAGE_STYLES[theme] || PAGE_STYLES["theme-classic"];
@@ -125,16 +131,12 @@ export default function ParticipantDashboard() {
   const progressPercent =
     badges.length > 0 ? Math.round((unlockedCount / badges.length) * 100) : 0;
 
-  const categories = [
-    { id: "todas", label: "Todas" },
-    { id: "geral", label: "Gerais" },
-    { id: "aulas", label: "Aulas" },
-    { id: "vitoria", label: "Vitórias" },
-    { id: "precisao", label: "Precisão" },
-    { id: "streak", label: "Sequências" },
-    { id: "velocidade", label: "Velocidade" },
-    { id: "pontos", label: "Pontuações" },
-  ];
+  const categories = ["todas", "geral", "aulas", "vitoria", "precisao", "streak", "velocidade", "pontos"]
+    .map((id) => ({ id, label: t("ach_cat_" + id) }));
+  const categoryLabel = (category) => {
+    const id = category?.toLowerCase();
+    return categories.some((c) => c.id === id) ? t("ach_cat_" + id) : category ?? "";
+  };
 
   const filteredBadges =
     activeCategory === "todas"
@@ -163,16 +165,16 @@ export default function ParticipantDashboard() {
                 d="M10 19l-7-7m0 0l7-7m-7 7h18"
               />
             </svg>
-            Voltar ao Início
+            {t("ach_back")}
           </Link>
 
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className={`text-3xl font-extrabold flex items-center gap-3 ${styles.heroTitle}`}>
-                <span>🏅</span> Galeria de Conquistas & Emblemas
+                <span>🏅</span> {t("ach_title")}
               </h1>
               <p className={`text-sm font-medium mt-1 ${styles.heroSubtitle}`}>
-                Acompanhe o seu progresso, medalhas desbloqueadas e marcos de evolução no jogo.
+                {t("ach_subtitle")}
               </p>
             </div>
 
@@ -180,7 +182,7 @@ export default function ParticipantDashboard() {
               href="/game/play"
               className={`font-extrabold py-3 px-6 rounded-2xl text-xs transition cursor-pointer flex items-center gap-2 ${styles.ctaBtn}`}
             >
-              🎮 Entrar num Quiz ao Vivo
+              🎮 {t("ach_join_quiz")}
             </Link>
           </div>
         </div>
@@ -195,14 +197,10 @@ export default function ParticipantDashboard() {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
             <div>
               <span className="text-xs font-bold text-purple-500 uppercase tracking-wider block mb-1">
-                Status da Coleção
+                {t("ach_collection")}
               </span>
               <h2 className="text-xl font-bold">
-                Você desbloqueou{" "}
-                <span className="text-emerald-500 font-extrabold">
-                  {unlockedCount}
-                </span>{" "}
-                de <span className="opacity-70">{badges.length}</span> emblemas
+                {t("ach_unlocked_of", { unlocked: unlockedCount, total: badges.length })}
               </h2>
             </div>
             <span className="font-mono text-2xl font-black text-amber-500">
@@ -244,7 +242,7 @@ export default function ParticipantDashboard() {
           <div className="text-center py-16">
             <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
             <p className="text-xs opacity-60 font-semibold">
-              Calculando suas conquistas...
+              {t("ach_loading")}
             </p>
           </div>
         ) : (
@@ -261,7 +259,7 @@ export default function ParticipantDashboard() {
               >
                 {b.unlocked && (
                   <span className="absolute top-3 right-3 text-[10px] bg-emerald-500/20 text-emerald-500 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
-                    Desbloqueado ✓
+                    {t("ach_unlocked_badge")}
                   </span>
                 )}
 
@@ -272,9 +270,9 @@ export default function ParticipantDashboard() {
                     {b.icon}
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg">{b.title}</h3>
+                    <h3 className="font-bold text-lg">{badgeText(b).title}</h3>
                     <p className="text-xs opacity-70 mt-1 leading-relaxed">
-                      {b.description}
+                      {badgeText(b).description}
                     </p>
                   </div>
                 </div>
@@ -282,8 +280,8 @@ export default function ParticipantDashboard() {
                 <div
                   className={`mt-4 pt-3 border-t flex items-center justify-between text-[11px] font-medium opacity-65 ${styles.badgeDivider}`}
                 >
-                  <span>Categoria: {b.category?.toUpperCase()}</span>
-                  <span>{b.unlocked ? "⭐ Concluído" : "🔒 Bloqueado"}</span>
+                  <span>{t("ach_category", { category: categoryLabel(b.category).toUpperCase() })}</span>
+                  <span>{t(b.unlocked ? "ach_done" : "ach_locked")}</span>
                 </div>
               </div>
             ))}
@@ -311,9 +309,9 @@ export default function ParticipantDashboard() {
               </div>
 
               <div>
-                <h3 className="text-xl font-black">{selectedBadge.title}</h3>
+                <h3 className="text-xl font-black">{badgeText(selectedBadge).title}</h3>
                 <p className="text-xs opacity-70 mt-2 leading-relaxed">
-                  {selectedBadge.description}
+                  {badgeText(selectedBadge).description}
                 </p>
               </div>
 
@@ -321,14 +319,11 @@ export default function ParticipantDashboard() {
                 className={`p-3 border rounded-2xl text-xs space-y-1 ${styles.modalInfoBox}`}
               >
                 <p className="font-bold">
-                  Estado:{" "}
-                  {selectedBadge.unlocked
-                    ? "🎉 Conquistado!"
-                    : "🔒 Ainda não desbloqueado"}
+                  {t(selectedBadge.unlocked ? "ach_state_won" : "ach_state_locked")}
                 </p>
                 {selectedBadge.unlocked_at && (
                   <p className="text-[10px] opacity-60 font-mono">
-                    Em: {new Date(selectedBadge.unlocked_at).toLocaleDateString()}
+                    {t("ach_on_date", { date: new Date(selectedBadge.unlocked_at).toLocaleDateString(locale) })}
                   </p>
                 )}
               </div>
@@ -338,7 +333,7 @@ export default function ParticipantDashboard() {
                 onClick={() => setSelectedBadge(null)}
                 className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-lg transition cursor-pointer"
               >
-                Fechar
+                {t("ach_close")}
               </button>
             </div>
           </div>
