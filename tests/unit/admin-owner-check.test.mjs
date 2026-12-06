@@ -16,14 +16,14 @@ class FakeResponse {
 
 // Carrega a rota com o Clerk simulado: `user` é a conta da sessão e
 // `sessionClaims` simula um token sem publicMetadata (configuração padrão).
-async function load(user) {
+async function load(user, clerkError) {
   const updates = [];
   const context = createContext({ console: { error() {} } });
   const clerk = new SyntheticModule(["auth", "currentUser", "clerkClient"], function () {
     this.setExport("auth", async () => ({ userId: user?.id ?? null, sessionClaims: {} }));
     this.setExport("currentUser", async () => user);
     this.setExport("clerkClient", async () => ({
-      users: { updateUserMetadata: async (id, data) => { updates.push([id, data]); } },
+      users: { updateUserMetadata: async (id, data) => { if (clerkError) throw clerkError; updates.push([id, data]); } },
     }));
   }, { context });
   const next = new SyntheticModule(["NextResponse"], function () {
@@ -55,4 +55,19 @@ test("quem não é proprietário ou não tem sessão recebe 403 sem alterar o Cl
     assert.equal(response.status, 403);
     assert.equal(updates.length, 0);
   }
+});
+
+test("o proprietário não rebaixa a si mesmo", async () => {
+  const { route, updates } = await load({ id: "user_owner", publicMetadata: { role: "owner" } });
+  const response = await route.POST(request({ targetClerkId: "user_owner", newRole: "participant" }));
+  assert.equal(response.status, 409);
+  assert.equal(updates.length, 0);
+});
+
+test("conta inexistente no Clerk deste ambiente responde 404 com código claro", async () => {
+  const { route } = await load({ id: "user_owner", publicMetadata: { role: "owner" } },
+    Object.assign(new Error("Not Found"), { status: 404 }));
+  const response = await route.POST(request({ targetClerkId: "user_teste", newRole: "student_pro" }));
+  assert.equal(response.status, 404);
+  assert.equal(response.body.error, "clerk_user_not_found");
 });
