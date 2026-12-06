@@ -1,6 +1,6 @@
 if (process.env.VERCEL === "1" && (
   process.env.VERCEL_ENV !== "preview" ||
-  process.env.VERCEL_GIT_COMMIT_REF !== "qa/pix-ciclos-preview" ||
+  !["qa/pix-ciclos-preview", "qa/pix-institucional"].includes(process.env.VERCEL_GIT_COMMIT_REF) ||
   process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://gnbrajhnsvfyeswotbxp.supabase.co" ||
   !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_") ||
   !process.env.CLERK_SECRET_KEY?.startsWith("sk_test_") ||
