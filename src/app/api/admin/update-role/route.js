@@ -9,7 +9,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { clerkClient } from "@clerk/nextjs/server";
+import { getRequester } from "@/lib/requester";
 
 // Mapeia automaticamente o nível de plano correspondente a cada papel
 function resolvePlanTierFromRole(role, explicitPlanTier) {
@@ -31,10 +32,7 @@ function resolvePlanTierFromRole(role, explicitPlanTier) {
 
 export async function POST(req) {
   try {
-    const { userId, sessionClaims } = await auth();
-    const requesterRole =
-      sessionClaims?.metadata?.role ||
-      sessionClaims?.publicMetadata?.role;
+    const { userId, role: requesterRole } = await getRequester();
 
     // Apenas quem é 'owner' pode alterar cargos/planos de terceiros
     if (!userId || requesterRole !== "owner") {

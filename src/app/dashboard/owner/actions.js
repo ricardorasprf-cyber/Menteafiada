@@ -1,17 +1,14 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+import { getRequester } from "@/lib/requester";
 import { getPaymentsDatabase } from "@/lib/pixCheckout";
 import { createClerkClient } from "@clerk/nextjs/server";
 
 export async function excluirPerfil(profileId) {
   try {
-    const { userId, sessionClaims } = await auth();
+    const { userId, role: userRole } = await getRequester();
 
     // 1. Apenas Proprietários podem excluir contas
-    const userRole =
-      sessionClaims?.metadata?.role ||
-      sessionClaims?.publicMetadata?.role;
 
     if (!userId || userRole !== "owner") {
       return { success: false, error: "Ação não permitida. Apenas Proprietários podem excluir contas." };

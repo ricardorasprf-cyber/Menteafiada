@@ -8,17 +8,14 @@
  */
 
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getRequester } from "@/lib/requester";
 import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req) {
   try {
-    const { userId, sessionClaims } = await auth();
-    const requesterRole =
-      sessionClaims?.metadata?.role ||
-      sessionClaims?.publicMetadata?.role;
+    const { userId, role: requesterRole } = await getRequester();
 
     if (!userId || (requesterRole !== "owner" && requesterRole !== "admin")) {
       return NextResponse.json({ error: "Acesso restrito ao proprietário." }, { status: 403 });
