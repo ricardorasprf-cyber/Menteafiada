@@ -1,8 +1,7 @@
-// src/lib/badgeEvaluator.js
-import { supabase } from "@/lib/supabase";
-
-export async function evaluateAndUnlockBadges(userId) {
-  if (!userId) return [];
+// Avaliação das conquistas, feita só no servidor (rota /api/badges) com o banco do servidor:
+// o usuário vem da sessão e as regras são recalculadas a partir das partidas e aulas registradas.
+export async function evaluateAndUnlockBadges(supabase, userId) {
+  if (!supabase || !userId) return [];
 
   try {
     // 1. Obter todas as badges cadastradas
@@ -171,7 +170,10 @@ export async function evaluateAndUnlockBadges(userId) {
         user_clerk_id: userId,
         badge_id: badgeId,
       }));
-      await supabase.from("user_badges").insert(rows);
+      const { error: badgeError } = await supabase
+        .from("user_badges")
+        .upsert(rows, { onConflict: "user_clerk_id,badge_id", ignoreDuplicates: true });
+      if (badgeError) console.error("Erro ao conceder emblemas:", badgeError.message);
     }
 
     // 5. Retornar a coleção consolidada
@@ -191,22 +193,3 @@ export async function evaluateAndUnlockBadges(userId) {
   }
 }
 
-export async function markLessonAsCompleted(userId, lessonId, lessonTitle) {
-  if (!userId || !lessonId) return { success: false, error: "Dados incompletos" };
-
-  const { data, error } = await supabase.from("lesson_completions").insert({
-    user_clerk_id: userId,
-    lesson_id: lessonId,
-    lesson_title: lessonTitle || "Aula Geral",
-  });
-
-  if (error) {
-    if (error.code === "23505") {
-      return { success: true, message: "Aula já concluída anteriormente." };
-    }
-    console.error("Erro ao registar conclusão de aula:", error);
-    return { success: false, error };
-  }
-
-  return { success: true, data };
-}

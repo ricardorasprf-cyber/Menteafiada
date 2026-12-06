@@ -16,12 +16,11 @@ export async function resolvePlanForUser(user) {
   let plan = resolveUserPlan(role, tier);
   if (!user?.id || !["free", "student_pro"].includes(plan.key)) return plan;
   try {
-    const { getInstitutionalEducatorAccess, getPixEntitlement, isPixCheckoutEnabled } = await import("@/lib/pixCheckout");
-    if (isPixCheckoutEnabled()) {
-      const entitlement = await getPixEntitlement(user.id);
-      if (entitlement) return resolveUserPlan(role, entitlement.plan_id === "manager" ? "institutional" : entitlement.plan_id);
-      if (await getInstitutionalEducatorAccess(user.id)) return resolveUserPlan(role, "creator_pro");
-    }
+    // Um plano já pago continua valendo mesmo com as vendas por Pix pausadas (como em GET /api/payments/pix).
+    const { getInstitutionalEducatorAccess, getPixEntitlement } = await import("@/lib/pixCheckout");
+    const entitlement = await getPixEntitlement(user.id);
+    if (entitlement) return resolveUserPlan(role, entitlement.plan_id === "manager" ? "institutional" : entitlement.plan_id);
+    if (await getInstitutionalEducatorAccess(user.id)) return resolveUserPlan(role, "creator_pro");
     if (plan.key === "free") {
       const db = getServiceDatabase();
       const { getArenaRewardAccess } = await import("@/lib/arenaEngine");

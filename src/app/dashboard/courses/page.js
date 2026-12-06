@@ -18,6 +18,8 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
+import { DEFAULT_CATALOG } from "@/lib/demoCourses";
+import { saveCourseProgress } from "@/lib/courseProgressApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCourseTranslations } from "@/lib/useCourseTranslations";
@@ -67,65 +69,6 @@ const COURSES_THEMES = {
       "bg-[#0b0f26] hover:border-fuchsia-400 text-cyan-100 border border-cyan-500/40",
   },
 };
-
-const DEFAULT_CATALOG = [
-  {
-    id: "mat-fundamental",
-    isRealDbCourse: false,
-    title: "Matemática Básica & Raciocínio Lógico",
-    category: "Exatas",
-    format: "Videoaulas + Apostila PDF",
-    totalLessons: 10,
-    workloadHours: 12,
-    accessLevel: "free",
-    description:
-      "Operações fundamentais, frações, porcentagens, regra de três e resolução comentada de problemas.",
-    icon: "📐",
-    materialsCount: 4,
-  },
-  {
-    id: "ciencias-natureza",
-    isRealDbCourse: false,
-    title: "Ciências da Natureza & Sustentabilidade",
-    category: "Biológicas",
-    format: "Videoaulas + Mapas Mentais",
-    totalLessons: 8,
-    workloadHours: 10,
-    accessLevel: "free",
-    description:
-      "Ecologia, ciclos biogeoquímicos, biodiversidade e desafios ambientais contemporâneos.",
-    icon: "🌿",
-    materialsCount: 3,
-  },
-  {
-    id: "redacao-dissertativa",
-    isRealDbCourse: false,
-    title: "Redação Nota Máxima & Argumentação",
-    category: "Linguagens",
-    format: "Curso Completo + E-book",
-    totalLessons: 14,
-    workloadHours: 20,
-    accessLevel: "pro",
-    description:
-      "Estrutura dissertativa-argumentativa, repertório sociocultural, coesão e modelos comentados.",
-    icon: "✍️",
-    materialsCount: 6,
-  },
-  {
-    id: "ebook-produtividade",
-    isRealDbCourse: false,
-    title: "Guia Prático de Memorização & Estudo Ativo",
-    category: "E-book Exclusivo",
-    format: "E-book PDF + Flashcards",
-    totalLessons: 5,
-    workloadHours: 6,
-    accessLevel: "pro",
-    description:
-      "Técnicas de repetição espaçada, mapas mentais e preparação de alta performance para provas.",
-    icon: "📘",
-    materialsCount: 5,
-  },
-];
 
 export default function MyCoursesAndMaterialsPage() {
   const router = useRouter();
@@ -297,10 +240,11 @@ export default function MyCoursesAndMaterialsPage() {
     setEnrollingId(course.id);
 
     try {
-      await supabase.from("course_enrollments").upsert({
-        user_clerk_id: user.id,
-        course_id: String(course.id),
-      });
+      const { ok } = await saveCourseProgress("enroll", { courseId: String(course.id) });
+      if (!ok) {
+        alert(t("courses_save_error"));
+        return;
+      }
 
       const updated = Array.from(new Set([...enrolledIds, String(course.id)]));
       setEnrolledIds(updated);
@@ -332,12 +276,14 @@ export default function MyCoursesAndMaterialsPage() {
     const { completedCount, totalCount } = getCourseProgress(course);
     if (completedCount >= totalCount) return;
 
-    const nextLessonIndex = completedCount + 1;
-    await supabase.from("lesson_completions").insert({
-      user_clerk_id: user.id,
-      course_id: String(course.id),
-      lesson_id: `${course.id}-aula-${nextLessonIndex}`,
+    const { ok } = await saveCourseProgress("complete_demo_lesson", {
+      courseId: String(course.id),
+      expectedLesson: completedCount + 1,
     });
+    if (!ok) {
+      alert(t("courses_save_error"));
+      return;
+    }
 
     setLoading(true);
     await loadCoursesAndProgress();
