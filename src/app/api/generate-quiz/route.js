@@ -13,46 +13,23 @@
  */
 
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { GoogleGenAI } from "@google/genai";
-import { resolveUserPlan } from "@/lib/planLimits";
+import { getRequesterWithPlan } from "@/lib/serverPlan";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req) {
   try {
     // 1. Verificação de autenticação e nível de plano via Clerk
-    const { userId, sessionClaims } = await auth();
-
-    if (!userId) {
+    // Papel lido da conta (currentUser) + plano vigente (Pix, escola, prêmio da Arena).
+    const requester = await getRequesterWithPlan();
+    if (!requester) {
       return NextResponse.json(
         { error: "Autenticação obrigatória para gerar questões com IA." },
         { status: 401 }
       );
     }
-
-    const userRole =
-      sessionClaims?.metadata?.role ||
-      sessionClaims?.publicMetadata?.role ||
-      "participant";
-    const planTier =
-      sessionClaims?.metadata?.plan_tier ||
-      sessionClaims?.publicMetadata?.plan_tier ||
-      "free";
-
-    let plan = resolveUserPlan(userRole, planTier);
-    if (["free", "student_pro"].includes(plan.key) &&
-        ["production", "preview"].includes(process.env.VERCEL_ENV)) {
-      const { getInstitutionalEducatorAccess, getPixEntitlement, isPixCheckoutEnabled } = await import("@/lib/pixCheckout");
-      if (isPixCheckoutEnabled()) {
-        const entitlement = await getPixEntitlement(userId);
-        if (entitlement) {
-          plan = resolveUserPlan(userRole, entitlement.plan_id === "manager" ? "institutional" : entitlement.plan_id);
-        } else if (await getInstitutionalEducatorAccess(userId)) {
-          plan = resolveUserPlan(userRole, "creator_pro");
-        }
-      }
-    }
+    const { plan } = requester;
 
     // 2. Bloqueio do perfil Explorador (Grátis) no Gerador IA
     if (!plan.canUseAiGenerator) {
