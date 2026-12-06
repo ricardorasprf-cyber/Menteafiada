@@ -33,7 +33,33 @@ export async function getPixEntitlement(userId) {
   return data;
 }
 
+const reversalStatuses = ["refunded", "charged_back"];
+
+// Estorno total ou contestação de um Pix: encerra a vigência daquela cobrança
+// e marca o lançamento como estornado. Estorno parcial fica para conferência manual.
+async function reversePixOrder(order) {
+  const payments = order.transactions?.payments;
+  if (!Array.isArray(payments) || payments.length !== 1 ||
+      !/^[a-f0-9-]{36}$/.test(order.external_reference ?? "")) return "ignored";
+  const [payment] = payments;
+  if (payment.payment_method?.id !== "pix" || !payment.id) return "ignored";
+  const full = reversalStatuses.includes(order.status) || reversalStatuses.includes(payment.status);
+  if (!full) return "partial_refund";
+  const { data, error } = await getPaymentsDatabase().rpc("refund_pix_charge", {
+    p_reference: order.external_reference, p_order_id: order.id, p_payment_id: payment.id,
+  });
+  if (error) throw error;
+  return data;
+}
+
+function isReversal(order) {
+  const payment = order.transactions?.payments?.[0];
+  return reversalStatuses.includes(order.status) || reversalStatuses.includes(payment?.status) ||
+    order.status_detail === "partially_refunded" || payment?.status_detail === "partially_refunded";
+}
+
 export async function settlePixOrder(order) {
+  if (isReversal(order)) return reversePixOrder(order);
   const payments = order.transactions?.payments;
   if (order.status !== "processed" || order.status_detail !== "accredited" ||
       !Array.isArray(payments) || payments.length !== 1 ||

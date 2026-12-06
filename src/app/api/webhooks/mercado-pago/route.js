@@ -61,6 +61,10 @@ export async function POST(request) {
     const { settlePixOrder } = await import("@/lib/pixCheckout");
     const settlement = await settlePixOrder(order);
     if (settlement === "unknown_charge") return new Response(null, { status: 503 });
+    if (!["confirmed", "already_confirmed", "ignored", "refunded", "already_refunded"].includes(settlement)) {
+      // Resultado que exige conferência manual (valor divergente, estorno parcial etc.).
+      console.warn("[mercado-pago-webhook] settlement requires review", settlement, orderId, order.status);
+    }
 
     return Response.json({
       mode: "production",
