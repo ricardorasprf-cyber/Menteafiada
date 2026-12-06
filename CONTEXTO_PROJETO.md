@@ -6,7 +6,7 @@ Ponto de retomada atualizado em 06/12/2026. Comece pelo ponto de retomada e conf
 
 ### Passagem mais recente — 06/12/2026 (Claude Code)
 
-**Onde o trabalho está.** Tudo o que foi entregue está na `main` do GitHub e publicado em menteafiada.net. As branches de trabalho ficam na worktree `%TEMP%menteafiada-seguranca-perfis`. A cópia principal (`fix/visits-analytics`, HEAD `a96e303`) guarda alterações locais **sem commit**. Elas não devem ser enviadas em bloco, porque conflitam com os PRs #18 a #31. Leve-as por partes, partindo da `main`.
+**Onde o trabalho está.** Tudo está na `main` do GitHub e publicado em menteafiada.net. Desde 08/12/2026, a cópia principal (`C:Userssantos.ricardo_prfmenteafiada`) está na `main`, com o `.env.local` apontando para o banco de QA e desenvolvimento. As alterações antigas de `fix/visits-analytics` foram integradas pelos PRs #26 a #33; o restante ficou guardado em `menteafiada-backups/workspace-20261208.tgz`, na ref `refs/backup/claude-20261208` e na branch local `backup/visits-analytics-20261208`. A worktree `%TEMP%menteafiada-seguranca-perfis` é opcional.
 
 **Entregue em produção nesta sessão**
 
@@ -26,6 +26,7 @@ Ponto de retomada atualizado em 06/12/2026. Comece pelo ponto de retomada e conf
 | #30 | merge de `feat/quizzes-play-idiomas` | Banco de questões (`/dashboard/quizzes`), modal do gerador com IA, modal de importação e `/game/play` em 4 idiomas (`quizToolsCopy.js`, ~170 textos). Os valores enviados à API não mudaram. Com isso, as telas principais estão traduzidas |
 | #31 | merge de `chore/course-translations-migration` | Migração `20261126130000_course_translations` aplicada em produção em 07/12/2026 (aprovada), com rollback. Chave pública: leitura 200, escrita em `courses` 401. `NEXT_PUBLIC_COURSE_TRANSLATIONS_ENABLED=1` ligada pelo Ricardo na Vercel |
 | #32 | merge de `feat/arena-participacao-servidor` | Arena pelo servidor: `/api/game` (entrada idempotente, convidado com token, respostas validadas no banco com prazo de 60 s e pontos calculados pelo servidor), funções `join_arena_room`, `record_arena_answer` e `finish_arena_room`, `game_players.room_id`. Corrigiu a entrada na Arena, que falhava porque `session_id` aponta para `game_sessions`. Migração aplicada no QA e em produção em 08/12/2026, com rollback |
+| #33 | merge de `feat/som-presenca` | Som unificado (`useSoundPreference`), presença nas salas (`useRoomPresence`), governança versionada (`CLAUDE.md`, `docs/governanca.md`, `PROMPT_CLAUDE.txt`, skill de passagem), `CONTEXTO_PROJETO.md` e `supabase/README.md` no Git. Descartado: o caminho paralelo de QA do Pix (`qaPix`) e as versões antigas do Pix |
 
 **Migrações aplicadas em produção** (`icstsnwdxvkcftiqhhai`, reversões em `supabase/rollback/`): `profiles_server_only`, `pix_refunds`, `institutional_pix`, `institutional_seat_invitations` e `institutional_manager_org`. Detalhes em [supabase/README.md](supabase/README.md).
 
@@ -37,7 +38,7 @@ Ponto de retomada atualizado em 06/12/2026. Comece pelo ponto de retomada e conf
 - *Perfil / Atribuição* é o papel permanente (padrão: Explorador). O *Plano vigente* vem do Pix (`pix_charges.access_until`) e, ao expirar, a conta volta ao papel atribuído. Não altere o papel ao vender um plano.
 - Institucional: gestor + 5 membros. O gestor tem Educador Pro pelo próprio plano, sem ocupar vaga. Os membros recebem Educador Pro enquanto o plano da escola estiver pago. O convite é ativado automaticamente quando a pessoa entra com o e-mail convidado, já confirmado.
 
-**Em andamento (08/12/2026).** PR #32 (`feat/arena-participacao-servidor`) aberto e **sem merge**: aguarda a aplicação da migração `20261208120000_arena_room_participation` em produção (já aplicada e testada no QA, ponta a ponta). Ela corrige a entrada na Arena, quebrada porque `game_players.session_id` aponta para `game_sessions`. Ordem: aplicar a migração em produção, depois fazer o merge do PR #32. Inventário da cópia local: só a participação da Arena era novidade; os arquivos de Pix locais são mais antigos que a `main` e devem ser descartados; restam `useSoundPreference`, `useRoomPresence`, QA do Pix (`qaPix`, `api/qa/payments`, migração `qa_pix_settlement`, testes E2E) e documentos de governança (`CLAUDE.md`, `docs/governanca.md`, `PROMPT_CLAUDE.txt`).
+**Em andamento (08/12/2026).** Nada. Próxima atividade: levar quizzes e partidas comuns para o servidor (prioridade 3).
 
 **Próximas prioridades (em ordem)**
 1. ~~Tradução do conteúdo dos cursos~~ — concluída em 07/12/2026 (PR #31).
