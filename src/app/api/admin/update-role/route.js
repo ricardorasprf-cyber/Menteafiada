@@ -45,6 +45,11 @@ export async function POST(req) {
       return NextResponse.json({ error: "Dados incompletos." }, { status: 400 });
     }
 
+    // O proprietário não pode rebaixar a si mesmo: perderia o acesso ao painel.
+    if (targetClerkId === userId && newRole !== "owner") {
+      return NextResponse.json({ error: "self_demotion" }, { status: 409 });
+    }
+
     const resolvedPlanTier = resolvePlanTierFromRole(newRole, planTier);
 
     // Atualiza o publicMetadata no Clerk com role e plan_tier sincronizados
@@ -62,6 +67,10 @@ export async function POST(req) {
       planTier: resolvedPlanTier,
     });
   } catch (error) {
+    // ID de outra instância do Clerk (ex.: conta criada com chaves de teste).
+    if (error?.status === 404) {
+      return NextResponse.json({ error: "clerk_user_not_found" }, { status: 404 });
+    }
     console.error("Erro ao sincronizar role/plan_tier no Clerk:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

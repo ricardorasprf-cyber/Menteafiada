@@ -313,6 +313,14 @@ export default function OwnerDashboard() {
       body: JSON.stringify({ id: Number(userId), role: dbRoleValue }),
     }).catch(() => null);
 
+    if (roleResponse?.status === 409) {
+      const { error } = await roleResponse.json().catch(() => ({}));
+      alert(t(error === "last_owner" ? "owner_role_last_owner" : "owner_role_self_demotion"));
+      fetchInitialData();
+      setSavingRoleId(null);
+      return;
+    }
+
     if (!roleResponse?.ok) {
       console.error("Erro ao atualizar perfil no Supabase:", roleResponse?.status);
       alert(t("owner_profile_error"));
@@ -340,7 +348,8 @@ export default function OwnerDashboard() {
         });
 
         if (!res.ok) {
-          const errData = await res.json();
+          const errData = await res.json().catch(() => ({}));
+          if (res.status === 404) alert(t("owner_role_clerk_missing"));
           console.warn("Aviso ao sincronizar cargo no Clerk:", errData?.error);
         }
       } catch (err) {
@@ -997,6 +1006,7 @@ export default function OwnerDashboard() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <p className="px-5 pt-4 text-xs opacity-70">{t("owner_role_legend")}</p>
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr
