@@ -3,23 +3,23 @@
 import { useState, useEffect } from "react";
 import { useLanguage } from "@/contexts/LanguageContext"; // 1. Importar o hook de idioma
 import { LANGUAGES } from "@/locales/interfaceCopy";
+import { useSoundPreference } from "@/lib/useSoundPreference";
 
 export default function SettingsModal({ isOpen, onClose }) {
   const { language, changeLanguage, t } = useLanguage();
   
   const [bgMusic, setBgMusic] = useState(true);
-  const [sfx, setSfx] = useState(true);
+  // Som unificado: a mudança vale na hora para todas as telas abertas.
+  const [sfx, setSfx] = useSoundPreference();
   const [showMemes, setShowMemes] = useState(true);
   const [theme, setTheme] = useState("theme-classic");
 
   useEffect(() => {
     const savedMusic = localStorage.getItem("bg_music") !== "false";
-    const savedSfx = localStorage.getItem("sfx_enabled") !== "false";
     const savedMemes = localStorage.getItem("show_memes") !== "false";
     const savedTheme = localStorage.getItem("platform_theme") || "theme-classic";
 
     setBgMusic(savedMusic);
-    setSfx(savedSfx);
     setShowMemes(savedMemes);
     setTheme(savedTheme);
   }, [isOpen]);
@@ -125,7 +125,7 @@ export default function SettingsModal({ isOpen, onClose }) {
               <p className="text-xs opacity-70">{t("settings_sfx_help")}</p>
             </div>
             <button
-              onClick={() => handleToggle("sfx_enabled", sfx, setSfx)}
+              onClick={() => setSfx(!sfx)}
               className={`w-12 h-6 flex items-center rounded-full p-1 transition duration-300 cursor-pointer ${
                 sfx ? "bg-emerald-500 justify-end" : "bg-slate-400 dark:bg-slate-700 justify-start"
               }`}

@@ -31,6 +31,8 @@ import LiveWordCloud from "@/app/components/LiveWordCloud";
 import QuickPulseOverlay from "@/app/components/QuickPulseOverlay";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 import { sounds } from "@/lib/soundEffects";
+import { useRoomPresence } from "@/lib/useRoomPresence";
+import { useSoundPreference } from "@/lib/useSoundPreference";
 import { usePixPlan } from "@/lib/usePixPlan";
 
 const HOST_PLAN_KEYS = {
@@ -189,6 +191,9 @@ function HostGameContent() {
   const [selectedQuizId, setSelectedQuizId] = useState("");
   const [session, setSession] = useState(null);
   const [players, setPlayers] = useState([]);
+  // Presença em tempo real: só conta quem está com a página aberta. Antes do canal conectar, mostra todos.
+  const onlinePlayerIds = useRoomPresence(session?.status === "FINALIZADO" ? null : session?.id);
+  const onlinePlayers = onlinePlayerIds ? players.filter((p) => onlinePlayerIds.has(p.id)) : players;
   const [roomCapacityWarning, setRoomCapacityWarning] = useState(false);
   const [questions, setQuestions] = useState([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -213,7 +218,7 @@ function HostGameContent() {
   const [isSpinning, setIsSpinning] = useState(false);
   const [hideNames, setHideNames] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useSoundPreference();
 
   // Dados consolidados das interações ao vivo para o Relatório Final (PDF/CSV)
   const [wordCloudReport, setWordCloudReport] = useState(null);
@@ -229,19 +234,9 @@ function HostGameContent() {
   const [showPodium2, setShowPodium2] = useState(false);
   const [showPodium1, setShowPodium1] = useState(false);
 
-  useEffect(() => {
-    const savedSfx = localStorage.getItem("sfx_enabled");
-    if (savedSfx !== null) {
-      const isEnabled = savedSfx !== "false";
-      setSoundEnabled(isEnabled);
-      sounds.setEnabled(isEnabled);
-    }
-  }, []);
-
   const toggleSound = () => {
     const nextState = !soundEnabled;
     setSoundEnabled(nextState);
-    sounds.setEnabled(nextState);
   };
 
   useEffect(() => {
@@ -1007,7 +1002,7 @@ function HostGameContent() {
                     </h2>
                     <span className="text-[11px] font-mono opacity-70">
                       PIN: <strong className="text-amber-500">{session.pin}</strong> •{" "}
-                      {t("host_students_online", { count: number(players.length), limit: roomLimit })}
+                      {t("host_students_online", { count: number(onlinePlayers.length), limit: roomLimit })}
                     </span>
                   </div>
                 </div>
@@ -2161,15 +2156,15 @@ function HostGameContent() {
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-500 text-xs font-extrabold shadow-sm">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
                   <span>
-                    {players.length === 0
+                    {onlinePlayers.length === 0
                       ? t("host_waiting_capacity", { limit: roomLimit })
-                      : t("host_students_online", { count: number(players.length), limit: roomLimit })}
+                      : t("host_students_online", { count: number(onlinePlayers.length), limit: roomLimit })}
                   </span>
                 </div>
 
-                {players.length > 0 && (
-                  <div className="flex flex-wrap justify-center gap-1.5 pt-1 max-h-16 overflow-y-auto">
-                    {players.slice(0, 8).map((p) => (
+                {onlinePlayers.length > 0 && (
+                  <div className="flex flex-wrap justify-center gap-1.5 pt-1 max-h-24 overflow-y-auto">
+                    {onlinePlayers.map((p) => (
                       <span
                         key={p.id}
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${styles.subBox}`}
