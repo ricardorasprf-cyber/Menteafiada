@@ -19,6 +19,8 @@ import { useUser } from "@clerk/nextjs";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useCourseTranslations } from "@/lib/useCourseTranslations";
 
 const COURSES_THEMES = {
   "theme-classic": {
@@ -129,13 +131,19 @@ export default function MyCoursesAndMaterialsPage() {
   const router = useRouter();
   const { user, isLoaded } = useUser();
   const { theme } = useTheme();
+  const { t, locale, language } = useLanguage();
+  const translations = useCourseTranslations(language);
+  const courseTitle = (course) => translations.get(course.id)?.title || course.title || t("courses_default_title");
+  const courseDescription = (course) => translations.get(course.id)?.body || course.description || t("courses_default_description");
+  const formatNumber = (value) => Number(value).toLocaleString(locale);
   const styles = COURSES_THEMES[theme] || COURSES_THEMES["theme-classic"];
 
   const [activeTab, setActiveTab] = useState("enrolled");
   const [coursesList, setCoursesList] = useState(DEFAULT_CATALOG);
   const [enrolledIds, setEnrolledIds] = useState([]);
   const [completedLessons, setCompletedLessons] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [isFetching, setLoading] = useState(true);
+  const loading = !isLoaded || (Boolean(user?.id) && isFetching);
   const [enrollingId, setEnrollingId] = useState(null);
   const [selectedCertificate, setSelectedCertificate] = useState(null);
 
@@ -167,15 +175,10 @@ export default function MyCoursesAndMaterialsPage() {
   const studentFullName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
     user?.username ||
-    "Estudante MenteAfiada";
+    t("courses_default_student");
 
   const loadCoursesAndProgress = useCallback(async () => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
+    if (!user?.id) return;
     try {
       // 1. Busca cursos reais publicados no Estúdio do Criador (`courses` + contagem de `course_lessons`)
       const { data: dbCourses } = await supabase
@@ -195,15 +198,13 @@ export default function MyCoursesAndMaterialsPage() {
           return {
             id: String(c.id),
             isRealDbCourse: true,
-            title: c.title || "Curso MenteAfiada",
-            category: c.category || "Geral",
-            format: c.format || "Videoaulas + E-book PDF",
+            title: c.title,
+            category: c.category,
+            format: c.format,
             totalLessons: Math.max(1, lessonsArr.length),
             workloadHours: Number(c.workload_hours || 10),
             accessLevel: c.is_pro ? "pro" : "free",
-            description:
-              c.description ||
-              "Trilha de aprendizagem interativa com videoaulas e materiais em PDF.",
+            description: c.description,
             icon: c.icon || "🎓",
             materialsCount: pdfsCount,
           };
@@ -272,10 +273,10 @@ export default function MyCoursesAndMaterialsPage() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (isLoaded) {
+    if (isLoaded && user?.id) {
       loadCoursesAndProgress();
     }
-  }, [isLoaded, loadCoursesAndProgress]);
+  }, [isLoaded, user?.id, loadCoursesAndProgress]);
 
   const getCourseProgress = (course) => {
     const count = completedLessons.filter(
@@ -338,6 +339,7 @@ export default function MyCoursesAndMaterialsPage() {
       lesson_id: `${course.id}-aula-${nextLessonIndex}`,
     });
 
+    setLoading(true);
     await loadCoursesAndProgress();
   };
 
@@ -364,14 +366,13 @@ export default function MyCoursesAndMaterialsPage() {
             <span
               className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-black uppercase tracking-widest ${styles.badge}`}
             >
-              <span>🎓</span> AMBIENTE DE ESTUDOS & MATERIAIS
+              <span>🎓</span> {t("courses_eyebrow")}
             </span>
             <h1 className="text-3xl md:text-4xl font-black tracking-tight">
-              Meus Cursos, Materiais & Certificados
+              {t("courses_title")}
             </h1>
             <p className="text-xs md:text-sm opacity-75 max-w-2xl">
-              Acompanhe suas matrículas, assista às videoaulas, baixe e-books
-              em PDF e emita seus certificados digitais verificáveis.
+              {t("courses_intro")}
             </p>
           </div>
 
@@ -381,7 +382,7 @@ export default function MyCoursesAndMaterialsPage() {
                 href="/dashboard/creator"
                 className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${styles.btnSecondary}`}
               >
-                🎬 Publicar Curso / E-book
+                {t("courses_publish")}
               </Link>
             )}
 
@@ -389,7 +390,7 @@ export default function MyCoursesAndMaterialsPage() {
               href="/dashboard/achievements"
               className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${styles.btnSecondary}`}
             >
-              🏅 Minhas Conquistas
+              {t("courses_achievements")}
             </Link>
 
             {!hasProAccess && (
@@ -397,7 +398,7 @@ export default function MyCoursesAndMaterialsPage() {
                 href="/planos"
                 className={`px-5 py-2.5 rounded-2xl text-xs font-extrabold transition ${styles.btnPrimary}`}
               >
-                💎 Liberar Acesso Total
+                {t("courses_unlock")}
               </Link>
             )}
           </div>
@@ -407,51 +408,51 @@ export default function MyCoursesAndMaterialsPage() {
         <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.card}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              CURSOS MATRICULADOS
+              {t("courses_enrolled")}
             </span>
             <p className="text-2xl md:text-3xl font-black text-indigo-500">
               {loading ? "..." : enrolledCourses.length}
             </p>
             <span className="text-[11px] opacity-70 block">
-              Trilhas ativas na conta
+              {t("courses_active")}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.card}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              AULAS CONCLUÍDAS
+              {t("courses_done")}
             </span>
             <p className="text-2xl md:text-3xl font-black text-purple-500">
               {loading ? "..." : completedLessons.length}
             </p>
             <span className="text-[11px] opacity-70 block">
-              Progresso registrado
+              {t("courses_tracked")}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.card}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              CERTIFICADOS EMITIDOS
+              {t("courses_issued")}
             </span>
             <p className="text-2xl md:text-3xl font-black text-emerald-500">
               {loading ? "..." : completedCourses.length}
             </p>
             <span className="text-[11px] opacity-70 block">
-              100% de aproveitamento
+              {t("courses_full")}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.card}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              STATUS DA ASSINATURA
+              {t("courses_subscription")}
             </span>
             <p className="text-sm md:text-base font-black text-amber-500 pt-1">
-              {hasProAccess ? "⭐ Acesso Pro Ativo" : "🌱 Plano Explorador"}
+              {hasProAccess ? t("courses_pro") : t("courses_explorer")}
             </p>
             <span className="text-[11px] opacity-70 block">
               {hasProAccess
-                ? "Biblioteca e E-books liberados"
-                : "Módulos iniciais gratuitos"}
+                ? t("courses_library")
+                : t("courses_free_modules")}
             </span>
           </div>
         </section>
@@ -469,7 +470,7 @@ export default function MyCoursesAndMaterialsPage() {
                 : styles.tabInactive
             }`}
           >
-            📚 Meus Cursos ({enrolledCourses.length})
+            {t("courses_mine", { count: enrolledCourses.length })}
           </button>
 
           <button
@@ -481,7 +482,7 @@ export default function MyCoursesAndMaterialsPage() {
                 : styles.tabInactive
             }`}
           >
-            🧭 Catálogo de Cursos & E-books ({coursesList.length})
+            {t("courses_catalog", { count: coursesList.length })}
           </button>
 
           <button
@@ -493,7 +494,7 @@ export default function MyCoursesAndMaterialsPage() {
                 : styles.tabInactive
             }`}
           >
-            📜 Certificados ({completedCourses.length})
+            {t("courses_certificates", { count: completedCourses.length })}
           </button>
         </div>
 
@@ -504,7 +505,7 @@ export default function MyCoursesAndMaterialsPage() {
               <div
                 className={`p-10 rounded-3xl border text-center text-xs ${styles.card}`}
               >
-                Carregando seus cursos e materiais...
+                {t("courses_loading")}
               </div>
             ) : enrolledCourses.length === 0 ? (
               <div
@@ -512,14 +513,14 @@ export default function MyCoursesAndMaterialsPage() {
               >
                 <span className="text-4xl block">📚</span>
                 <h2 className="text-lg font-black">
-                  Você ainda não se matriculou em nenhum curso
+                  {t("courses_empty")}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab("catalog")}
                   className={`px-6 py-3 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnPrimary}`}
                 >
-                  Explorar Catálogo de Cursos →
+                  {t("courses_explore")}
                 </button>
               </div>
             ) : (
@@ -536,30 +537,30 @@ export default function MyCoursesAndMaterialsPage() {
                         <div className="flex items-center justify-between">
                           <span className="text-3xl">{course.icon}</span>
                           <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-500 border border-indigo-500/30">
-                            {course.category}
+                            {course.category || t("courses_default_category")}
                           </span>
                         </div>
 
                         <div>
                           <h3 className="text-lg font-black leading-snug">
-                            {course.title}
+                            {courseTitle(course)}
                           </h3>
                           <p className="text-xs opacity-75 mt-1.5 leading-relaxed">
-                            {course.description}
+                            {courseDescription(course)}
                           </p>
                         </div>
 
                         <div
                           className={`p-3.5 rounded-2xl border flex items-center justify-between text-[11px] font-bold ${styles.subBox}`}
                         >
-                          <span>🎬 {course.totalLessons} aulas</span>
+                          <span>{t("courses_lessons", { count: course.totalLessons })}</span>
                           <span>📄 {course.materialsCount} PDFs</span>
                           <span>⏱️ {course.workloadHours}h</span>
                         </div>
 
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs font-bold">
-                            <span className="opacity-75">Progresso</span>
+                            <span className="opacity-75">{t("courses_progress")}</span>
                             <span className="text-emerald-500 font-black">
                               {progress.percent}% ({progress.completedCount}/
                               {progress.totalCount})
@@ -581,7 +582,7 @@ export default function MyCoursesAndMaterialsPage() {
                             onClick={() => setSelectedCertificate(course)}
                             className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer shadow"
                           >
-                            📜 Visualizar Certificado Oficial
+                            {t("courses_certificate_view")}
                           </button>
                         ) : (
                           <button
@@ -590,10 +591,8 @@ export default function MyCoursesAndMaterialsPage() {
                             className={`w-full py-3 rounded-2xl text-xs font-extrabold transition cursor-pointer ${styles.btnPrimary}`}
                           >
                             {course.isRealDbCourse
-                              ? "🎬 Abrir Sala de Aula & Materiais →"
-                              : `▶️ Continuar Aula (${
-                                  progress.completedCount + 1
-                                }/${progress.totalCount})`}
+                              ? t("courses_open")
+                              : t("courses_continue", { current: progress.completedCount + 1, total: progress.totalCount })}
                           </button>
                         )}
                       </div>
@@ -628,28 +627,28 @@ export default function MyCoursesAndMaterialsPage() {
                         }`}
                       >
                         {course.accessLevel === "pro"
-                          ? "💎 ALUNO PRO"
-                          : "🌱 GRATUITO"}
+                          ? t("courses_student_pro")
+                          : t("courses_free")}
                       </span>
                     </div>
 
                     <div>
                       <span className="text-[11px] font-bold text-indigo-500">
-                        {course.format}
+                        {course.format || t("courses_format_default")}
                       </span>
                       <h3 className="text-lg font-black leading-snug mt-0.5">
-                        {course.title}
+                        {courseTitle(course)}
                       </h3>
                       <p className="text-xs opacity-75 mt-1.5 leading-relaxed">
-                        {course.description}
+                        {courseDescription(course)}
                       </p>
                     </div>
 
                     <div
                       className={`p-3.5 rounded-2xl border flex items-center justify-between text-[11px] font-bold ${styles.subBox}`}
                     >
-                      <span>🎬 {course.totalLessons} aulas</span>
-                      <span>📚 {course.materialsCount} materiais</span>
+                      <span>{t("courses_lessons", { count: course.totalLessons })}</span>
+                      <span>{t("courses_materials", { count: course.materialsCount })}</span>
                       <span>⏱️ {course.workloadHours}h</span>
                     </div>
                   </div>
@@ -665,14 +664,14 @@ export default function MyCoursesAndMaterialsPage() {
                         }
                         className={`w-full py-3 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnSecondary}`}
                       >
-                        ✓ Já Matriculado • Acessar Aula
+                        {t("courses_enrolled_open")}
                       </button>
                     ) : isLockedPro ? (
                       <Link
                         href="/planos"
                         className="block w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-center text-xs font-black transition shadow"
                       >
-                        🔓 Desbloquear com Aluno Pro
+                        {t("courses_pro_unlock")}
                       </Link>
                     ) : (
                       <button
@@ -682,8 +681,8 @@ export default function MyCoursesAndMaterialsPage() {
                         className={`w-full py-3 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnPrimary}`}
                       >
                         {enrollingId === course.id
-                          ? "Matriculando..."
-                          : "+ Matricular-se Gratuitamente"}
+                          ? t("courses_enrolling")
+                          : t("courses_enroll")}
                       </button>
                     )}
                   </div>
@@ -702,18 +701,17 @@ export default function MyCoursesAndMaterialsPage() {
               >
                 <span className="text-4xl block">📜</span>
                 <h2 className="text-lg font-black">
-                  Nenhum certificado emitido ainda
+                  {t("courses_no_cert")}
                 </h2>
                 <p className="text-xs opacity-75 max-w-md mx-auto">
-                  Conclua 100% das aulas de qualquer curso matriculado para
-                  liberar automaticamente o seu certificado digital.
+                  {t("courses_cert_help")}
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab("enrolled")}
                   className={`px-6 py-3 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnPrimary}`}
                 >
-                  Ir para Meus Cursos
+                  {t("courses_go_mine")}
                 </button>
               </div>
             ) : (
@@ -733,18 +731,18 @@ export default function MyCoursesAndMaterialsPage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-black uppercase tracking-widest text-emerald-500">
-                            ✓ CERTIFICADO CONCLUÍDO
+                            {t("courses_cert_done")}
                           </span>
                           <span className="text-xs font-mono opacity-70">
                             {course.workloadHours}h
                           </span>
                         </div>
-                        <h3 className="text-lg font-black">{course.title}</h3>
+                        <h3 className="text-lg font-black">{courseTitle(course)}</h3>
                         <p className="text-xs opacity-75">
-                          Concedido a <strong>{studentFullName}</strong>
+                          {t("courses_awarded", { name: studentFullName })}
                         </p>
                         <p className="text-[11px] font-mono opacity-65">
-                          Código de Autenticidade: {verificationCode}
+                          {t("courses_authenticity", { code: verificationCode })}
                         </p>
                       </div>
 
@@ -753,7 +751,7 @@ export default function MyCoursesAndMaterialsPage() {
                         onClick={() => setSelectedCertificate(course)}
                         className={`w-full py-3 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnPrimary}`}
                       >
-                        🖨️ Visualizar / Imprimir Certificado
+                        {t("courses_cert_print_view")}
                       </button>
                     </div>
                   );
@@ -778,32 +776,27 @@ export default function MyCoursesAndMaterialsPage() {
 
             <div className="space-y-1">
               <span className="text-xs font-black tracking-[0.25em] uppercase text-indigo-600">
-                PLATAFORMA EDUCACIONAL MENTEAFIADA
+                {t("courses_platform")}
               </span>
               <h2 className="text-2xl md:text-3xl font-black text-slate-900">
-                CERTIFICADO DE CONCLUSÃO
+                {t("courses_cert_title")}
               </h2>
             </div>
 
             <p className="text-sm text-slate-600 leading-relaxed max-w-lg mx-auto">
-              Certificamos que{" "}
-              <strong className="text-slate-950 text-base">
-                {studentFullName}
-              </strong>{" "}
-              concluiu com êxito todas as etapas e avaliações do curso{" "}
-              <strong className="text-indigo-700">
-                {selectedCertificate.title}
-              </strong>
-              , com carga horária total de{" "}
-              <strong>{selectedCertificate.workloadHours} horas</strong>.
+              {t("courses_cert_statement", {
+                name: studentFullName,
+                course: courseTitle(selectedCertificate),
+                hours: formatNumber(selectedCertificate.workloadHours),
+              })}
             </p>
 
             <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
               <span>
-                Emitido em {new Date().toLocaleDateString("pt-BR")}
+                {t("courses_cert_date", { date: new Date().toLocaleDateString(locale) })}
               </span>
               <span className="font-mono font-bold text-slate-700">
-                Registro: MA-
+                {t("courses_registration")}: MA-
                 {String(selectedCertificate.id).toUpperCase().slice(0, 6)}-
                 {String(user?.id || "USER").slice(-6).toUpperCase()}
               </span>
@@ -815,14 +808,14 @@ export default function MyCoursesAndMaterialsPage() {
                 onClick={() => setSelectedCertificate(null)}
                 className="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
               >
-                Fechar
+                {t("courses_close")}
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
                 className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer shadow"
               >
-                🖨️ Imprimir / Salvar PDF
+                {t("courses_print")}
               </button>
             </div>
           </div>

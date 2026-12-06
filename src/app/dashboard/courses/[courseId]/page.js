@@ -17,6 +17,8 @@ import { useUser } from "@clerk/nextjs";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useCourseTranslations } from "@/lib/useCourseTranslations";
 
 const PLAYER_THEMES = {
   "theme-classic": {
@@ -87,6 +89,9 @@ export default function CourseClassroomPage() {
   const courseId = String(params?.courseId || "");
   const { user, isLoaded } = useUser();
   const { theme } = useTheme();
+  const { t, language } = useLanguage();
+  const translations = useCourseTranslations(language, courseId);
+  const lessonTitle = (lesson) => translations.get(lesson?.id)?.title || lesson?.title;
   const styles = PLAYER_THEMES[theme] || PLAYER_THEMES["theme-classic"];
 
   const [course, setCourse] = useState(null);
@@ -113,7 +118,6 @@ export default function CourseClassroomPage() {
 
   const loadClassroom = useCallback(async () => {
     if (!courseId) return;
-    setLoading(true);
 
     try {
       // 1. Busca dados do curso
@@ -160,6 +164,7 @@ export default function CourseClassroomPage() {
   }, [isLoaded, loadClassroom]);
 
   const activeLesson = lessons[activeLessonIndex] || null;
+  const summary = translations.get(activeLesson?.id)?.body || activeLesson?.summary;
   const isLessonCompleted = activeLesson
     ? completedLessonIds.includes(String(activeLesson.id))
     : false;
@@ -200,7 +205,7 @@ export default function CourseClassroomPage() {
         className={`min-h-[calc(100vh-70px)] flex items-center justify-center font-sans ${styles.mainBg}`}
       >
         <p className="text-sm font-bold animate-pulse">
-          Preparando sala de aula...
+          {t("courses_room_loading")}
         </p>
       </div>
     );
@@ -215,16 +220,15 @@ export default function CourseClassroomPage() {
           className={`max-w-md w-full border rounded-3xl p-8 text-center space-y-4 ${styles.card}`}
         >
           <span className="text-4xl block">📚</span>
-          <h1 className="text-xl font-black">Curso não encontrado</h1>
+          <h1 className="text-xl font-black">{t("courses_missing")}</h1>
           <p className="text-xs opacity-75">
-            Este curso pode ser um módulo demonstrativo ou ainda não possui
-            aulas cadastradas no banco de dados.
+            {t("courses_missing_help")}
           </p>
           <Link
             href="/dashboard/courses"
             className={`inline-block px-6 py-3 rounded-2xl text-xs font-extrabold ${styles.btnPrimary}`}
           >
-            ← Voltar para Meus Cursos
+            {t("courses_back")}
           </Link>
         </div>
       </div>
@@ -258,17 +262,17 @@ export default function CourseClassroomPage() {
               href="/dashboard/courses"
               className="text-xs font-bold text-indigo-500 hover:underline inline-block"
             >
-              ← Voltar para Meus Cursos & Materiais
+              {t("courses_back_materials")}
             </Link>
             <h1 className="text-xl md:text-2xl font-black flex items-center gap-2">
               <span>{course.icon}</span>
-              <span>{course.title}</span>
+              <span>{translations.get(course.id)?.title || course.title}</span>
             </h1>
           </div>
 
           <div className="w-full md:w-64 space-y-1.5">
             <div className="flex justify-between text-xs font-bold">
-              <span>Progresso Geral</span>
+              <span>{t("courses_overall")}</span>
               <span className="text-emerald-500 font-black">
                 {progressPercent}%
               </span>
@@ -292,11 +296,10 @@ export default function CourseClassroomPage() {
               >
                 <span className="text-4xl block">🎬</span>
                 <h2 className="text-lg font-black">
-                  Aulas em preparação pelo educador
+                  {t("courses_coming")}
                 </h2>
                 <p className="text-xs opacity-75">
-                  As videoaulas e apostilas em PDF deste curso serão
-                  disponibilizadas aqui em breve.
+                  {t("courses_coming_help")}
                 </p>
               </div>
             ) : isLessonLocked ? (
@@ -305,19 +308,17 @@ export default function CourseClassroomPage() {
               >
                 <span className="text-5xl block">🔒</span>
                 <h2 className="text-xl font-black">
-                  Conteúdo Exclusivo Aluno Pro
+                  {t("courses_exclusive")}
                 </h2>
                 <p className="text-xs md:text-sm opacity-75 max-w-md mx-auto">
-                  Você assistiu à aula demonstrativa gratuita! Assine o plano{" "}
-                  <strong>Aluno Pro</strong> para desbloquear todas as
-                  videoaulas, e-books em PDF e o certificado oficial.
+                  {t("courses_exclusive_help")}
                 </p>
                 <button
                   type="button"
                   onClick={() => router.push("/planos")}
                   className={`px-6 py-3.5 rounded-2xl text-xs font-extrabold cursor-pointer ${styles.btnPrimary}`}
                 >
-                  💎 Desbloquear Acesso Completo
+                  {t("courses_unlock_room")}
                 </button>
               </div>
             ) : (
@@ -327,7 +328,7 @@ export default function CourseClassroomPage() {
                   <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black border border-slate-800">
                     <iframe
                       src={embedInfo.src}
-                      title={activeLesson.title}
+                      title={lessonTitle(activeLesson)}
                       className="w-full h-full"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
@@ -350,7 +351,7 @@ export default function CourseClassroomPage() {
                     className={`p-5 rounded-2xl border flex items-center justify-between ${styles.subBox}`}
                   >
                     <span className="text-xs font-bold">
-                      🎥 Videoaula hospedada em link externo:
+                      {t("courses_external")}
                     </span>
                     <a
                       href={embedInfo.src}
@@ -358,7 +359,7 @@ export default function CourseClassroomPage() {
                       rel="noopener noreferrer"
                       className={`px-4 py-2 rounded-xl text-xs font-extrabold ${styles.btnPrimary}`}
                     >
-                      Assistir Aula ↗
+                      {t("courses_watch")}
                     </a>
                   </div>
                 )}
@@ -367,16 +368,16 @@ export default function CourseClassroomPage() {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 text-[10px] font-black">
-                      AULA {activeLessonIndex + 1} DE {lessons.length}
+                      {t("courses_lesson_index", { current: activeLessonIndex + 1, total: lessons.length })}
                     </span>
                     <span className="text-xs opacity-65">
                       ⏱️ {activeLesson?.duration_minutes || 15} min
                     </span>
                   </div>
-                  <h2 className="text-xl font-black">{activeLesson?.title}</h2>
-                  {activeLesson?.summary && (
+                  <h2 className="text-xl font-black">{lessonTitle(activeLesson)}</h2>
+                  {summary && (
                     <p className="text-xs md:text-sm opacity-80 leading-relaxed">
-                      {activeLesson.summary}
+                      {summary}
                     </p>
                   )}
                 </div>
@@ -390,11 +391,11 @@ export default function CourseClassroomPage() {
                       <span className="text-2xl">📘</span>
                       <div>
                         <span className="text-[10px] font-black uppercase tracking-wider text-amber-500 block">
-                          MATERIAL COMPLEMENTAR / E-BOOK
+                          {t("courses_supplement")}
                         </span>
                         <p className="text-xs font-extrabold">
                           {activeLesson.material_title ||
-                            "Apostila de Apoio em PDF"}
+                            t("courses_pdf")}
                         </p>
                       </div>
                     </div>
@@ -405,7 +406,7 @@ export default function CourseClassroomPage() {
                       rel="noopener noreferrer"
                       className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black text-center transition"
                     >
-                      📥 Baixar / Abrir PDF
+                      {t("courses_download")}
                     </a>
                   </div>
                 )}
@@ -414,8 +415,8 @@ export default function CourseClassroomPage() {
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-inherit">
                   <span className="text-xs opacity-70">
                     {isLessonCompleted
-                      ? "✅ Aula concluída e registrada no seu histórico."
-                      : "Marque como concluída após assistir e revisar o material."}
+                      ? t("courses_logged")
+                      : t("courses_mark_help")}
                   </span>
 
                   <button
@@ -429,10 +430,10 @@ export default function CourseClassroomPage() {
                     }`}
                   >
                     {isLessonCompleted
-                      ? "✓ Aula Concluída"
+                      ? t("courses_completed")
                       : markingDone
-                      ? "Registrando..."
-                      : "Concluir Aula e Avançar →"}
+                      ? t("courses_saving")
+                      : t("courses_next")}
                   </button>
                 </div>
               </div>
@@ -442,7 +443,7 @@ export default function CourseClassroomPage() {
           {/* Lista Lateral de Módulos e Aulas */}
           <div className={`lg:col-span-4 border rounded-3xl p-5 space-y-4 ${styles.card}`}>
             <h3 className="text-base font-black">
-              📋 Conteúdo Programático ({lessons.length})
+              {t("courses_syllabus", { count: lessons.length })}
             </h3>
 
             <div className="space-y-2">
@@ -468,7 +469,7 @@ export default function CourseClassroomPage() {
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold truncate">
-                        {idx + 1}. {item.title}
+                        {idx + 1}. {lessonTitle(item)}
                       </p>
                       <span className="text-[10px] opacity-65 block mt-0.5">
                         {item.duration_minutes} min{" "}
@@ -490,7 +491,7 @@ export default function CourseClassroomPage() {
                   href="/dashboard/courses"
                   className="block w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-center text-xs font-extrabold transition"
                 >
-                  🏆 Emitir Certificado Oficial
+                  {t("courses_issue")}
                 </Link>
               </div>
             )}
