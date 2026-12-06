@@ -147,4 +147,7 @@ export const hostCopy = {
   pulse_results: ["Resultado ao Vivo:","Live Results:","Resultados en directo:","Résultats en direct :"],
   pulse_responses: ["Respostas: {count}","Responses: {count}","Respuestas: {count}","Réponses : {count}"],
   pulse_end: ["Encerrar Termômetro","End Class Pulse","Cerrar pulso","Terminer le sondage"],
+  cloud_top_words: ["Palavras mais frequentes", "Most frequent words", "Palabras más frecuentes", "Mots les plus fréquents"],
+  cloud_word: ["Palavra", "Word", "Palabra", "Mot"],
+  cloud_occurrences: ["Ocorrências", "Occurrences", "Apariciones", "Occurrences"],
 };

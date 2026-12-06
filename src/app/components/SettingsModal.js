@@ -60,10 +60,10 @@ export default function SettingsModal({ isOpen, onClose }) {
 
         <div className="border-b border-[var(--card-border)] pb-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
-            ⚙️ Configurações da Plataforma
+            {t("settings_modal_title")}
           </h2>
           <p className="text-xs opacity-70 mt-1">
-            Ajuste áudio, animações, idioma e o tema visual da plataforma.
+            {t("settings_modal_intro")}
           </p>
         </div>
 
@@ -89,24 +89,24 @@ export default function SettingsModal({ isOpen, onClose }) {
           {/* 2. Tema Visual da Plataforma */}
           <div className="space-y-2 pb-2">
             <label className="text-xs font-bold text-[var(--foreground)] opacity-80 uppercase tracking-wider block">
-              Tema Visual da Plataforma
+              {t("settings_theme")}
             </label>
             <select
               value={theme}
               onChange={(e) => handleThemeChange(e.target.value)}
               className="w-full bg-[var(--background)] border border-[var(--card-border)] rounded-xl p-3 text-sm font-semibold text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-sm cursor-pointer"
             >
-              <option value="theme-classic">☀️ Modo Claro (Branco MenteAfiada)</option>
-              <option value="theme-dark">🌙 Modo Escuro (Dark Mode Preto)</option>
-              <option value="theme-synthwave">🔮 Neon / Synthwave (Roxo)</option>
+              <option value="theme-classic">{t("settings_modal_theme_classic")}</option>
+              <option value="theme-dark">{t("settings_modal_theme_dark")}</option>
+              <option value="theme-synthwave">{t("settings_modal_theme_neon")}</option>
             </select>
           </div>
 
           {/* 3. Música de Fundo */}
           <div className="flex items-center justify-between p-3.5 bg-[var(--background)] rounded-2xl border border-[var(--card-border)] shadow-sm">
             <div>
-              <p className="text-sm font-bold">Música de Fundo</p>
-              <p className="text-xs opacity-70">Tocar música durante as sessões de estudo</p>
+              <p className="text-sm font-bold">{t("settings_music")}</p>
+              <p className="text-xs opacity-70">{t("settings_music_help")}</p>
             </div>
             <button
               onClick={() => handleToggle("bg_music", bgMusic, setBgMusic)}
@@ -121,8 +121,8 @@ export default function SettingsModal({ isOpen, onClose }) {
           {/* 4. Efeitos Sonoros (SFX) */}
           <div className="flex items-center justify-between p-3.5 bg-[var(--background)] rounded-2xl border border-[var(--card-border)] shadow-sm">
             <div>
-              <p className="text-sm font-bold">Efeitos Sonoros (SFX)</p>
-              <p className="text-xs opacity-70">Sons de resposta certa, errada e pontos</p>
+              <p className="text-sm font-bold">{t("settings_sfx")}</p>
+              <p className="text-xs opacity-70">{t("settings_sfx_help")}</p>
             </div>
             <button
               onClick={() => handleToggle("sfx_enabled", sfx, setSfx)}
@@ -137,8 +137,8 @@ export default function SettingsModal({ isOpen, onClose }) {
           {/* 5. Exibir Memes e Animações */}
           <div className="flex items-center justify-between p-3.5 bg-[var(--background)] rounded-2xl border border-[var(--card-border)] shadow-sm">
             <div>
-              <p className="text-sm font-bold">Exibir Memes e Animações</p>
-              <p className="text-xs opacity-70">Mostrar imagens divertidas entre as perguntas</p>
+              <p className="text-sm font-bold">{t("settings_memes")}</p>
+              <p className="text-xs opacity-70">{t("settings_memes_help")}</p>
             </div>
             <button
               onClick={() => handleToggle("show_memes", showMemes, setShowMemes)}
@@ -156,7 +156,7 @@ export default function SettingsModal({ isOpen, onClose }) {
           onClick={onClose}
           className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition cursor-pointer text-sm shadow-lg shadow-purple-600/20"
         >
-          Guardar e Concluir
+          {t("settings_modal_done")}
         </button>
       </div>
     </div>

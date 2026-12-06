@@ -12,17 +12,17 @@
 
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useId } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/lib/supabase";
 
 const CLOUD_PALETTE = [
-  "text-indigo-500 bg-indigo-500/10 border-indigo-500/30",
-  "text-purple-500 bg-purple-500/10 border-purple-500/30",
-  "text-emerald-500 bg-emerald-500/10 border-emerald-500/30",
-  "text-amber-500 bg-amber-500/10 border-amber-500/30",
-  "text-cyan-500 bg-cyan-500/10 border-cyan-500/30",
-  "text-rose-500 bg-rose-500/10 border-rose-500/30",
+  "text-indigo-700 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-indigo-300",
+  "text-purple-800 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-purple-300",
+  "text-emerald-800 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-emerald-300",
+  "text-amber-800 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-amber-300",
+  "text-cyan-800 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-cyan-300",
+  "text-rose-800 [html:is([data-theme=dark],[data-theme=synthwave])_&]:text-rose-300",
 ];
 
 export function LiveWordCloud({
@@ -33,6 +33,7 @@ export function LiveWordCloud({
   onClose,
   onWordsUpdate,
 }) {
+  const dialogTitle = useId();
   const { t, locale } = useLanguage();
   const [promptDraft, setPromptQuestion] = useState(null);
   const promptQuestion = promptDraft ?? t("cloud_default");
@@ -40,7 +41,7 @@ export function LiveWordCloud({
   const [wordsList, setWordsList] = useState([]);
   const [studentInput, setStudentInput] = useState("");
   const [submittedCount, setSubmittedCount] = useState(0);
-  const [channelRef, setChannelRef] = useState(null);
+  const channelRef = useRef(null);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -76,18 +77,19 @@ export function LiveWordCloud({
       })
       .subscribe();
 
-    setChannelRef(channel);
+    channelRef.current = channel;
 
     return () => {
+      channelRef.current = null;
       supabase.removeChannel(channel);
     };
   }, [sessionId]);
 
   const handleStartCloud = async (e) => {
     e.preventDefault();
-    if (!promptQuestion.trim() || !channelRef) return;
+    if (!promptQuestion.trim() || !channelRef.current) return;
 
-    await channelRef.send({
+    await channelRef.current.send({
       type: "broadcast",
       event: "wc_start",
       payload: { prompt: promptQuestion.trim() },
@@ -95,8 +97,8 @@ export function LiveWordCloud({
   };
 
   const handleStopCloud = async () => {
-    if (!channelRef) return;
-    await channelRef.send({
+    if (!channelRef.current) return;
+    await channelRef.current.send({
       type: "broadcast",
       event: "wc_stop",
       payload: {},
@@ -107,9 +109,9 @@ export function LiveWordCloud({
   const handleSendWord = async (e) => {
     e.preventDefault();
     const cleaned = studentInput.trim();
-    if (!cleaned || !channelRef || submittedCount >= 3) return;
+    if (!cleaned || !channelRef.current || submittedCount >= 3) return;
 
-    await channelRef.send({
+    await channelRef.current.send({
       type: "broadcast",
       event: "wc_submit",
       payload: {
@@ -150,6 +152,7 @@ export function LiveWordCloud({
 
   const maxFrequency =
     aggregatedWords.length > 0 ? aggregatedWords[0].count : 1;
+  const minFrequency = aggregatedWords.at(-1)?.count ?? 1;
 
   if (!isHost && !activePrompt) {
     return null;
@@ -160,14 +163,14 @@ export function LiveWordCloud({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-[998] animate-in fade-in duration-200">
-      <div className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] rounded-3xl max-w-3xl w-full p-6 md:p-8 shadow-2xl space-y-6 relative">
+    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 z-[998] animate-in fade-in duration-200">
+      <div role="dialog" aria-labelledby={dialogTitle} className="max-h-[calc(100dvh-1.5rem)] overflow-y-auto bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] rounded-3xl max-w-5xl w-full p-4 sm:p-6 md:p-8 shadow-2xl space-y-6 relative">
         <div className="flex items-start justify-between gap-4 border-b border-[var(--card-border)] pb-4">
           <div>
             <span className="text-[10px] font-black uppercase tracking-widest text-cyan-500 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/30">
               ☁️ {t("cloud_live")}
             </span>
-            <h2 className="text-xl md:text-2xl font-black mt-1.5">
+            <h2 id={dialogTitle} className="text-xl md:text-3xl font-black mt-1.5">
               {activePrompt || t("cloud_start")}
             </h2>
           </div>
@@ -186,11 +189,12 @@ export function LiveWordCloud({
         {isHost && !activePrompt && (
           <form onSubmit={handleStartCloud} className="space-y-4">
             <div>
-              <label className="text-xs font-bold opacity-80 block mb-1.5">
+              <label htmlFor={dialogTitle + "-prompt"} className="text-xs font-bold opacity-80 block mb-1.5">
                 {t("cloud_prompt_label")}
               </label>
               <input
                 type="text"
+                id={dialogTitle + "-prompt"}
                 value={promptQuestion}
                 onChange={(e) => setPromptQuestion(e.target.value)}
                 placeholder={t("cloud_example")}
@@ -214,6 +218,7 @@ export function LiveWordCloud({
               <input
                 type="text"
                 maxLength={28}
+                aria-label={t("cloud_input")}
                 value={studentInput}
                 onChange={(e) => setStudentInput(e.target.value)}
                 disabled={submittedCount >= 3}
@@ -232,52 +237,78 @@ export function LiveWordCloud({
                 {t("cloud_submit")}
               </button>
             </div>
-            <p className="text-[11px] opacity-60">
+            <p role="status" className="text-sm font-medium opacity-80">
               {t("cloud_counter", { count: submittedCount.toLocaleString(locale) })}
             </p>
           </form>
         )}
 
         {activePrompt && (
-          <div className="bg-[var(--background)] border border-[var(--card-border)] rounded-2xl p-6 min-h-[240px] flex flex-wrap items-center justify-center gap-3 content-center">
+          <div className="bg-[var(--background)] border border-[var(--card-border)] rounded-3xl p-4 sm:p-8 min-h-[220px] md:min-h-[320px] flex items-center justify-center bg-linear-to-br from-indigo-500/5 via-transparent to-cyan-500/5">
             {aggregatedWords.length === 0 ? (
               <div className="text-center space-y-2 opacity-60">
-                <span className="text-4xl block animate-bounce">☁️</span>
+                <span className="text-4xl block motion-safe:animate-bounce">☁️</span>
                 <p className="text-xs font-semibold">
                   {t("cloud_waiting")}
                 </p>
               </div>
             ) : (
-              aggregatedWords.map((item) => {
-                const ratio = item.count / maxFrequency;
-                const fontSizeRem = (0.85 + ratio * 1.4).toFixed(2);
+              <ul className="relative grid w-full max-w-3xl grid-cols-2 items-center gap-x-3 gap-y-2 sm:gap-x-5 sm:gap-y-3" role="list">
+                {aggregatedWords.map((item, index) => {
+                  const spread = maxFrequency - minFrequency;
+                  const prominence = spread ? (item.count - minFrequency) / spread : 1;
+                  const largestSize = spread || aggregatedWords.length === 1 ? 5.75 : 3;
+                  const fontSize = 1.15 + Math.pow(prominence, 1.35) * (largestSize - 1.15);
+                  const row = index === 0 ? 2 : [1, 3, 1, 3][(index - 1) % 4];
+                  const column = index === 0 ? "1 / -1" : (index - 1) % 4 < 2 ? 1 : 2;
+                  const alignment = index === 0
+                    ? "justify-self-center"
+                    : column === 1 ? "justify-self-end" : "justify-self-start";
 
-                return (
-                  <span
-                    key={item.word}
-                    style={{ fontSize: `${fontSizeRem}rem` }}
-                    className={`px-3.5 py-1.5 rounded-2xl border font-black tracking-tight transition-all duration-300 shadow-sm inline-flex items-center gap-1.5 animate-in zoom-in-90 ${item.colorClass}`}
-                  >
-                    <span>{item.word}</span>
-                    {item.count > 1 && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-black/20">
-                        {item.count}x
-                      </span>
-                    )}
-                  </span>
-                );
-              })
+                  return (
+                    <li
+                      key={item.word}
+                      style={{
+                        gridRow: index < 5 ? row : undefined,
+                        gridColumn: index < 5 ? column : undefined,
+                        fontSize: `clamp(1rem, ${(fontSize * 2.45).toFixed(2)}vw, ${fontSize.toFixed(2)}rem)`,
+                      }}
+                      className={`max-w-full text-center leading-[1.05] tracking-tight [overflow-wrap:anywhere] ${item.count === maxFrequency ? "font-black" : "font-semibold"} ${alignment} ${item.colorClass}`}
+                    >
+                      {item.word}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         )}
 
         {activePrompt && (
-          <div className="flex items-center justify-between text-xs opacity-70 pt-1">
-            <span>
-              {t("cloud_total")}{" "}
-              <strong>{wordsList.length}</strong>
-            </span>
-            <span>{t("cloud_unique")} {aggregatedWords.length}</span>
+          <div className="flex flex-wrap items-end justify-between gap-4 text-sm">
+            <div className="space-y-1 opacity-80">
+              <p>{t("cloud_total")} <strong>{wordsList.length}</strong></p>
+              <p>{t("cloud_unique")} {aggregatedWords.length}</p>
+            </div>
+            {aggregatedWords.length > 0 && (
+              <table className="ml-auto w-full max-w-64 table-fixed border-collapse text-xs">
+                <caption className="pb-1 text-left font-bold">{t("cloud_top_words")}</caption>
+                <thead>
+                  <tr className="border-b border-[var(--card-border)]">
+                    <th scope="col" className="py-1 pr-2 text-left font-semibold">{t("cloud_word")}</th>
+                    <th scope="col" className="w-24 py-1 text-right font-semibold">{t("cloud_occurrences")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {aggregatedWords.slice(0, 3).map(({ word, count }) => (
+                    <tr key={word} className="border-b border-[var(--card-border)]">
+                      <th scope="row" className="py-1 pr-2 text-left font-medium [overflow-wrap:anywhere]">{word}</th>
+                      <td className="py-1 text-right font-bold tabular-nums">{count.toLocaleString(locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </div>

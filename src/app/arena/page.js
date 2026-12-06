@@ -23,6 +23,26 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
 
 const PRE_OPEN_MINUTES = 5; // Janela exclusiva de 5 minutos antes do início oficial
+const ARENA_TIME_ZONE = "America/Sao_Paulo";
+const brasiliaDate = new Intl.DateTimeFormat("en", {
+  timeZone: ARENA_TIME_ZONE,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+const brasiliaOffset = new Intl.DateTimeFormat("en", {
+  timeZone: ARENA_TIME_ZONE,
+  timeZoneName: "longOffset",
+});
+
+function brasiliaRound(date, dayOffset, hour) {
+  const { year, month, day } = Object.fromEntries(
+    brasiliaDate.formatToParts(date).map(({ type, value }) => [type, value])
+  );
+  const sameHourUtc = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + dayOffset, hour));
+  const zone = brasiliaOffset.formatToParts(sameHourUtc).find(({ type }) => type === "timeZoneName").value;
+  return new Date(sameHourUtc.toISOString().replace("Z", zone.slice(3) || "+00:00"));
+}
 
 const ARENA_DASHBOARD_STYLES = {
   "theme-classic": {
@@ -83,7 +103,7 @@ const ARENA_DASHBOARD_STYLES = {
 
 export default function ArenaDashboardPage() {
   const { user, isLoaded } = useUser();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const { theme } = useTheme();
 
   const styles =
@@ -91,8 +111,6 @@ export default function ArenaDashboardPage() {
 
   const [activeSeason, setActiveSeason] = useState({
     code: "2026-11",
-    title: "Temporada Novembro 2026",
-    rewards: "Top 3 ganham acesso antecipado exclusivo e certificados VIP",
   });
   const [userStats, setUserStats] = useState({
     monthlyScore: 0,
@@ -111,7 +129,7 @@ export default function ArenaDashboardPage() {
 
   const [nextBattleCountdown, setNextBattleCountdown] = useState({
     targetDate: null,
-    targetHourText: "14:00",
+    roundStart: null,
     formattedTime: "--:--:--",
     isPreOpenWindow: false, // True SOMENTE nos 5 minutos antes do início
     isClosedInProgress: false, // True quando a contagem regressiva de 5 min acabou
@@ -130,18 +148,14 @@ export default function ArenaDashboardPage() {
 
     let diaOffset = 0;
     let proximaDataAlvo = null;
-    let proximaHoraTexto = "14:00";
+    let proximoInicio = null;
     let emJanelaPreAbertura = false;
     let rodadaJaIniciadaFechada = false;
     let pinJanelaAtual = null;
 
     while (proximasBatalhas.length < 4 && diaOffset < 7) {
-      const dataAlvo = new Date(agora);
-      dataAlvo.setDate(agora.getDate() + diaOffset);
-
       for (const hora of horariosFixos) {
-        const dataInicioBatalha = new Date(dataAlvo);
-        dataInicioBatalha.setHours(hora, 0, 0, 0);
+        const dataInicioBatalha = brasiliaRound(agora, diaOffset, hora);
 
         const dataAberturaAntecipada = new Date(
           dataInicioBatalha.getTime() - PRE_OPEN_MINUTES * 60 * 1000
@@ -171,7 +185,7 @@ export default function ArenaDashboardPage() {
             proximaDataAlvo = estaNaJanela5Min
               ? dataInicioBatalha
               : dataAberturaAntecipada;
-            proximaHoraTexto = `${hora}:00h`;
+            proximoInicio = dataInicioBatalha;
             emJanelaPreAbertura = estaNaJanela5Min;
             rodadaJaIniciadaFechada = jaPassouDoInicio;
             pinJanelaAtual = estaNaJanela5Min
@@ -179,58 +193,15 @@ export default function ArenaDashboardPage() {
               : null;
           }
 
-          const diffParaAbrirMs =
-            dataAberturaAntecipada.getTime() - agora.getTime();
-          const diffParaIniciarMs =
-            dataInicioBatalha.getTime() - agora.getTime();
-
-          let tempoRestanteTexto = "";
-          if (estaNaJanela5Min) {
-            const mins = Math.max(0, Math.floor(diffParaIniciarMs / 60000));
-            const secs = Math.max(
-              0,
-              Math.floor((diffParaIniciarMs % 60000) / 1000)
-            );
-            tempoRestanteTexto = `Acesso aberto! Fecha em ${mins}m ${String(
-              secs
-            ).padStart(2, "0")}s`;
-          } else if (jaPassouDoInicio) {
-            tempoRestanteTexto = "Acesso encerrado • Partida em curso";
-          } else {
-            const diffHoras = Math.floor(diffParaAbrirMs / (1000 * 60 * 60));
-            const diffMinutos = Math.floor(
-              (diffParaAbrirMs % (1000 * 60 * 60)) / (1000 * 60)
-            );
-            const horaAberturaStr = `${String(hora - 1).padStart(2, "0")}:55h`;
-            if (diffHoras > 0) {
-              tempoRestanteTexto = `Abre às ${horaAberturaStr} (em ${diffHoras}h ${diffMinutos}m)`;
-            } else {
-              tempoRestanteTexto = `Abre às ${horaAberturaStr} (em ${diffMinutos} min)`;
-            }
-          }
-
-          const diaFormatado = dataInicioBatalha.toLocaleDateString("pt-BR", {
-            weekday: "short",
-            day: "2-digit",
-            month: "2-digit",
-          });
-
           // REGRA ESTRITA: Link de entrada disponível APENAS durante a contagem de 5 minutos antes do início
           const podeEntrarAgora = estaNaJanela5Min;
 
           proximasBatalhas.push({
             id: `${diaOffset}-${hora}`,
-            horaNum: hora,
-            tituloRodada: `Batalha Oficial das ${hora}:00h`,
-            descricao: "Quiz Oficial Valorado para o Ranking Mensal",
-            dataHora: `${hora}:00`,
-            diaFormatado:
-              diaOffset === 0
-                ? "Hoje"
-                : diaOffset === 1
-                ? "Amanhã"
-                : diaFormatado,
-            tempoRestante: tempoRestanteTexto,
+            dayOffset: diaOffset,
+            startsAt: dataInicioBatalha,
+            opensAt: dataAberturaAntecipada,
+            remainingSeconds: Math.max(0, Math.floor(((estaNaJanela5Min ? dataInicioBatalha : dataAberturaAntecipada) - agora) / 1000)),
             isDisponivel: podeEntrarAgora,
             isPreOpen: estaNaJanela5Min,
             isEncerradaEmCurso: jaPassouDoInicio,
@@ -248,12 +219,14 @@ export default function ArenaDashboardPage() {
     setNextBattleCountdown((prev) => ({
       ...prev,
       targetDate: proximaDataAlvo,
-      targetHourText: proximaHoraTexto,
+      roundStart: proximoInicio,
       isPreOpenWindow: emJanelaPreAbertura,
       isClosedInProgress: rodadaJaIniciadaFechada,
       livePin: pinJanelaAtual,
     }));
   }, []);
+
+  const userId = user?.id;
 
   // 2. Carrega salas ativas, temporada, ranking e histórico
   const carregarDadosCompletosArena = useCallback(async () => {
@@ -286,9 +259,7 @@ export default function ArenaDashboardPage() {
         setActiveSeason({
           code: seasonData.season_code,
           title: seasonData.title,
-          rewards:
-            seasonData.rewards_description ||
-            "Acessos exclusivos e insígnias para o Top 3",
+          rewards: seasonData.rewards_description,
         });
       }
 
@@ -302,12 +273,12 @@ export default function ArenaDashboardPage() {
       const topRank = rankingData || [];
       setLeaderboard(topRank);
 
-      if (user?.id) {
-        const userRankIndex = topRank.findIndex((r) => r.clerk_id === user.id);
+      if (userId) {
+        const userRankIndex = topRank.findIndex((r) => r.clerk_id === userId);
         const userPosition =
           userRankIndex >= 0 ? `#${userRankIndex + 1}` : "Top 20+";
 
-        const userRankingRecord = topRank.find((r) => r.clerk_id === user.id);
+        const userRankingRecord = topRank.find((r) => r.clerk_id === userId);
         const monthlyScore = userRankingRecord?.monthly_score || 0;
 
         const { data: userHistory } = await supabase
@@ -315,7 +286,7 @@ export default function ArenaDashboardPage() {
           .select(
             "id, pin, quiz_title, score, final_rank, is_podium, participated_at"
           )
-          .eq("clerk_id", user.id)
+          .eq("clerk_id", userId)
           .order("participated_at", { ascending: false });
 
         const history = userHistory || [];
@@ -342,7 +313,7 @@ export default function ArenaDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, calcularProximosHorarios]);
+  }, [userId, calcularProximosHorarios]);
 
   const garantirSalaPreAbertura = useCallback(async () => {
     if (ensuringPreOpen) return;
@@ -415,10 +386,16 @@ export default function ArenaDashboardPage() {
   ]);
 
   useEffect(() => {
-    if (isLoaded) {
-      carregarDadosCompletosArena();
-    }
-  }, [user, isLoaded, carregarDadosCompletosArena]);
+    if (!isLoaded) return;
+
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) carregarDadosCompletosArena();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, carregarDadosCompletosArena]);
 
   useEffect(() => {
     const channel = supabase
@@ -438,24 +415,24 @@ export default function ArenaDashboardPage() {
   const calcularLiga = (pontos) => {
     if (pontos >= 6000)
       return {
-        nome: "Diamante",
+        nome: "arena_diamond",
         badge: "💎",
         cor: "text-cyan-400 border-cyan-500/30 bg-cyan-500/10",
       };
     if (pontos >= 3000)
       return {
-        nome: "Ouro",
+        nome: "arena_gold",
         badge: "🥇",
         cor: "text-amber-400 border-amber-500/30 bg-amber-500/10",
       };
     if (pontos >= 1000)
       return {
-        nome: "Prata",
+        nome: "arena_silver",
         badge: "🥈",
         cor: "text-slate-300 border-slate-400/30 bg-slate-400/10",
       };
     return {
-      nome: "Bronze",
+      nome: "arena_bronze",
       badge: "🥉",
       cor: "text-amber-600 border-amber-700/30 bg-amber-700/10",
     };
@@ -466,7 +443,8 @@ export default function ArenaDashboardPage() {
   const formatarData = (isoDate) => {
     if (!isoDate) return "—";
     const d = new Date(isoDate);
-    return d.toLocaleDateString("pt-BR", {
+    return d.toLocaleString(locale, {
+      timeZone: ARENA_TIME_ZONE,
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -474,6 +452,28 @@ export default function ArenaDashboardPage() {
       minute: "2-digit",
     });
   };
+
+  const formatTime = (date) => date?.toLocaleTimeString(locale, {
+    timeZone: ARENA_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }) || "14:00";
+  const formatNumber = (number) => Number(number || 0).toLocaleString(locale);
+  const roundTime = { time: formatTime(nextBattleCountdown.roundStart) };
+
+  function formatRoundStatus(round) {
+    const minutes = Math.floor(round.remainingSeconds / 60);
+    if (round.isPreOpen) {
+      const seconds = String(round.remainingSeconds % 60).padStart(2, "0");
+      return t("arena_open_countdown", { minutes, seconds });
+    }
+    if (round.isEncerradaEmCurso) return t("arena_running_closed");
+    const hours = Math.floor(minutes / 60);
+    return t(hours ? "arena_opens_hours" : "arena_opens_minutes", {
+      time: formatTime(round.opensAt), hours, minutes: minutes % 60,
+    });
+  }
 
   return (
     <div
@@ -488,18 +488,17 @@ export default function ArenaDashboardPage() {
             <div className="space-y-2 max-w-2xl">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="bg-amber-400 text-slate-950 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider shadow">
-                  TEMPORADA MENSAL ATIVA
+                  {t("arena_active_season")}
                 </span>
                 <span className="bg-white/10 text-purple-200 text-xs font-mono font-bold px-2 py-0.5 rounded-full border border-white/20">
                   {activeSeason.code}
                 </span>
               </div>
               <h1 className="text-3xl md:text-4xl font-black tracking-tight">
-                {activeSeason.title}
+                {activeSeason.title || t("arena_season", { season: activeSeason.code })}
               </h1>
               <p className="text-xs md:text-sm text-purple-200/90 leading-relaxed">
-                As pontuações acumulam durante todo o mês de forma exclusiva na
-                Arena. {activeSeason.rewards}
+                {t("arena_season_intro")} {activeSeason.rewards || t(activeSeason.title ? "arena_badge_rewards" : "arena_season_rewards")}
               </p>
             </div>
 
@@ -508,10 +507,10 @@ export default function ArenaDashboardPage() {
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block">
                   {nextBattleCountdown.isPreOpenWindow
-                    ? `SALA ABERTA • PORTÕES FECHAM EM:`
+                    ? t("arena_gates_close")
                     : nextBattleCountdown.isClosedInProgress
-                    ? `RODADA DAS ${nextBattleCountdown.targetHourText} EM ANDAMENTO`
-                    : `ABERTURA DA SALA (${nextBattleCountdown.targetHourText})`}
+                    ? t("arena_round_running", roundTime)
+                    : t("arena_open_at", roundTime)}
                 </span>
                 <span
                   className={`text-2xl md:text-3xl font-mono font-black tracking-widest ${
@@ -523,7 +522,7 @@ export default function ArenaDashboardPage() {
                   }`}
                 >
                   {nextBattleCountdown.isClosedInProgress
-                    ? "ENCERRADA"
+                    ? t("arena_closed")
                     : nextBattleCountdown.formattedTime}
                 </span>
               </div>
@@ -534,8 +533,7 @@ export default function ArenaDashboardPage() {
                   href={`/arena/${nextBattleCountdown.livePin}`}
                   className="inline-flex items-center justify-center gap-2 w-full px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/25 transition transform hover:scale-105 cursor-pointer"
                 >
-                  <span>⚔️</span> ENTRAR NA BATALHA AGORA (PIN{" "}
-                  {nextBattleCountdown.livePin})
+                  <span>⚔️</span> {t("arena_enter_pin", { pin: nextBattleCountdown.livePin })}
                 </Link>
               ) : nextBattleCountdown.isPreOpenWindow ? (
                 <button
@@ -546,18 +544,16 @@ export default function ArenaDashboardPage() {
                 >
                   <span>🚀</span>{" "}
                   {ensuringPreOpen
-                    ? "Preparando Sala..."
-                    : "LIBERAR ACESSO À SALA AGORA"}
+                    ? t("arena_preparing_room")
+                    : t("arena_open_room")}
                 </button>
               ) : nextBattleCountdown.isClosedInProgress ? (
                 <p className="text-[11px] text-rose-300 max-w-xs font-semibold">
-                  🔒 Acesso encerrado para esta rodada. Aguarde a próxima janela
-                  oficial (5 min antes).
+                  🔒 {t("arena_access_closed")}
                 </p>
               ) : (
                 <p className="text-[11px] text-slate-300 max-w-xs">
-                  O link de entrada é liberado <strong>5 minutos antes</strong>{" "}
-                  e encerra automaticamente no horário de início.
+                  {t("arena_access_window")}
                 </p>
               )}
             </div>
@@ -570,11 +566,10 @@ export default function ArenaDashboardPage() {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-xl font-extrabold flex items-center gap-2">
-              <span>📅</span> Rodadas Oficiais da Arena
+              <span>📅</span> {t("arena_official_rounds")}
             </h2>
             <span className="text-xs font-semibold opacity-65">
-              Horários oficiais de Brasília (14h, 16h, 18h e 20h) • Acesso
-              exclusivo nos 5 min antes
+              {t("arena_brasilia_schedule")}
             </span>
           </div>
 
@@ -582,6 +577,14 @@ export default function ArenaDashboardPage() {
             {upcomingSchedule.map((horario) => {
               const estaAtiva = horario.isDisponivel && !!horario.pin;
               const linkDestino = estaAtiva ? `/arena/${horario.pin}` : null;
+              const roundHour = formatTime(horario.startsAt);
+              const dayLabel = horario.dayOffset === 0
+                ? t("arena_today")
+                : horario.dayOffset === 1
+                  ? t("arena_tomorrow")
+                  : horario.startsAt.toLocaleDateString(locale, {
+                    timeZone: ARENA_TIME_ZONE, weekday: "short", day: "2-digit", month: "2-digit",
+                  });
 
               const cardContent = (
                 <div
@@ -603,22 +606,22 @@ export default function ArenaDashboardPage() {
                         }`}
                       >
                         {horario.isPreOpen
-                          ? "🟢 ABERTA (5 MIN)"
+                          ? `🟢 ${t("arena_open_five")}`
                           : horario.isEncerradaEmCurso
-                          ? "🔒 ENCERRADA"
-                          : horario.diaFormatado}
+                          ? `🔒 ${t("arena_closed")}`
+                          : dayLabel}
                       </span>
                       <span className="font-mono font-black text-lg text-amber-500">
-                        {horario.dataHora}h
+                        {roundHour}
                       </span>
                     </div>
 
                     <div className="pt-3">
                       <p className="text-xs font-extrabold truncate">
-                        {horario.tituloRodada}
+                        {t("arena_round_at", { time: roundHour })}
                       </p>
                       <span className="text-[10px] opacity-70 block mt-0.5">
-                        {horario.descricao}
+                        {t("arena_round_desc")}
                       </span>
                     </div>
                   </div>
@@ -626,7 +629,7 @@ export default function ArenaDashboardPage() {
                   <div>
                     {estaAtiva ? (
                       <div className="w-full py-2 bg-gradient-to-r from-emerald-500 to-green-600 text-slate-950 font-black text-xs rounded-xl text-center shadow">
-                        ⚔️ Entrar Agora (PIN: {horario.pin})
+                        ⚔️ {t("arena_enter_pin", { pin: horario.pin })}
                       </div>
                     ) : horario.isDisponivel ? (
                       <button
@@ -634,15 +637,15 @@ export default function ArenaDashboardPage() {
                         onClick={garantirSalaPreAbertura}
                         className="w-full py-2 bg-gradient-to-r from-emerald-500 to-green-600 text-slate-950 font-black text-xs rounded-xl text-center shadow cursor-pointer"
                       >
-                        🚀 Abrir Sala Agora
+                        🚀 {t("arena_open_room")}
                       </button>
                     ) : horario.isEncerradaEmCurso ? (
                       <span className="text-[11px] text-rose-500 font-bold flex items-center gap-1.5">
-                        <span>🔒</span> {horario.tempoRestante}
+                        <span>🔒</span> {formatRoundStatus(horario)}
                       </span>
                     ) : (
                       <span className="text-[11px] text-amber-500 font-semibold flex items-center gap-1.5">
-                        <span>⏳</span> {horario.tempoRestante}
+                        <span>⏳</span> {formatRoundStatus(horario)}
                       </span>
                     )}
                   </div>
@@ -664,54 +667,54 @@ export default function ArenaDashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.metricCard}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              PONTOS DO MÊS
+              {t("arena_month_points")}
             </span>
             <p className="text-2xl md:text-3xl font-mono font-black text-purple-500">
-              {loading ? "..." : userStats.monthlyScore.toLocaleString("pt-BR")}
+              {loading ? "..." : formatNumber(userStats.monthlyScore)}
             </p>
             <span className="text-[11px] opacity-70 block">
-              Exclusivos da Arena
+              {t("arena_exclusive_points")}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.metricCard}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              LIGA ATUAL
+              {t("arena_current_league")}
             </span>
             <div className="flex items-center gap-1.5 pt-0.5">
               <span className="text-2xl">{ligaAtual.badge}</span>
               <span
                 className={`font-extrabold px-2 py-0.5 rounded-lg border text-xs ${ligaAtual.cor}`}
               >
-                {ligaAtual.nome}
+                {t(ligaAtual.nome)}
               </span>
             </div>
             <span className="text-[11px] opacity-70 block">
-              Temporada {activeSeason.code}
+              {t("arena_season", { season: activeSeason.code })}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.metricCard}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              POSIÇÃO GERAL
+              {t("arena_overall_rank")}
             </span>
             <p className="text-2xl md:text-3xl font-mono font-black text-amber-500">
               {loading ? "..." : userStats.rankPosition}
             </p>
             <span className="text-[11px] opacity-70 block">
-              Na temporada ativa
+              {t("arena_this_season")}
             </span>
           </div>
 
           <div className={`p-5 rounded-2xl border space-y-1 ${styles.metricCard}`}>
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              BATALHAS
+              {t("arena_battles")}
             </span>
             <p className="text-2xl md:text-3xl font-mono font-black">
-              {loading ? "..." : userStats.battlesCount}
+              {loading ? "..." : formatNumber(userStats.battlesCount)}
             </p>
             <span className="text-[11px] opacity-70 block">
-              Partidas jogadas
+              {t("arena_matches_played")}
             </span>
           </div>
 
@@ -719,12 +722,12 @@ export default function ArenaDashboardPage() {
             className={`p-5 rounded-2xl border col-span-2 md:col-span-1 space-y-1 ${styles.metricCard}`}
           >
             <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 block">
-              PÓDIOS (TOP 3)
+              {t("arena_podiums")}
             </span>
             <p className="text-2xl md:text-3xl font-mono font-black text-emerald-500">
-              {loading ? "..." : userStats.podiumsCount}
+              {loading ? "..." : formatNumber(userStats.podiumsCount)}
             </p>
-            <span className="text-[11px] opacity-70 block">Troféus obtidos</span>
+            <span className="text-[11px] opacity-70 block">{t("arena_trophies")}</span>
           </div>
         </div>
 
@@ -733,27 +736,24 @@ export default function ArenaDashboardPage() {
           <div className={`lg:col-span-5 p-6 rounded-3xl border space-y-4 ${styles.panelCard}`}>
             <div className="flex items-center justify-between border-b pb-3 border-inherit">
               <h2 className="text-base font-extrabold flex items-center gap-2">
-                <span>🏆</span> Top 10 da Temporada
+                <span>🏆</span> {t("arena_season_top10")}
               </h2>
               <span className="text-[11px] font-semibold opacity-60">
-                Atualizado ao vivo
+                {t("arena_updated_live")}
               </span>
             </div>
 
             {leaderboard.length === 0 ? (
               <p className="text-xs opacity-50 py-8 text-center">
                 {loading
-                  ? "A carregar classificação..."
-                  : "Nenhum competidor pontuou nesta temporada ainda."}
+                  ? t("arena_loading_ranking")
+                  : t("arena_empty_ranking")}
               </p>
             ) : (
               <div className="space-y-2">
                 {leaderboard.map((comp, idx) => {
                   const isUser = user?.id && comp.clerk_id === user.id;
-                  let medalha = `${idx + 1}º`;
-                  if (idx === 0) medalha = "🥇 1º";
-                  else if (idx === 1) medalha = "🥈 2º";
-                  else if (idx === 2) medalha = "🥉 3º";
+                  const medal = ["🥇", "🥈", "🥉"][idx];
 
                   return (
                     <div
@@ -764,11 +764,11 @@ export default function ArenaDashboardPage() {
                     >
                       <div className="flex items-center gap-3">
                         <span className="font-black text-xs w-10 text-center text-amber-500">
-                          {medalha}
+                          {medal && `${medal} `}#{formatNumber(idx + 1)}
                         </span>
                         <div>
                           <p className="text-xs font-bold truncate max-w-[150px]">
-                            {comp.player_name} {isUser && "(Você)"}
+                            {comp.player_name} {isUser && t("arena_you")}
                           </p>
                           <span className="text-[10px] opacity-60">
                             {formatarData(comp.last_battle_at)}
@@ -777,7 +777,7 @@ export default function ArenaDashboardPage() {
                       </div>
 
                       <span className="font-mono text-xs font-black text-purple-500">
-                        {comp.monthly_score.toLocaleString("pt-BR")} pts
+                        {t("arena_score_points", { score: formatNumber(comp.monthly_score) })}
                       </span>
                     </div>
                   );
@@ -789,10 +789,10 @@ export default function ArenaDashboardPage() {
           <div className={`lg:col-span-7 p-6 rounded-3xl border space-y-4 ${styles.panelCard}`}>
             <div className="flex items-center justify-between border-b pb-3 border-inherit">
               <h2 className="text-base font-extrabold flex items-center gap-2">
-                <span>📜</span> Seu Histórico de Batalhas
+                <span>📜</span> {t("arena_history")}
               </h2>
               <span className="text-[11px] font-semibold opacity-60">
-                {battleHistory.length} registros auditados
+                {t("arena_history_count", { count: formatNumber(battleHistory.length) })}
               </span>
             </div>
 
@@ -800,12 +800,10 @@ export default function ArenaDashboardPage() {
               <div className="py-12 text-center space-y-2">
                 <span className="text-4xl block">⚔️</span>
                 <p className="text-xs font-bold opacity-75">
-                  Você ainda não participou de batalhas oficiais nesta
-                  temporada.
+                  {t("arena_empty_history")}
                 </p>
                 <p className="text-[11px] opacity-50 max-w-sm mx-auto">
-                  Acesse as batalhas automáticas nos 5 minutos anteriores às
-                  rodadas das 14h, 16h, 18h e 20h para pontuar!
+                  {t("arena_history_help")}
                 </p>
               </div>
             ) : (
@@ -815,11 +813,11 @@ export default function ArenaDashboardPage() {
                     <tr
                       className={`border-b text-[10px] uppercase font-bold tracking-wider ${styles.tableHeader}`}
                     >
-                      <th className="py-2.5 px-3">Data/Hora</th>
-                      <th className="py-2.5 px-3">Questionário</th>
+                      <th className="py-2.5 px-3">{t("arena_datetime")}</th>
+                      <th className="py-2.5 px-3">{t("arena_quiz")}</th>
                       <th className="py-2.5 px-3 text-center">PIN</th>
-                      <th className="py-2.5 px-3 text-center">Posição</th>
-                      <th className="py-2.5 px-3 text-right">Pontos</th>
+                      <th className="py-2.5 px-3 text-center">{t("arena_rank")}</th>
+                      <th className="py-2.5 px-3 text-right">{t("points")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -832,7 +830,7 @@ export default function ArenaDashboardPage() {
                           {formatarData(b.participated_at)}
                         </td>
                         <td className="py-3 px-3 font-semibold truncate max-w-[200px]">
-                          {b.quiz_title || "Batalha da Arena"}
+                          {b.quiz_title || t("arena_battle")}
                         </td>
                         <td className="py-3 px-3 text-center font-mono font-bold text-amber-500">
                           {b.pin}
@@ -848,14 +846,14 @@ export default function ArenaDashboardPage() {
                                   : "opacity-70"
                               }`}
                             >
-                              {b.final_rank}º Lugar
+                              #{formatNumber(b.final_rank)}
                             </span>
                           ) : (
                             "—"
                           )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono font-black text-purple-500">
-                          +{b.score || 0} pts
+                          +{t("arena_score_points", { score: formatNumber(b.score) })}
                         </td>
                       </tr>
                     ))}
@@ -871,8 +869,7 @@ export default function ArenaDashboardPage() {
         className={`max-w-7xl w-full mx-auto text-center border-t py-4 px-6 ${styles.footer}`}
       >
         <p className="text-[11px] font-medium">
-          MenteAfiada © 2026 • Painel de Desempenho e Auditoria da Competição
-          Mensal da Arena
+          MenteAfiada © 2026 • {t("arena_footer")}
         </p>
       </footer>
     </div>

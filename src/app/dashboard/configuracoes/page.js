@@ -15,10 +15,12 @@ import Link from "next/link";
 import UserMenu from "@/app/components/UserMenu";
 import { useUser } from "@clerk/nextjs";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function ConfiguracoesPage() {
   const { user } = useUser();
   const { setPlatformTheme } = useTheme();
+  const { t } = useLanguage();
   const userName = user?.firstName || "Utilizador";
 
   const [preferences, setPreferences] = useState({
@@ -70,9 +72,9 @@ export default function ConfiguracoesPage() {
     }).catch(() => null);
 
     if (response?.ok) {
-      alert("Configurações guardadas com sucesso!");
+      alert(t("settings_saved"));
     } else {
-      alert("Erro ao guardar configurações.");
+      alert(t("settings_save_error"));
     }
     setSaving(false);
   };
@@ -159,14 +161,14 @@ export default function ConfiguracoesPage() {
                 d="M10 19l-7-7m0 0l7-7m-7 7h18"
               />
             </svg>
-            Voltar para a Página Inicial
+            {t("settings_back")}
           </Link>
 
           <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-            Configurações do Jogo
+            {t("settings_title")}
           </h1>
           <p className="text-slate-400">
-            Personalize a sua experiência de aprendizagem e gamificação.
+            {t("settings_intro")}
           </p>
         </div>
       </header>
@@ -177,15 +179,15 @@ export default function ConfiguracoesPage() {
         >
           {loading ? (
             <p className="text-center py-8 text-slate-400">
-              A carregar preferências...
+              {t("settings_loading")}
             </p>
           ) : (
             <div className="space-y-6">
               <div className="flex items-center justify-between py-4 border-b border-slate-800/20">
                 <div>
-                  <h3 className="font-semibold">Música de Fundo</h3>
+                  <h3 className="font-semibold">{t("settings_music")}</h3>
                   <p className={`text-xs ${styles.textMuted}`}>
-                    Tocar música durante as sessões de estudo
+                    {t("settings_music_help")}
                   </p>
                 </div>
                 <button
@@ -204,9 +206,9 @@ export default function ConfiguracoesPage() {
 
               <div className="flex items-center justify-between py-4 border-b border-slate-800/20">
                 <div>
-                  <h3 className="font-semibold">Efeitos Sonoros (SFX)</h3>
+                  <h3 className="font-semibold">{t("settings_sfx")}</h3>
                   <p className={`text-xs ${styles.textMuted}`}>
-                    Sons de resposta certa, errada e pontos
+                    {t("settings_sfx_help")}
                   </p>
                 </div>
                 <button
@@ -225,9 +227,9 @@ export default function ConfiguracoesPage() {
 
               <div className="flex items-center justify-between py-4 border-b border-slate-800/20">
                 <div>
-                  <h3 className="font-semibold">Exibir Memes e Animações</h3>
+                  <h3 className="font-semibold">{t("settings_memes")}</h3>
                   <p className={`text-xs ${styles.textMuted}`}>
-                    Mostrar imagens divertidas entre as perguntas
+                    {t("settings_memes_help")}
                   </p>
                 </div>
                 <button
@@ -246,7 +248,7 @@ export default function ConfiguracoesPage() {
 
               <div className="pt-2">
                 <label className="block text-sm font-semibold mb-2">
-                  Tema Visual da Plataforma
+                  {t("settings_theme")}
                 </label>
                 <select
                   value={preferences.theme}
@@ -257,10 +259,10 @@ export default function ConfiguracoesPage() {
                   }}
                   className="w-full bg-slate-800/15 border border-slate-500/30 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer font-medium"
                 >
-                  <option value="classic">☀️ Claro (MenteAfiada)</option>
-                  <option value="sepia">📜 Papel / Leitura (Sépia)</option>
-                  <option value="dark">🌙 Modo Escuro (Dark Mode)</option>
-                  <option value="synthwave">⚡ Neon / Synthwave</option>
+                  <option value="classic">{t("settings_theme_classic")}</option>
+                  <option value="sepia">{t("settings_theme_sepia")}</option>
+                  <option value="dark">{t("settings_theme_dark")}</option>
+                  <option value="synthwave">{t("settings_theme_neon")}</option>
                 </select>
               </div>
 
@@ -269,7 +271,7 @@ export default function ConfiguracoesPage() {
                 disabled={saving}
                 className="mt-8 w-full bg-gradient-to-r from-purple-600 to-blue-500 hover:from-purple-700 hover:to-blue-600 text-white font-bold py-3.5 rounded-xl transition duration-200 shadow-md disabled:opacity-50 cursor-pointer"
               >
-                {saving ? "A guardar alterações..." : "Guardar Preferências"}
+                {saving ? t("settings_saving") : t("settings_save")}
               </button>
             </div>
           )}
