@@ -28,6 +28,7 @@ export const achievementsCopy = {
 // Emblemas por id (tabela public.badges). O português vem do banco;
 // aqui ficam inglês, espanhol e francês: [título, descrição].
 export const badgeTranslations = {
+  arena_champion: { en: ["Arena Champion", "Finished 1st in the monthly Arena ranking."], es: ["Campeón de la Arena", "Conquistó el 1.er lugar en el ranking mensual de la Arena."], fr: ["Champion de l’Arène", "A terminé 1er du classement mensuel de l’Arène."] },
   centenary_player: { en: ["Quiz Centenarian", "Played 100 matches on MenteAfiada."], es: ["Centenario de los quizzes", "Jugó 100 partidas en MenteAfiada."], fr: ["Centenaire des quiz", "A disputé 100 parties sur MenteAfiada."] },
   centurion: { en: ["Centurion of Knowledge", "Reached 100 correct answers."], es: ["Centurión del saber", "Alcanzó 100 respuestas correctas."], fr: ["Centurion du savoir", "A atteint 100 bonnes réponses."] },
   champion_3x: { en: ["Three-Time Champion", "Won 3 matches in 1st place on MenteAfiada."], es: ["Tricampeón", "Ganó 3 partidas en 1.er lugar en MenteAfiada."], fr: ["Triple champion", "A remporté 3 parties à la 1re place sur MenteAfiada."] },
