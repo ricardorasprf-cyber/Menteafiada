@@ -57,6 +57,18 @@ export async function POST(request) {
     if (charge?.access_until) {
       return Response.json({ orderId: charge.order_id, status: "paid", accessUntil: charge.access_until });
     }
+    // Uma cobrança pendente de outro plano ou ciclo não pode bloquear a compra
+    // para sempre: se a ordem já expirou, foi cancelada ou falhou, ela é encerrada.
+    if (!body.orderId && charge?.order_id &&
+        (charge.plan_id !== planId || charge.billing_cycle !== billingCycle)) {
+      const previous = await requestPixOrder(charge);
+      if (["expired", "canceled", "failed"].includes(previous.status)) {
+        const { error: closeError } = await db.from("pix_charges").update({ pending: false })
+          .eq("reference", charge.reference).is("access_until", null);
+        if (closeError) throw closeError;
+        charge = null;
+      }
+    }
     if (!charge) {
       const active = await getPixEntitlement(user.id);
       if (active && active.plan_id !== planId) {

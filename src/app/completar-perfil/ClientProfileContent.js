@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { salvarDataNascimento } from "./actions";
 import { useRouter } from "next/navigation";
 import LanguageSelector from "@/app/components/LanguageSelector";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -48,15 +48,12 @@ export default function ClientProfileContent({ userId }) {
 
     const dataFormatada = `${ano}-${mes}-${dia}`;
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({ data_nascimento: dataFormatada })
-      .eq("clerk_id", userId);
+    const result = await salvarDataNascimento(dataFormatada).catch(() => null);
 
-    if (!error) {
+    if (result?.success) {
       router.push("/dashboard/participant");
     } else {
-      console.error("Erro ao guardar:", error);
+      console.error("Erro ao guardar:", result?.error);
       setLoading(false);
     }
   };

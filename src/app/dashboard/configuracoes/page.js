@@ -11,7 +11,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import UserMenu from "@/app/components/UserMenu";
 import { useUser } from "@clerk/nextjs";
@@ -43,11 +42,8 @@ export default function ConfiguracoesPage() {
   }, [preferences.theme]);
 
   const fetchUserData = async () => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("game_preferences, role")
-      .eq("clerk_id", user.id)
-      .single();
+    const response = await fetch("/api/profile", { cache: "no-store" }).catch(() => null);
+    const data = response?.ok ? await response.json() : null;
 
     if (data?.game_preferences) {
       setPreferences(data.game_preferences);
@@ -67,12 +63,13 @@ export default function ConfiguracoesPage() {
 
     setPlatformTheme(`theme-${preferences.theme}`);
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({ game_preferences: preferences })
-      .eq("clerk_id", user.id);
+    const response = await fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game_preferences: preferences }),
+    }).catch(() => null);
 
-    if (!error) {
+    if (response?.ok) {
       alert("Configurações guardadas com sucesso!");
     } else {
       alert("Erro ao guardar configurações.");

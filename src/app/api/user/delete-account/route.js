@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { supabase } from "@/lib/supabase";
+import { getProfilesDatabase } from "@/lib/profileServer";
 
 export async function POST(req) {
   try {
@@ -9,6 +9,8 @@ export async function POST(req) {
     if (!userId) {
       return NextResponse.json({ error: "Sessão inválida ou não autenticada." }, { status: 401 });
     }
+
+    const supabase = getProfilesDatabase();
 
     // 1. Apaga respostas e histórico pedagógico atrelado ao aluno no Supabase
     await supabase.from("player_answers").delete().eq("player_id", userId);
