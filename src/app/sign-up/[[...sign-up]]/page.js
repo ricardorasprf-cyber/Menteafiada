@@ -16,6 +16,7 @@ import React from "react";
 import { SignUp } from "@clerk/nextjs";
 import Link from "next/link";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const SIGNUP_STYLES = {
   "theme-classic": {
@@ -129,6 +130,7 @@ const SIGNUP_STYLES = {
 
 export default function SignUpPage() {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const styles = SIGNUP_STYLES[theme] || SIGNUP_STYLES["theme-classic"];
 
   return (
@@ -148,24 +150,23 @@ export default function SignUpPage() {
             <span
               className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-wider ${styles.badge}`}
             >
-              <span>🚀</span> CRIE SUA CONTA GRATUITA
+              <span>🚀</span> {t("signup_badge")}
             </span>
 
             <Link
               href="/"
               className="text-xs font-bold opacity-70 hover:opacity-100 transition inline-flex items-center gap-1"
             >
-              <span>←</span> Início
+              <span>←</span> {t("auth_home")}
             </Link>
           </div>
 
           <div className="space-y-3">
             <h1 className="text-2xl md:text-4xl font-black tracking-tight leading-tight">
-              Aprenda jogando, compita e evolua todos os dias.
+              {t("signup_title")}
             </h1>
             <p className="text-xs md:text-sm opacity-75 leading-relaxed">
-              Cadastre-se gratuitamente no MenteAfiada para salvar seu progresso,
-              subir nas ligas da Arena e criar seus próprios quizzes interativos.
+              {t("signup_intro")}
             </p>
           </div>
 
@@ -175,10 +176,9 @@ export default function SignUpPage() {
             >
               <span className="text-xl">🎓</span>
               <div>
-                <h2 className="text-xs font-extrabold">Para Estudantes</h2>
+                <h2 className="text-xs font-extrabold">{t("signup_students_title")}</h2>
                 <p className="text-[11px] opacity-75 mt-0.5">
-                  Participe de salas ao vivo, acumule XP e conquiste lugares no
-                  pódio oficial.
+                  {t("signup_students_text")}
                 </p>
               </div>
             </div>
@@ -189,11 +189,10 @@ export default function SignUpPage() {
               <span className="text-xl">🏫</span>
               <div>
                 <h2 className="text-xs font-extrabold">
-                  Para Professores & Instrutores
+                  {t("signup_teachers_title")}
                 </h2>
                 <p className="text-[11px] opacity-75 mt-0.5">
-                  Crie avaliações gamificadas, enquetes em tempo real e
-                  acompanhe relatórios de acertos.
+                  {t("signup_teachers_text")}
                 </p>
               </div>
             </div>

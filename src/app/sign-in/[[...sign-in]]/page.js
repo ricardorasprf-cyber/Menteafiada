@@ -17,6 +17,7 @@ import React from "react";
 import { SignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const AUTH_STYLES = {
   "theme-classic": {
@@ -132,6 +133,7 @@ const AUTH_STYLES = {
 
 export default function SignInPage() {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const styles = AUTH_STYLES[theme] || AUTH_STYLES["theme-classic"];
 
   return (
@@ -152,25 +154,23 @@ export default function SignInPage() {
             <span
               className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-wider ${styles.badge}`}
             >
-              <span>🧠</span> MENTE AFIADA EAD
+              <span>🧠</span> {t("signin_badge")}
             </span>
 
             <Link
               href="/"
               className="text-xs font-bold opacity-70 hover:opacity-100 transition inline-flex items-center gap-1"
             >
-              <span>←</span> Início
+              <span>←</span> {t("auth_home")}
             </Link>
           </div>
 
           <div className="space-y-3">
             <h1 className="text-2xl md:text-4xl font-black tracking-tight leading-tight">
-              Bem-vindo de volta à sua jornada de aprendizagem.
+              {t("signin_title")}
             </h1>
             <p className="text-xs md:text-sm opacity-75 leading-relaxed">
-              Acesse sua conta institucional para participar de batalhas oficiais
-              na Arena, acompanhar trilhas de cursos e gerenciar quizzes em tempo
-              real.
+              {t("signin_intro")}
             </p>
           </div>
 
@@ -181,11 +181,10 @@ export default function SignInPage() {
               <span className="text-xl">⚔️</span>
               <div>
                 <h2 className="text-xs font-extrabold">
-                  Arena de Batalhas Diárias
+                  {t("signin_arena_title")}
                 </h2>
                 <p className="text-[11px] opacity-75 mt-0.5">
-                  Dispute o ranking mensal nas rodadas oficiais das 14h, 16h,
-                  18h e 20h com histórico auditado.
+                  {t("signin_arena_text")}
                 </p>
               </div>
             </div>
@@ -196,11 +195,10 @@ export default function SignInPage() {
               <span className="text-xl">📊</span>
               <div>
                 <h2 className="text-xs font-extrabold">
-                  Desempenho & Certificação
+                  {t("signin_progress_title")}
                 </h2>
                 <p className="text-[11px] opacity-75 mt-0.5">
-                  Acompanhe sua evolução por disciplina, medalhas conquistadas e
-                  relatórios detalhados.
+                  {t("signin_progress_text")}
                 </p>
               </div>
             </div>
@@ -211,11 +209,10 @@ export default function SignInPage() {
               <span className="text-xl">🔒</span>
               <div>
                 <h2 className="text-xs font-extrabold">
-                  Acesso Rápido com Conta Google
+                  {t("signin_google_title")}
                 </h2>
                 <p className="text-[11px] opacity-75 mt-0.5">
-                  Entre com apenas um clique utilizando seu e-mail institucional
-                  ou pessoal.
+                  {t("signin_google_text")}
                 </p>
               </div>
             </div>

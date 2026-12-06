@@ -9,9 +9,8 @@
 
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { ClerkProvider } from "@clerk/nextjs";
 import { parsePublishableKey } from "@clerk/shared/keys";
-import { ptBR } from "@clerk/localizations";
+import LocalizedClerkProvider from "@/app/components/LocalizedClerkProvider";
 import { ThemeProvider } from "@/app/components/ThemeProvider";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import PlatformHeader from "@/app/components/PlatformHeader";
@@ -45,27 +44,26 @@ export default function RootLayout({ children }) {
       : undefined;
 
   return (
-    <ClerkProvider
-      localization={ptBR}
-      proxyUrl={clerkProxyUrl}
-      signInUrl="/sign-in"
-      signUpUrl="/sign-up"
-      signInFallbackRedirectUrl="/"
-      signUpFallbackRedirectUrl="/completar-perfil"
-    >
-      <html lang="pt-BR" className="theme-classic" suppressHydrationWarning>
+    <html lang="pt-BR" className="theme-classic" suppressHydrationWarning>
         <body
           className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}
         >
           <ThemeProvider>
             <LanguageProvider>
-              <VisitTracker />
-              <PlatformHeader />
-              <div className="flex-1 flex flex-col">{children}</div>
+              <LocalizedClerkProvider
+                proxyUrl={clerkProxyUrl}
+                signInUrl="/sign-in"
+                signUpUrl="/sign-up"
+                signInFallbackRedirectUrl="/"
+                signUpFallbackRedirectUrl="/completar-perfil"
+              >
+                <VisitTracker />
+                <PlatformHeader />
+                <div className="flex-1 flex flex-col">{children}</div>
+              </LocalizedClerkProvider>
             </LanguageProvider>
           </ThemeProvider>
         </body>
       </html>
-    </ClerkProvider>
   );
 }
