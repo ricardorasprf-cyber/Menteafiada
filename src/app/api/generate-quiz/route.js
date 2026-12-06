@@ -41,12 +41,17 @@ export async function POST(req) {
       "free";
 
     let plan = resolveUserPlan(userRole, planTier);
-    if (process.env.VERCEL_ENV === "production" &&
-        process.env.MERCADO_PAGO_PIX_ENABLED === "1" &&
-        ["free", "student_pro"].includes(plan.key)) {
-      const { getPixEntitlement } = await import("@/lib/pixCheckout");
-      const access = await getPixEntitlement(userId);
-      if (access) plan = resolveUserPlan(userRole, access.plan_id);
+    if (["free", "student_pro"].includes(plan.key) &&
+        ["production", "preview"].includes(process.env.VERCEL_ENV)) {
+      const { getInstitutionalEducatorAccess, getPixEntitlement, isPixCheckoutEnabled } = await import("@/lib/pixCheckout");
+      if (isPixCheckoutEnabled()) {
+        const entitlement = await getPixEntitlement(userId);
+        if (entitlement) {
+          plan = resolveUserPlan(userRole, entitlement.plan_id === "manager" ? "institutional" : entitlement.plan_id);
+        } else if (await getInstitutionalEducatorAccess(userId)) {
+          plan = resolveUserPlan(userRole, "creator_pro");
+        }
+      }
     }
 
     // 2. Bloqueio do perfil Explorador (Grátis) no Gerador IA
