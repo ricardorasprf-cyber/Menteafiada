@@ -317,7 +317,7 @@ function GamePlayContent() {
     }
 
     if (sessionData.status === "FINALIZADO") {
-      setErrorMsg("Esta sala já foi encerrada.");
+      setErrorMsg(t("play_room_closed"));
       setLoading(false);
       return;
     }
@@ -780,7 +780,7 @@ function GamePlayContent() {
           <div className="space-y-2">
             <h2 className="text-2xl font-black">Acesso Removido</h2>
             <p className="text-xs opacity-70 leading-relaxed">
-              Você foi removido desta sala pelo anfitrião da partida.
+              {t("play_kicked")}
             </p>
           </div>
 
@@ -793,7 +793,7 @@ function GamePlayContent() {
               }}
               className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl transition cursor-pointer shadow-lg"
             >
-              Ir para a Arena Pública ⚔️
+              {t("play_go_arena")}
             </button>
 
             <button
@@ -804,7 +804,7 @@ function GamePlayContent() {
               }}
               className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
             >
-              Voltar ao Início 🏠
+              {t("play_go_home")}
             </button>
           </div>
         </div>
@@ -826,10 +826,10 @@ function GamePlayContent() {
             type="button"
             onClick={toggleSound}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${styles.soundBtn}`}
-            title="Ativar/Desativar Som"
+            title={t("play_toggle_sound")}
           >
             <span>{soundEnabled ? "🔊" : "🔇"}</span>
-            <span>{soundEnabled ? "Som Ativado" : "Som Mudo"}</span>
+            <span>{soundEnabled ? t("play_sound_on") : t("play_sound_off")}</span>
           </button>
         </div>
 
@@ -914,7 +914,7 @@ function GamePlayContent() {
 
                     <img
                       src={currentImgSrc}
-                      alt="Ilustração da Questão"
+                      alt={t("play_question_image")}
                       referrerPolicy="no-referrer"
                       crossOrigin="anonymous"
                       onLoad={() => setImgLoading(false)}
@@ -1089,11 +1089,10 @@ function GamePlayContent() {
                     {alreadyLockedOnRejoin ? (
                       <>
                         <p className="text-amber-500 font-bold text-sm">
-                          🔒 Resposta já registrada para esta questão!
+                          {t("play_locked")}
                         </p>
                         <p className="text-xs opacity-75">
-                          Sua pontuação anterior foi preservada. Aguarde a
-                          próxima pergunta.
+                          {t("play_locked_hint")}
                         </p>
                       </>
                     ) : (
@@ -1285,9 +1284,7 @@ function GamePlayContent() {
             </button>
 
             <p className="text-[10px] opacity-55 text-center leading-normal pt-2">
-              🔒 Ao entrar, você concorda com o uso do apelido apenas para a
-              dinâmica da partida. Nenhum dado pessoal sensível é exposto
-              publicamente.
+              {t("play_privacy")}
             </p>
           </form>
 
@@ -1296,7 +1293,7 @@ function GamePlayContent() {
               href="/arena"
               className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-purple-500/10 hover:bg-purple-500/20 text-purple-500 border border-purple-500/30 rounded-xl text-xs font-bold transition"
             >
-              <span>⚔️</span> Explorar Salas Abertas na Arena
+              <span>⚔️</span> {t("play_explore_arena")}
             </Link>
           </div>
         </div>
@@ -1311,12 +1308,17 @@ function GamePlayContent() {
   );
 }
 
+function PlayLoading() {
+  const { t } = useLanguage();
+  return t("play_loading");
+}
+
 export default function GamePlayPage() {
   return (
     <Suspense
       fallback={
         <div className="min-h-[calc(100vh-70px)] flex items-center justify-center text-white bg-slate-950">
-          Carregando jogo...
+          <PlayLoading />
         </div>
       }
     >

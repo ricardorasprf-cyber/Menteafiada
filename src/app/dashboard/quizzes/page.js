@@ -230,7 +230,7 @@ export default function ManageQuizzesPage() {
   const openCreateQuizWithQuotaCheck = () => {
     if (!canCreateAnotherQuiz) {
       setUpgradeModalReason(
-        `Você atingiu o limite de ${userPlan.maxQuizzes} questionários do plano ${userPlan.label}. Faça upgrade para criar mais questionários ou exclua um antigo.`
+        t("qz_limit_create", { max: userPlan.maxQuizzes, plan: userPlan.label })
       );
       return;
     }
@@ -240,13 +240,13 @@ export default function ManageQuizzesPage() {
   const openAiModalWithQuotaCheck = () => {
     if (!userPlan.canUseAiGenerator) {
       setUpgradeModalReason(
-        `O Gerador de Questionários com IA não está disponível no plano ${userPlan.label}. Faça upgrade para o Aluno Pro ou Criador Pro para gerar questões automaticamente.`
+        t("qz_ai_locked", { plan: userPlan.label })
       );
       return;
     }
     if (!canCreateAnotherQuiz) {
       setUpgradeModalReason(
-        `Você já atingiu o limite de ${userPlan.maxQuizzes} questionários do plano ${userPlan.label}.`
+        t("qz_limit_reached", { max: userPlan.maxQuizzes, plan: userPlan.label })
       );
       return;
     }
@@ -256,13 +256,13 @@ export default function ManageQuizzesPage() {
   const openImportModalWithQuotaCheck = () => {
     if (!userPlan.canImportBulk) {
       setUpgradeModalReason(
-        `A Importação em Lote de arquivos é exclusiva para assinantes Aluno Pro, Criador Pro e Institucional.`
+        t("qz_import_locked")
       );
       return;
     }
     if (!canCreateAnotherQuiz) {
       setUpgradeModalReason(
-        `Você já atingiu o limite de ${userPlan.maxQuizzes} questionários do plano ${userPlan.label}.`
+        t("qz_limit_reached", { max: userPlan.maxQuizzes, plan: userPlan.label })
       );
       return;
     }
@@ -295,7 +295,7 @@ export default function ManageQuizzesPage() {
     if (!canCreateAnotherQuiz) {
       setShowQuizModal(false);
       setUpgradeModalReason(
-        `Limite de ${userPlan.maxQuizzes} questionários atingido no plano ${userPlan.label}.`
+        t("qz_limit_short", { max: userPlan.maxQuizzes, plan: userPlan.label })
       );
       return;
     }
@@ -322,20 +322,20 @@ export default function ManageQuizzesPage() {
       setNewQuizCategory(QUIZ_CATEGORIES[0]?.id || "Concurso Público");
       setShowQuizModal(false);
     } else {
-      alert("Erro ao criar quiz: " + (error?.message || "Erro desconhecido"));
+      alert(t("qz_create_error", { error: error?.message || t("qz_unknown_error") }));
     }
     setLoading(false);
   };
 
   const handleSaveGeneratedQuiz = async ({ title, category, questions: draftQuestions }) => {
     if (!user?.id || !userPlan.canUseAiGenerator || !canCreateAnotherQuiz) {
-      throw new Error("Sua conta ou seu plano não permite salvar outro quiz gerado.");
+      throw new Error(t("qz_save_generated_denied"));
     }
     if (!title.trim() || !draftQuestions.length) {
-      throw new Error("Informe um título e revise as perguntas do quiz.");
+      throw new Error(t("qz_review_title"));
     }
     if (draftQuestions.length > userPlan.maxQuestionsPerQuiz) {
-      throw new Error(`Seu plano permite até ${userPlan.maxQuestionsPerQuiz} questões por quiz.`);
+      throw new Error(t("qz_max_questions", { max: userPlan.maxQuestionsPerQuiz }));
     }
 
     const cleanText = (value) => typeof value === "string" ? value.trim() : "";
@@ -470,13 +470,13 @@ export default function ManageQuizzesPage() {
         setSelectedQuiz({ ...selectedQuiz, is_public: updatedStatus });
       }
     } else {
-      alert("Erro ao atualizar visibilidade: " + error.message);
+      alert(t("qz_visibility_error", { error: error.message }));
     }
   };
 
   const handleToggleOfficialStatus = async (quiz) => {
     if (!userPlan.canAccessOwnerPanel) {
-      alert("Apenas o proprietário da plataforma pode homologar quizzes oficiais.");
+      alert(t("qz_official_owner_only"));
       return;
     }
     setTogglingOfficial(true);
@@ -502,8 +502,7 @@ export default function ManageQuizzesPage() {
           atualizarQuizNaLista(quiz.id, newStatus);
         } else {
           alert(
-            "Não foi possível atualizar o status oficial: " +
-              (json.error || sbError.message)
+            t("qz_official_error", { error: json.error || sbError.message })
           );
         }
       }
@@ -515,7 +514,7 @@ export default function ManageQuizzesPage() {
       if (!sbError) {
         atualizarQuizNaLista(quiz.id, newStatus);
       } else {
-        alert("Erro ao atualizar o questionário.");
+        alert(t("qz_update_error"));
       }
     } finally {
       setTogglingOfficial(false);
@@ -532,22 +531,22 @@ export default function ManageQuizzesPage() {
     }
     alert(
       newStatus
-        ? "⭐ Questionário homologado como OFICIAL DA ARENA com sucesso!"
-        : "Questionário removido da listagem oficial."
+        ? t("qz_official_on")
+        : t("qz_official_off")
     );
   };
 
   const handleCloneQuiz = async (quizToClone) => {
     if (!canCreateAnotherQuiz) {
       setUpgradeModalReason(
-        `Você atingiu o limite de ${userPlan.maxQuizzes} questionários no plano ${userPlan.label}. Libere espaço ou faça upgrade para clonar quizzes.`
+        t("qz_limit_clone", { max: userPlan.maxQuizzes, plan: userPlan.label })
       );
       return;
     }
 
     setLoading(true);
     const clonePayload = {
-      title: `${quizToClone.title} (Cópia)`,
+      title: t("qz_copy_suffix", { title: quizToClone.title }),
       category: quizToClone.category || "Conhecimentos Gerais",
       created_by: currentUserId,
       author_name: authorName,
@@ -591,9 +590,9 @@ export default function ManageQuizzesPage() {
 
       setMyQuizCount((prev) => prev + 1);
       setActiveTab("my");
-      alert("📋 Questionário copiado para 'Meus Quizzes'!");
+      alert(t("qz_cloned"));
     } else {
-      alert("Erro ao copiar questionário.");
+      alert(t("qz_clone_error"));
     }
     setLoading(false);
   };
@@ -608,7 +607,7 @@ export default function ManageQuizzesPage() {
       questions.length >= userPlan.maxQuestionsPerQuiz
     ) {
       setUpgradeModalReason(
-        `Você atingiu o limite de ${userPlan.maxQuestionsPerQuiz} questões por quiz do plano ${userPlan.label}. Faça upgrade para adicionar mais questões.`
+        t("qz_limit_questions", { max: userPlan.maxQuestionsPerQuiz, plan: userPlan.label })
       );
       return;
     }
@@ -630,7 +629,7 @@ export default function ManageQuizzesPage() {
 
         if (correctSequence.length === 0) {
           alert(
-            "Informe ao menos uma palavra correta separada por vírgula para preencher as lacunas (___)."
+            t("qz_blanks_required")
           );
           setSavingQuestion(false);
           return;
@@ -649,7 +648,7 @@ export default function ManageQuizzesPage() {
       } else if (questionFormat === "sequence_order") {
         const validSteps = sequenceSteps.map((s) => s.trim()).filter(Boolean);
         if (validSteps.length < 2) {
-          alert("Informe pelo menos 2 etapas em ordem para a sequência.");
+          alert(t("qz_steps_required"));
           setSavingQuestion(false);
           return;
         }
@@ -668,7 +667,7 @@ export default function ManageQuizzesPage() {
       } else {
         const cleanOptions = options.map((o) => o.trim());
         if (cleanOptions.some((o) => !o)) {
-          alert("Preencha todas as 4 alternativas da questão.");
+          alert(t("qz_options_required"));
           setSavingQuestion(false);
           return;
         }
@@ -699,7 +698,7 @@ export default function ManageQuizzesPage() {
           );
           resetQuestionForm();
         } else {
-          alert("Erro ao atualizar questão: " + error?.message);
+          alert(t("qz_question_update_error", { error: error?.message }));
         }
       } else {
         const { data, error } = await supabase
@@ -715,7 +714,7 @@ export default function ManageQuizzesPage() {
           setQuestions((prev) => [...prev, data]);
           resetQuestionForm();
         } else {
-          alert("Erro ao salvar questão: " + error?.message);
+          alert(t("qz_question_save_error", { error: error?.message }));
         }
       }
     } finally {
@@ -809,21 +808,20 @@ export default function ManageQuizzesPage() {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500 border border-indigo-500/25">
-                Plano: {userPlan.label}
+                {t("qz_plan", { plan: userPlan.label })}
               </span>
               <span className="text-xs font-bold opacity-75">
                 • Quizzes: {myQuizCount} / {formatLimitValue(userPlan.maxQuizzes)}
               </span>
               <span className="text-xs font-bold opacity-75">
-                • Máx. Questões/Quiz: {formatLimitValue(userPlan.maxQuestionsPerQuiz)}
+                {t("qz_max_per_quiz", { max: formatLimitValue(userPlan.maxQuestionsPerQuiz) })}
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-black tracking-tight">
-              📚 Banco de Questões & Quizzes
+              {t("qz_title")}
             </h1>
             <p className="text-xs opacity-75">
-              Crie questões de Múltipla Escolha, Completar Lacunas, Ordenação
-              Sequencial ou Verdadeiro/Falso.
+              {t("qz_intro")}
             </p>
           </div>
 
@@ -837,7 +835,7 @@ export default function ManageQuizzesPage() {
                   : "bg-slate-500/20 text-current opacity-80 border border-slate-500/30 hover:opacity-100"
               }`}
             >
-              <span>{userPlan.canImportBulk ? "📥" : "🔒"}</span> Importar Arquivo
+              <span>{userPlan.canImportBulk ? "📥" : "🔒"}</span> {t("qz_import_file")}
             </button>
 
             <button
@@ -849,7 +847,7 @@ export default function ManageQuizzesPage() {
                   : "bg-slate-500/20 text-current opacity-80 border border-slate-500/30 hover:opacity-100"
               }`}
             >
-              <span>{userPlan.canUseAiGenerator ? "✨" : "🔒"}</span> Gerar com IA
+              <span>{userPlan.canUseAiGenerator ? "✨" : "🔒"}</span> {t("qz_generate_ai")}
             </button>
 
             <Link
@@ -894,8 +892,8 @@ export default function ManageQuizzesPage() {
                     : styles.tabInactive
                 }`}
               >
-                Meus Quizzes
-              </button>
+                {t("qz_tab_my")}
+</button>
               <button
                 type="button"
                 onClick={() => {
@@ -908,8 +906,8 @@ export default function ManageQuizzesPage() {
                     : styles.tabInactive
                 }`}
               >
-                Comunidade
-              </button>
+                {t("qz_tab_community")}
+</button>
               <button
                 type="button"
                 onClick={() => {
@@ -922,7 +920,7 @@ export default function ManageQuizzesPage() {
                     : styles.tabInactive
                 }`}
               >
-                Oficial 🏛️
+                {t("qz_tab_official")}
               </button>
             </div>
 
@@ -930,8 +928,8 @@ export default function ManageQuizzesPage() {
               {quizzes.length === 0 ? (
                 <p className="text-xs opacity-50 py-10 text-center">
                   {loadingQuizList
-                    ? "A carregar acervo..."
-                    : "Nenhum quiz nesta categoria."}
+                    ? t("qz_loading_list")
+                    : t("qz_empty_category")}
                 </p>
               ) : (
                 quizzes.map((q) => {
@@ -967,7 +965,7 @@ export default function ManageQuizzesPage() {
                           </h3>
                           {q.is_official && (
                             <span
-                              title="Quiz Oficial da Plataforma"
+                              title={t("qz_official_badge_title")}
                               className="text-amber-300"
                             >
                               ⭐
@@ -979,8 +977,8 @@ export default function ManageQuizzesPage() {
                             isSelected ? "text-white/90" : "opacity-70"
                           }`}
                         >
-                          <span>📝 {questionCount} perguntas</span>
-                          {q.author_name && <span>Por {q.author_name}</span>}
+                          <span>{t("qz_question_count", { count: questionCount })}</span>
+                          {q.author_name && <span>{t("qz_by_author", { name: q.author_name })}</span>}
                         </p>
                       </div>
 
@@ -997,7 +995,7 @@ export default function ManageQuizzesPage() {
                                 ? "text-white/80 hover:text-white"
                                 : "text-rose-500 opacity-70 hover:opacity-100"
                             } p-1.5 transition text-xs cursor-pointer`}
-                            title="Eliminar quiz"
+                            title={t("qz_delete_quiz")}
                           >
                             🗑️
                           </button>
@@ -1010,9 +1008,9 @@ export default function ManageQuizzesPage() {
                               handleCloneQuiz(q);
                             }}
                             className="bg-purple-500/20 hover:bg-purple-500 text-purple-400 hover:text-white px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
-                            title="Clonar para Meus Quizzes"
+                            title={t("qz_clone_title")}
                           >
-                            📋 Copiar
+                            {t("qz_copy")}
                           </button>
                         )}
                       </div>
@@ -1031,12 +1029,10 @@ export default function ManageQuizzesPage() {
               >
                 <span className="text-4xl block mb-4">👈</span>
                 <p className="text-base font-bold opacity-85 mb-2">
-                  Selecione um quiz ao lado para visualizar ou adicionar
-                  questões interativas.
+                  {t("qz_select_hint")}
                 </p>
                 <p className="text-xs opacity-60 max-w-md">
-                  Combine Múltipla Escolha, Completar Lacunas, Ordenação
-                  Sequencial e Verdadeiro/Falso na mesma aula.
+                  {t("qz_combine_hint")}
                 </p>
               </div>
             ) : (
@@ -1049,17 +1045,15 @@ export default function ManageQuizzesPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[10px] font-bold text-purple-200 uppercase tracking-widest">
                           {isCreatorOfQuiz
-                            ? "Seu Quiz Pessoal"
-                            : `Quiz de ${
-                                selectedQuiz.author_name || "Comunidade"
-                              }`}
+                            ? t("qz_personal")
+                            : t("qz_quiz_of", { name: selectedQuiz.author_name || t("qz_tab_community") })}
                         </span>
                         <span className="bg-black/25 border border-white/20 text-purple-100 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                          📂 {selectedQuiz.category || "Conhecimentos Gerais"}
+                          📂 {selectedQuiz.category || t("qz_general_knowledge")}
                         </span>
                         {selectedQuiz.is_official && (
                           <span className="bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1 shadow">
-                            <span>⭐</span> OFICIAL DA ARENA
+                            <span>⭐</span> {t("qz_official_arena")}
                           </span>
                         )}
                       </div>
@@ -1070,8 +1064,8 @@ export default function ManageQuizzesPage() {
 
                     <span className="bg-amber-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow flex-shrink-0">
                       {questions.length} /{" "}
-                      {formatLimitValue(userPlan.maxQuestionsPerQuiz)} questões
-                    </span>
+                      {formatLimitValue(userPlan.maxQuestionsPerQuiz)} {t("qz_questions_suffix")}
+</span>
                   </div>
 
                   <div className="pt-3 border-t border-white/20 flex items-center gap-3 flex-wrap">
@@ -1087,14 +1081,14 @@ export default function ManageQuizzesPage() {
                         } disabled:opacity-50`}
                       >
                         {togglingOfficial ? (
-                          "A sincronizar..."
+                          t("qz_syncing")
                         ) : selectedQuiz.is_official ? (
                           <>
-                            <span>❌</span> Revogar Status Oficial
+                            <span>❌</span> {t("qz_revoke_official")}
                           </>
                         ) : (
                           <>
-                            <span>⭐</span> Homologar como Oficial (Arena)
+                            <span>⭐</span> {t("qz_make_official")}
                           </>
                         )}
                       </button>
@@ -1111,7 +1105,7 @@ export default function ManageQuizzesPage() {
                         }`}
                       >
                         <span>
-                          {selectedQuiz.is_public ? "🌐 Público" : "🔒 Privado"}
+                          {selectedQuiz.is_public ? t("qz_public") : t("qz_private")}
                         </span>
                       </button>
                     )}
@@ -1135,11 +1129,11 @@ export default function ManageQuizzesPage() {
                         <h3 className="text-md font-bold flex items-center gap-2">
                           {editingQuestionId ? (
                             <>
-                              <span>✏️</span> Editar Questão
+                              <span>✏️</span> {t("qz_edit_question")}
                             </>
                           ) : (
                             <>
-                              <span>➕</span> Nova Questão Interativa
+                              <span>➕</span> {t("qz_new_question")}
                             </>
                           )}
                         </h3>
@@ -1149,7 +1143,7 @@ export default function ManageQuizzesPage() {
                             onClick={resetQuestionForm}
                             className="text-xs font-bold text-rose-500 hover:underline cursor-pointer"
                           >
-                            Cancelar Edição
+                            {t("qz_cancel_edit")}
                           </button>
                         )}
                       </div>
@@ -1157,14 +1151,13 @@ export default function ManageQuizzesPage() {
                       {isQuestionQuotaReached && (
                         <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <p className="text-xs font-bold text-amber-600 dark:text-amber-300">
-                            🔒 Limite de {userPlan.maxQuestionsPerQuiz} questões
-                            atingido neste quiz ({userPlan.label}).
+                            {t("qz_question_quota", { max: userPlan.maxQuestionsPerQuiz, plan: userPlan.label })}
                           </p>
                           <Link
                             href="/planos"
                             className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs text-center"
                           >
-                            Ampliar Limite →
+                            {t("qz_raise_limit")}
                           </Link>
                         </div>
                       )}
@@ -1172,10 +1165,10 @@ export default function ManageQuizzesPage() {
                       {/* Seletor dos 4 Formatos */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                         {[
-                          { id: "multiple_choice", label: "🔘 Múltipla Escolha" },
-                          { id: "fill_blanks", label: "🧩 Completar Lacunas" },
-                          { id: "sequence_order", label: "🔢 Ordenar Etapas" },
-                          { id: "true_false", label: "⚡ Verdadeiro / Falso" },
+                          { id: "multiple_choice", label: t("qz_fmt_mc") },
+                          { id: "fill_blanks", label: t("qz_fmt_fill") },
+                          { id: "sequence_order", label: t("qz_fmt_seq") },
+                          { id: "true_false", label: t("qz_fmt_tf") },
                         ].map((fmt) => (
                           <button
                             key={fmt.id}
@@ -1197,8 +1190,8 @@ export default function ManageQuizzesPage() {
                       <div>
                         <label className="block text-xs font-bold mb-1.5 opacity-80">
                           {questionFormat === "fill_blanks"
-                            ? "Frase com lacunas (use ___ para cada espaço a preencher):"
-                            : "Enunciado da Questão:"}
+                            ? t("qz_blanks_label")
+                            : t("qz_statement_label")}
                         </label>
                         <textarea
                           required
@@ -1207,8 +1200,8 @@ export default function ManageQuizzesPage() {
                           onChange={(e) => setQuestionText(e.target.value)}
                           placeholder={
                             questionFormat === "fill_blanks"
-                              ? "Ex: A capital do Brasil é ___ e fica localizada na região ___."
-                              : "Digite a pergunta aqui..."
+                              ? t("qz_blanks_placeholder")
+                              : t("qz_statement_placeholder")
                           }
                           className={`w-full px-4 py-3 rounded-2xl border text-sm outline-none focus:ring-2 ${styles.inputField}`}
                         />
@@ -1217,7 +1210,7 @@ export default function ManageQuizzesPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-bold mb-1.5 opacity-80">
-                            URL da Imagem (Opcional):
+                            {t("qz_image_url")}
                           </label>
                           <input
                             type="url"
@@ -1229,7 +1222,7 @@ export default function ManageQuizzesPage() {
                         </div>
                         <div>
                           <label className="block text-xs font-bold mb-1.5 opacity-80">
-                            Tempo Limite (segundos):
+                            {t("qz_time_limit")}
                           </label>
                           <input
                             type="number"
@@ -1246,7 +1239,7 @@ export default function ManageQuizzesPage() {
                       {questionFormat === "multiple_choice" && (
                         <div className="space-y-2.5">
                           <label className="block text-xs font-bold opacity-80">
-                            Alternativas (marque a bolinha da resposta correta):
+                            {t("qz_options_label")}
                           </label>
                           {options.map((opt, idx) => (
                             <div key={idx} className="flex items-center gap-2">
@@ -1266,9 +1259,7 @@ export default function ManageQuizzesPage() {
                                   next[idx] = e.target.value;
                                   setOptions(next);
                                 }}
-                                placeholder={`Alternativa ${String.fromCharCode(
-                                  65 + idx
-                                )}`}
+                                placeholder={t("qz_option_placeholder", { letter: String.fromCharCode(65 + idx) })}
                                 className={`flex-1 px-4 py-2.5 rounded-xl border text-xs outline-none focus:ring-2 ${styles.inputField}`}
                               />
                             </div>
@@ -1280,7 +1271,7 @@ export default function ManageQuizzesPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <label className="block text-xs font-bold mb-1.5 opacity-80">
-                              Palavras Corretas na Ordem (separadas por vírgula):
+                              {t("qz_correct_words")}
                             </label>
                             <input
                               type="text"
@@ -1289,13 +1280,13 @@ export default function ManageQuizzesPage() {
                               onChange={(e) =>
                                 setCorrectBlanksText(e.target.value)
                               }
-                              placeholder="Ex: Brasília, Centro-Oeste"
+                              placeholder={t("qz_correct_words_ph")}
                               className={`w-full px-4 py-2.5 rounded-xl border text-xs outline-none focus:ring-2 ${styles.inputField}`}
                             />
                           </div>
                           <div>
                             <label className="block text-xs font-bold mb-1.5 opacity-80">
-                              Palavras Distratoras Extras (opcional):
+                              {t("qz_distractors")}
                             </label>
                             <input
                               type="text"
@@ -1303,7 +1294,7 @@ export default function ManageQuizzesPage() {
                               onChange={(e) =>
                                 setDistractorBlanksText(e.target.value)
                               }
-                              placeholder="Ex: Salvador, Sudeste"
+                              placeholder={t("qz_distractors_ph")}
                               className={`w-full px-4 py-2.5 rounded-xl border text-xs outline-none focus:ring-2 ${styles.inputField}`}
                             />
                           </div>
@@ -1313,7 +1304,7 @@ export default function ManageQuizzesPage() {
                       {questionFormat === "sequence_order" && (
                         <div className="space-y-2">
                           <label className="block text-xs font-bold opacity-80">
-                            Etapas na Ordem Cronológica/Lógica Correta:
+                            {t("qz_steps_label")}
                           </label>
                           {sequenceSteps.map((step, idx) => (
                             <div key={idx} className="flex items-center gap-2">
@@ -1364,10 +1355,10 @@ export default function ManageQuizzesPage() {
                         className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs shadow-lg transition cursor-pointer disabled:opacity-50"
                       >
                         {savingQuestion
-                          ? "A guardar questão..."
+                          ? t("qz_saving_question")
                           : editingQuestionId
-                          ? "💾 Atualizar Questão"
-                          : "➕ Adicionar Questão ao Quiz"}
+                          ? t("qz_update_question")
+                          : t("qz_add_question")}
                       </button>
                     </form>
                   </div>
@@ -1378,12 +1369,12 @@ export default function ManageQuizzesPage() {
                   className={`border rounded-3xl p-6 space-y-4 transition-colors duration-300 ${styles.cardPanel}`}
                 >
                   <h3 className="text-sm font-black uppercase tracking-wider opacity-75">
-                    Questões deste Questionário ({questions.length})
+                    {t("qz_questions_of_quiz", { count: questions.length })}
                   </h3>
 
                   {questions.length === 0 ? (
                     <p className="text-xs opacity-60 py-6 text-center">
-                      Nenhuma questão adicionada ainda.
+                      {t("qz_no_questions")}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -1403,12 +1394,12 @@ export default function ManageQuizzesPage() {
                               </span>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-500/15">
                                 {q.options?.type === "fill_blanks"
-                                  ? "Completar Lacunas"
-                                  : q.options?.type === "sequence_order"
-                                  ? "Ordenação"
+                                  ? t("qz_type_fill")
+: q.options?.type === "sequence_order"
+                                  ? t("qz_type_seq")
                                   : q.options?.type === "true_false"
-                                  ? "V ou F"
-                                  : "Múltipla Escolha"}
+                                  ? t("qz_type_tf")
+                                  : t("qz_type_mc")}
                               </span>
                               <span className="text-[10px] opacity-60">
                                 ⏱️ {q.time_seconds || 20}s
@@ -1423,7 +1414,7 @@ export default function ManageQuizzesPage() {
                                 type="button"
                                 onClick={() => handleEditQuestion(q)}
                                 className={`p-2 rounded-xl border text-xs cursor-pointer ${styles.iconBtn}`}
-                                title="Editar questão"
+                                title={t("qz_edit_question_title")}
                               >
                                 ✏️
                               </button>
@@ -1431,7 +1422,7 @@ export default function ManageQuizzesPage() {
                                 type="button"
                                 onClick={() => handleDeleteQuestion(q.id)}
                                 className={`p-2 rounded-xl border text-xs text-rose-500 cursor-pointer ${styles.iconBtn}`}
-                                title="Excluir questão"
+                                title={t("qz_delete_question_title")}
                               >
                                 🗑️
                               </button>
@@ -1455,7 +1446,7 @@ export default function ManageQuizzesPage() {
             className={`max-w-md w-full border rounded-3xl p-6 space-y-5 ${styles.modalBox}`}
           >
             <div className="flex justify-between items-center">
-              <h2 className="text-lg font-black">➕ Novo Questionário</h2>
+              <h2 className="text-lg font-black">{t("qz_new_quiz")}</h2>
               <button
                 type="button"
                 onClick={() => setShowQuizModal(false)}
@@ -1468,22 +1459,22 @@ export default function ManageQuizzesPage() {
             <form onSubmit={handleCreateQuiz} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">
-                  Título do Questionário:
+                  {t("qz_quiz_title")}
                 </label>
                 <input
                   type="text"
                   required
                   value={newQuizTitle}
                   onChange={(e) => setNewQuizTitle(e.target.value)}
-                  placeholder="Ex: Simulado de Direito Constitucional"
+                  placeholder={t("qz_quiz_title_ph")}
                   className={`w-full px-4 py-3 rounded-xl border text-sm outline-none focus:ring-2 ${styles.inputField}`}
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">
-                  Categoria:
-                </label>
+                  {t("qz_category")}
+</label>
                 <select
                   value={newQuizCategory}
                   onChange={(e) => setNewQuizCategory(e.target.value)}
@@ -1503,14 +1494,14 @@ export default function ManageQuizzesPage() {
                   onClick={() => setShowQuizModal(false)}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${styles.iconBtn}`}
                 >
-                  Cancelar
-                </button>
+                  {t("qz_cancel")}
+</button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
                 >
-                  {loading ? "A criar..." : "Criar Questionário"}
+                  {loading ? t("qz_creating") : t("qz_create_quiz")}
                 </button>
               </div>
             </form>
@@ -1535,13 +1526,13 @@ export default function ManageQuizzesPage() {
                 onClick={() => setUpgradeModalReason("")}
                 className={`flex-1 py-3 rounded-xl text-xs font-bold border cursor-pointer ${styles.iconBtn}`}
               >
-                Agora não
+                {t("qz_not_now")}
               </button>
               <Link
                 href="/planos"
                 className="flex-1 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-extrabold text-center shadow-lg"
               >
-                Conhecer Planos Pro →
+                {t("qz_see_plans")}
               </Link>
             </div>
           </div>

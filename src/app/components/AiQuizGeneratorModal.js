@@ -5,7 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 
 export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQuestions = 10 }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState(QUIZ_CATEGORIES[0]?.id || "Concurso Público");
   const [count, setCount] = useState(5);
@@ -42,17 +42,17 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
       const data = await res.json();
 
       if (!res.ok || data.error) {
-        throw new Error(data.error || "Falha ao gerar o quiz.");
+        throw new Error(data.error || t("ai_generate_error"));
       }
 
       if (!Array.isArray(data.questions) || !data.questions.length ||
           data.questions.some((question) => !question || typeof question.question !== "string")) {
-        throw new Error("A IA não retornou perguntas. Tente gerar novamente.");
+        throw new Error(t("ai_no_questions"));
       }
 
       setDraft({ title: typeof data.title === "string" && data.title.trim() ? data.title : topic, category, questions: data.questions });
     } catch (err) {
-      setErrorMsg(err.message || "Erro ao conectar com a IA.");
+      setErrorMsg(err.message || t("ai_connect_error"));
     } finally {
       setLoading(false);
     }
@@ -91,7 +91,7 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <span className="p-2 rounded-xl bg-purple-500/10 text-purple-400 text-lg">✨</span>
-            <h3 className="text-lg font-bold text-[var(--foreground)]">{draft ? "Revisar quiz gerado" : "Gerar Quiz com IA"}</h3>
+            <h3 className="text-lg font-bold text-[var(--foreground)]">{draft ? t("ai_review_title") : t("ai_title")}</h3>
           </div>
           <button
             onClick={onClose}
@@ -103,7 +103,7 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
         </div>
 
         {!draft && <p className="text-xs text-[var(--foreground)] opacity-70 mb-5 leading-relaxed">
-          Escolha a categoria e informe o tema desejado. A IA elaborará perguntas, alternativas e o gabarito adequados ao contexto.
+          {t("ai_intro")}
         </p>}
 
         {errorMsg && (
@@ -116,26 +116,26 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
           <form onSubmit={handleSave} className="space-y-4 text-sm">
             <fieldset disabled={loading} className="space-y-4">
               <label className="block">
-                Título
-                <input className={fieldClass} required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+                {t("ai_field_title")}
+<input className={fieldClass} required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
               </label>
               {draft.questions.map((question, index) => (
                 <fieldset key={index} className="space-y-2 rounded-xl border border-[var(--card-border)] p-3">
-                  <legend>Pergunta {index + 1}</legend>
+                  <legend>{t("ai_question_n", { n: index + 1 })}</legend>
                   <textarea aria-label={`Enunciado da pergunta ${index + 1}`} className={fieldClass} required value={question.question ?? ""} onChange={(e) => updateQuestion(index, { question: e.target.value })} />
                   {question.type === "true_false" ? (
                     <label className="block">
-                      Gabarito
-                      <select className={fieldClass} value={String(question.isTrue ?? "")} onChange={(e) => updateQuestion(index, { isTrue: e.target.value === "true" })}>
-                        <option value="" disabled>Selecione a resposta</option>
-                        <option value="true">Verdadeiro</option>
-                        <option value="false">Falso</option>
+                      {t("ai_answer_key")}
+<select className={fieldClass} value={String(question.isTrue ?? "")} onChange={(e) => updateQuestion(index, { isTrue: e.target.value === "true" })}>
+                        <option value="" disabled>{t("ai_select_answer")}</option>
+                        <option value="true">{t("ai_true")}</option>
+                        <option value="false">{t("ai_false")}</option>
                       </select>
                     </label>
                   ) : question.type === "fill_blanks" || question.type === "sequence_order" ? (
                     (question.type === "fill_blanks"
-                      ? [["correctSequence", "Respostas das lacunas, uma por linha"], ["distractors", "Distratores, um por linha"]]
-                      : [["correctOrder", "Etapas na ordem correta, uma por linha"]]
+                      ? [["correctSequence", t("ai_blanks_answers")], ["distractors", t("ai_distractors")]]
+                      : [["correctOrder", t("ai_steps")]]
                     ).map(([field, label]) => (
                       <label key={field} className="block">
                         {label}
@@ -154,16 +154,16 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
                     })
                   )}
                   <label className="block">
-                    Tempo em segundos
+                    {t("ai_seconds")}
                     <input className={fieldClass} type="number" min="1" step="1" required value={question.time_seconds ?? 20} onChange={(e) => updateQuestion(index, { time_seconds: e.target.value })} />
                   </label>
                 </fieldset>
               ))}
             </fieldset>
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={onClose} disabled={loading}>Cancelar</button>
+              <button type="button" onClick={onClose} disabled={loading}>{t("qz_cancel")}</button>
               <button type="submit" disabled={loading} className="rounded-xl bg-purple-600 px-4 py-2 font-bold text-white disabled:opacity-50">
-                {loading ? "Salvando..." : "Salvar quiz"}
+                {loading ? t("ai_saving") : t("ai_save")}
               </button>
             </div>
           </form>
@@ -172,7 +172,7 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
           {/* Categoria */}
           <div>
             <label className="block text-[var(--foreground)] mb-1 font-semibold">
-              Categoria do Quiz:
+              {t("ai_category")}
             </label>
             <select
               value={category}
@@ -191,13 +191,13 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
           {/* Assunto / Tema */}
           <div>
             <label className="block text-[var(--foreground)] mb-1 font-semibold">
-              Tema ou Conteúdo:
+              {t("ai_topic")}
             </label>
             <input
               type="text"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="Ex.: Direito Constitucional, Concordância Verbal, Revolução Francesa..."
+              placeholder={t("ai_topic_ph")}
               disabled={loading}
               className="w-full bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)] rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
@@ -207,7 +207,7 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[var(--foreground)] mb-1 font-semibold">
-                Nº de Perguntas:
+                {t("ai_count")}
               </label>
               <input
                 type="number"
@@ -223,7 +223,7 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
 
             <div>
               <label className="block text-[var(--foreground)] mb-1 font-semibold">
-                Dificuldade:
+                {t("ai_difficulty")}
               </label>
               <select
                 value={difficulty}
@@ -231,9 +231,9 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
                 disabled={loading}
                 className="w-full bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)] rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
               >
-                <option value="fácil">Fácil</option>
-                <option value="médio">Médio</option>
-                <option value="difícil">Difícil</option>
+                <option value="fácil">{t("ai_easy")}</option>
+                <option value="médio">{t("ai_medium")}</option>
+                <option value="difícil">{t("ai_hard")}</option>
               </select>
             </div>
           </div>
@@ -246,8 +246,8 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
               disabled={loading}
               className="flex-1 bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)] hover:bg-slate-800 py-2.5 rounded-xl transition cursor-pointer font-bold"
             >
-              Cancelar
-            </button>
+              {t("qz_cancel")}
+</button>
             <button
               type="submit"
               disabled={loading || !topic.trim()}
@@ -256,12 +256,12 @@ export default function AiQuizGeneratorModal({ isOpen, onClose, onSaveQuiz, maxQ
               {loading ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  <span>A criar quiz...</span>
+                  <span>{t("ai_creating")}</span>
                 </>
               ) : (
                 <>
                   <span>✨</span>
-                  <span>Gerar Perguntas</span>
+                  <span>{t("ai_generate")}</span>
                 </>
               )}
             </button>
