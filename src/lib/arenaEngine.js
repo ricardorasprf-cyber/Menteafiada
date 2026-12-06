@@ -180,3 +180,85 @@ async function addMonthlyScores(supabase, players, battleAt) {
     if (error) console.error("[Arena] Falha ao somar ranking mensal:", error.message);
   }
 }
+
+// ---------- Prêmio automático do campeão ----------
+// Para cada temporada encerrada sem prêmio, o 1º lugar (maior pontuação; empate: quem pontuou primeiro)
+// ganha 1 mês de Aluno Pro, somado a um prêmio anterior ainda vigente, e a insígnia de Campeão.
+// Idempotente: a chave da tabela arena_rewards é a temporada.
+export function addOneMonth(date) {
+  const d = new Date(date);
+  const day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  if (d.getUTCDate() < day) d.setUTCDate(0); // 31/01 -> 28/02
+  return d;
+}
+
+export async function awardArenaChampions(supabase, now = new Date()) {
+  const current = arenaSeasonCode(now);
+  const { data: seasons, error } = await supabase
+    .from("arena_seasons")
+    .select("season_code")
+    .lt("season_code", current)
+    .order("season_code", { ascending: true });
+  if (error) {
+    console.error("[Arena] Falha ao listar temporadas:", error.message);
+    return [];
+  }
+
+  const awarded = [];
+  for (const { season_code: code } of seasons || []) {
+    const { data: existing, error: rewardError } = await supabase
+      .from("arena_rewards").select("season_code").eq("season_code", code).maybeSingle();
+    if (rewardError) {
+      console.error("[Arena] Prêmios indisponíveis:", rewardError.message);
+      return awarded;
+    }
+    if (existing) continue;
+
+    const { data: top } = await supabase
+      .from("arena_monthly_rankings")
+      .select("clerk_id, player_name, monthly_score, last_battle_at")
+      .eq("season_code", code)
+      .gt("monthly_score", 0)
+      .order("monthly_score", { ascending: false })
+      .order("last_battle_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (!top?.clerk_id) continue;
+
+    const { data: previous } = await supabase
+      .from("arena_rewards").select("access_until").eq("clerk_id", top.clerk_id)
+      .gt("access_until", now.toISOString()).order("access_until", { ascending: false })
+      .limit(1).maybeSingle();
+    const base = previous?.access_until ? new Date(previous.access_until) : now;
+
+    const { error: insertError } = await supabase.from("arena_rewards").insert({
+      season_code: code,
+      clerk_id: top.clerk_id,
+      player_name: top.player_name,
+      monthly_score: top.monthly_score,
+      access_until: addOneMonth(base).toISOString(),
+    });
+    if (insertError) {
+      if (insertError.code !== "23505") console.error("[Arena] Falha ao premiar:", insertError.message);
+      continue;
+    }
+    const { error: badgeError } = await supabase.from("user_badges").upsert(
+      { user_clerk_id: top.clerk_id, badge_id: "arena_champion" },
+      { onConflict: "user_clerk_id,badge_id", ignoreDuplicates: true }
+    );
+    if (badgeError) console.error("[Arena] Falha ao conceder insígnia:", badgeError.message);
+    awarded.push({ season: code, clerk_id: top.clerk_id });
+  }
+  return awarded;
+}
+
+// Prêmio vigente da Arena para um usuário (ou null).
+export async function getArenaRewardAccess(supabase, clerkId, now = new Date()) {
+  const { data, error } = await supabase
+    .from("arena_rewards").select("access_until").eq("clerk_id", clerkId)
+    .gt("access_until", now.toISOString()).order("access_until", { ascending: false })
+    .limit(1).maybeSingle();
+  if (error) return null;
+  return data?.access_until ?? null;
+}

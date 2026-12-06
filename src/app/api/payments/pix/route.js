@@ -1,4 +1,5 @@
 import { currentUser } from "@clerk/nextjs/server";
+import { getArenaRewardAccess } from "@/lib/arenaEngine";
 import { acceptPendingInstitutionalInvitations, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
 export async function GET(request) {
@@ -11,12 +12,16 @@ export async function GET(request) {
         await acceptPendingInstitutionalInvitations(user).catch(() => false)) {
       seatAccessUntil = await getInstitutionalEducatorAccess(user.id);
     }
+    // Prêmio da Arena (1 mês de Aluno Pro): vale só quando não há plano pago nem licença de escola.
+    const arenaRewardUntil = !entitlement && !seatAccessUntil
+      ? await getArenaRewardAccess(getPaymentsDatabase(), user.id) : null;
     const summary = {
       enabled: isPixCheckoutEnabled(),
       simulation: isPixSimulationEnabled(),
       institutionalEnabled: isInstitutionalPixEnabled(),
-      accessUntil: entitlement?.access_until ?? seatAccessUntil,
-      planId: entitlement?.plan_id === "manager" ? "institutional" : entitlement?.plan_id ?? (seatAccessUntil ? "creator_pro" : null),
+      accessUntil: entitlement?.access_until ?? seatAccessUntil ?? arenaRewardUntil,
+      planId: entitlement?.plan_id === "manager" ? "institutional" : entitlement?.plan_id ?? (seatAccessUntil ? "creator_pro" : arenaRewardUntil ? "student_pro" : null),
+      arenaReward: Boolean(arenaRewardUntil),
       billingCycle: entitlement?.billing_cycle ?? null,
     };
     if (new URL(request.url).searchParams.get("view") !== "summary") return Response.json(summary);

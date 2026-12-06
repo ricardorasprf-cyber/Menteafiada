@@ -13,7 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { advanceArenaRoom, currentArenaSlotStart, ensureArenaSeason, ARENA_PRE_OPEN_MS } from "@/lib/arenaEngine";
+import { advanceArenaRoom, awardArenaChampions, currentArenaSlotStart, ensureArenaSeason, ARENA_PRE_OPEN_MS } from "@/lib/arenaEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +76,10 @@ export async function GET(req) {
     }
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+
+    // 0. Premia automaticamente o campeão de cada temporada já encerrada (idempotente)
+    const premiados = await awardArenaChampions(supabaseAdmin);
+    if (premiados.length > 0) console.info("[Arena] Campeões premiados:", premiados);
 
     // 1. Encerra salas vencidas e reaproveita apenas a sala desta rodada
     const slotStart = currentArenaSlotStart();
