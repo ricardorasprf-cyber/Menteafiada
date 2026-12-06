@@ -7,14 +7,14 @@
  *   ou para participantes já registrados naquela sessão (reconexão segura);
  * - Bloqueia entrada de novos competidores assim que a contagem regressiva
  *   de 5 minutos termina e a batalha começa;
- * - Garante trava anti-duplicação por questão em player_answers, impedindo
+ * - Entrada e respostas pela /api/game: o servidor valida a questão ativa e o prazo, impedindo
  *   que o participante saia e responda novamente para acumular pontos.
  * ============================================================================
  */
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
@@ -66,6 +66,14 @@ export default function ArenaBattleRoomPage() {
   const [selectedOption, setSelectedOption] = useState(null);
   const [scoreGained, setScoreGained] = useState(0);
   const [timeLeft, setTimeLeft] = useState(15);
+  // Credencial do convidado (sem login), emitida pelo servidor ao entrar na sala.
+  const guestTokenRef = useRef(null);
+  const questionsRef = useRef([]);
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
+  const arenaHeaders = () =>
+    guestTokenRef.current ? { "x-arena-guest-token": guestTokenRef.current } : {};
 
   const playerDisplayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
@@ -79,7 +87,8 @@ export default function ArenaBattleRoomPage() {
       .from("questions")
       .select("*")
       .eq("quiz_id", quizId)
-      .order("question_order", { ascending: true });
+      .order("question_order", { ascending: true })
+      .order("id", { ascending: true });
 
     if (!data || data.length === 0) {
       const { data: pub } = await supabase
@@ -90,34 +99,32 @@ export default function ArenaBattleRoomPage() {
       data = pub;
     }
     setQuestions(data || []);
+    return data || [];
   }, []);
 
-  // Verifica se o competidor já respondeu à questão atual no banco
-  const checkExistingAnswer = useCallback(
-    async (sessionId, playerId, qIdx) => {
-      if (!sessionId || !playerId) return;
-      const { data: existing } = await supabase
-        .from("player_answers")
-        .select("id, selected_option")
-        .eq("session_id", sessionId)
-        .eq("player_id", playerId)
-        .eq("question_index", Number(qIdx))
-        .maybeSingle();
-
-      if (existing) {
+  // Pergunta ao servidor se o competidor já respondeu à questão atual
+  const checkExistingAnswer = useCallback(async (roomId, playerId, questionId) => {
+    setHasAnswered(false);
+    setAlreadyLocked(false);
+    setSelectedOption(null);
+    setScoreGained(0);
+    if (!roomId || !playerId || !questionId) return;
+    try {
+      const params = new URLSearchParams({ roomId, playerId, questionId });
+      const res = await fetch(`/api/game?${params}`, {
+        cache: "no-store",
+        headers: guestTokenRef.current ? { "x-arena-guest-token": guestTokenRef.current } : {},
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.alreadyAnswered) {
         setHasAnswered(true);
         setAlreadyLocked(true);
-        setSelectedOption(existing.selected_option);
-        setScoreGained(0);
-      } else {
-        setHasAnswered(false);
-        setAlreadyLocked(false);
-        setSelectedOption(null);
-        setScoreGained(0);
+        setSelectedOption(Number(data.selectedOption));
       }
-    },
-    []
-  );
+    } catch {
+      // sem rede: o servidor recusa respostas duplicadas de qualquer forma
+    }
+  }, []);
 
   // Inicializa entrada na sala da Arena (bloqueando ingressos tardios após o início)
   useEffect(() => {
@@ -148,80 +155,45 @@ export default function ArenaBattleRoomPage() {
         return;
       }
 
-      // Verifica se o jogador já estava inscrito antes do fechamento dos portões
-      let existingPlayer = null;
-      if (user?.id) {
-        const { data: byClerk } = await supabase
-          .from("game_players")
-          .select("*")
-          .eq("session_id", arenaRoom.id)
-          .eq("clerk_id", user.id)
-          .maybeSingle();
-        if (byClerk) existingPlayer = byClerk;
+      // Entrada pelo servidor: valida a janela (até o horário oficial) e é idempotente para quem já entrou.
+      const keyName = `menteafiada_arena_join_${arenaRoom.id}`;
+      let joinKey = window.localStorage.getItem(keyName);
+      if (!joinKey) {
+        joinKey = crypto.randomUUID();
+        window.localStorage.setItem(keyName, joinKey);
       }
-
-      if (!existingPlayer && typeof window !== "undefined") {
-        const savedId = window.localStorage.getItem(
-          `menteafiada_arena_player_${arenaRoom.id}`
+      const joinRes = await fetch("/api/game", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", pin, playerName: playerDisplayName, joinKey }),
+      });
+      const joined = await joinRes.json().catch(() => null);
+      if (!joinRes.ok || !joined?.player) {
+        setAccessClosedMsg(
+          joinRes.status === 404
+            ? "arena_room_not_found_msg"
+            : joinRes.status === 409
+            ? (isArenaEntryOpen(arenaRoom) ? "arena_room_finished_msg" : "arena_room_entry_closed_msg")
+            : "arena_room_join_error_msg"
         );
-        if (savedId) {
-          const { data: bySaved } = await supabase
-            .from("game_players")
-            .select("*")
-            .eq("id", savedId)
-            .eq("session_id", arenaRoom.id)
-            .maybeSingle();
-          if (bySaved) existingPlayer = bySaved;
-        }
-      }
-
-      // REGRA DE FECHAMENTO: a entrada fica aberta da criação (5 min antes) até o horário oficial da rodada.
-      if (!existingPlayer && !isArenaEntryOpen(arenaRoom)) {
-        setAccessClosedMsg("arena_room_entry_closed_msg");
         setLoading(false);
         return;
       }
-
-      let activePlayer = existingPlayer;
-      if (!activePlayer) {
-        const { data: created, error: createErr } = await supabase
-          .from("game_players")
-          .insert({
-            session_id: arenaRoom.id,
-            player_name: playerDisplayName,
-            clerk_id: user?.id || null,
-            score: 0,
-          })
-          .select("*")
-          .single();
-
-        if (createErr) {
-          setAccessClosedMsg("arena_room_join_error_msg");
-          setLoading(false);
-          return;
-        }
-        activePlayer = created;
-      }
-
-      if (typeof window !== "undefined" && activePlayer?.id) {
-        window.localStorage.setItem(
-          `menteafiada_arena_player_${arenaRoom.id}`,
-          activePlayer.id
-        );
-      }
+      guestTokenRef.current = joined.guestToken || null;
+      const activePlayer = joined.player;
 
       setRoom(arenaRoom);
       setPlayer(activePlayer);
       const qIdx = Number(arenaRoom.current_question_index || 0);
       setCurrentIdx(qIdx);
 
-      await loadQuestions(arenaRoom.quiz_id);
-      await checkExistingAnswer(arenaRoom.id, activePlayer.id, qIdx);
+      const loaded = await loadQuestions(arenaRoom.quiz_id);
+      await checkExistingAnswer(arenaRoom.id, activePlayer.id, loaded?.[qIdx]?.id);
 
       const { data: rank } = await supabase
         .from("game_players")
         .select("id, player_name, score")
-        .eq("session_id", arenaRoom.id)
+        .eq("room_id", arenaRoom.id)
         .order("score", { ascending: false });
       setPlayersList(rank || []);
 
@@ -260,7 +232,7 @@ export default function ArenaBattleRoomPage() {
           return { ...prev, ...next };
         });
         setCurrentIdx((prevIdx) => {
-          if (prevIdx !== nextIdx) checkExistingAnswer(room.id, player.id, nextIdx);
+          if (prevIdx !== nextIdx) checkExistingAnswer(room.id, player.id, questionsRef.current[nextIdx]?.id);
           return nextIdx;
         });
       } catch {
@@ -305,7 +277,7 @@ export default function ArenaBattleRoomPage() {
           setRoom(updated);
           const nextIdx = Number(updated.current_question_index || 0);
           setCurrentIdx(nextIdx);
-          await checkExistingAnswer(room.id, player.id, nextIdx);
+          await checkExistingAnswer(room.id, player.id, questionsRef.current[nextIdx]?.id);
 
           if (updated.status === "finished" || updated.status === "FINALIZADO") {
             sounds.playVictory();
@@ -324,7 +296,7 @@ export default function ArenaBattleRoomPage() {
           const { data: rank } = await supabase
             .from("game_players")
             .select("id, player_name, score")
-            .eq("session_id", room.id)
+            .eq("room_id", room.id)
             .order("score", { ascending: false });
           if (rank) setPlayersList(rank);
         }
@@ -347,56 +319,38 @@ export default function ArenaBattleRoomPage() {
     setHasAnswered(true);
     setSelectedOption(optIdx);
 
-    const isCorrect = Number(currentQ.correct_option) === Number(optIdx);
-    const gained = isCorrect ? 500 + Math.round(Math.max(0, timeLeft) / 4) * 25 : 0;
-
-    // Verifica no banco se já existe resposta registrada para esta questão
-    const { data: dup } = await supabase
-      .from("player_answers")
-      .select("id")
-      .eq("session_id", room.id)
-      .eq("player_id", player.id)
-      .eq("question_index", currentIdx)
-      .maybeSingle();
-
-    if (dup) {
-      setAlreadyLocked(true);
-      setScoreGained(0);
-      return;
-    }
-
-    const { error: insErr } = await supabase.from("player_answers").insert({
-      session_id: room.id,
-      player_id: player.id,
-      question_index: currentIdx,
-      selected_option: Number(optIdx),
-      is_correct: isCorrect,
-      time_left: Math.max(0, timeLeft),
-    });
-
-    if (insErr && insErr.code === "23505") {
-      setAlreadyLocked(true);
-      setScoreGained(0);
-      return;
-    }
-
-    setScoreGained(gained);
-    if (isCorrect) {
-      sounds.playCorrect();
-      const { data: fresh } = await supabase
-        .from("game_players")
-        .select("score")
-        .eq("id", player.id)
-        .single();
-      const newTotal = Number(fresh?.score || 0) + gained;
-
-      setPlayer((prev) => ({ ...prev, score: newTotal }));
-      await supabase
-        .from("game_players")
-        .update({ score: newTotal })
-        .eq("id", player.id);
-    } else {
-      sounds.playWrong();
+    // O servidor confere a questão ativa, o prazo e calcula os pontos.
+    try {
+      const res = await fetch("/api/game", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...arenaHeaders() },
+        body: JSON.stringify({
+          roomId: room.id,
+          playerId: player.id,
+          questionId: currentQ.id,
+          selectedOption: Number(optIdx),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setHasAnswered(false);
+        setSelectedOption(null);
+        return;
+      }
+      if (!data.accepted) {
+        setAlreadyLocked(true);
+        setScoreGained(0);
+        if (data.selectedOption !== undefined) setSelectedOption(Number(data.selectedOption));
+        return;
+      }
+      const gained = Number(data.pointsEarned || 0);
+      setScoreGained(gained);
+      setPlayer((prev) => ({ ...prev, score: Number(data.score ?? prev?.score ?? 0) }));
+      if (gained > 0) sounds.playCorrect();
+      else sounds.playWrong();
+    } catch {
+      setHasAnswered(false);
+      setSelectedOption(null);
     }
   };
 
