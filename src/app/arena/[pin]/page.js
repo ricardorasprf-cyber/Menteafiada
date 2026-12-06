@@ -24,6 +24,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import { sounds } from "@/lib/soundEffects";
+import { isArenaEntryOpen, ARENA_QUESTION_MS } from "@/lib/arenaEngine";
 
 const ARENA_ROOM_STYLES = {
   "theme-classic": {
@@ -174,12 +175,8 @@ export default function ArenaBattleRoomPage() {
         }
       }
 
-      // REGRA DE FECHAMENTO: Se a partida já começou ('in_progress') e o usuário não entrou nos 5 min antes, bloqueia!
-      const isAlreadyStarted =
-        arenaRoom.status === "in_progress" ||
-        arenaRoom.status === "EM_ANDAMENTO";
-
-      if (isAlreadyStarted && !existingPlayer) {
+      // REGRA DE FECHAMENTO: a entrada fica aberta da criação (5 min antes) até o horário oficial da rodada.
+      if (!existingPlayer && !isArenaEntryOpen(arenaRoom)) {
         setAccessClosedMsg("arena_room_entry_closed_msg");
         setLoading(false);
         return;
@@ -241,6 +238,54 @@ export default function ArenaBattleRoomPage() {
     checkExistingAnswer,
   ]);
 
+  // Relógio da Arena: o servidor avança a sala pelo horário; o cronômetro é local.
+  useEffect(() => {
+    if (!room?.id || !player?.id || !pin) return;
+    if (room.status === "finished" || room.status === "FINALIZADO") return;
+    let cancelled = false;
+
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/arena/tick?pin=${pin}`, { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const { room: next } = await res.json();
+        if (!next || cancelled) return;
+        const nextIdx = Number(next.current_question_index || 0);
+        setRoom((prev) => {
+          if (prev && prev.status === next.status && Number(prev.current_question_index || 0) === nextIdx) return prev;
+          if (next.status === "finished" && prev?.status !== "finished") {
+            sounds.playVictory();
+            confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+          }
+          return { ...prev, ...next };
+        });
+        setCurrentIdx((prevIdx) => {
+          if (prevIdx !== nextIdx) checkExistingAnswer(room.id, player.id, nextIdx);
+          return nextIdx;
+        });
+      } catch {
+        // rede instável: tenta de novo no próximo ciclo
+      }
+    };
+
+    tick();
+    const poll = setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, [room?.id, room?.status, player?.id, pin, checkExistingAnswer]);
+
+  useEffect(() => {
+    if (room?.status !== "in_progress" || !room?.question_started_at) return;
+    const startedAt = new Date(room.question_started_at).getTime();
+    const update = () =>
+      setTimeLeft(Math.max(0, Math.ceil((startedAt + ARENA_QUESTION_MS - Date.now()) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [room?.status, room?.question_started_at]);
+
   // Realtime da sala da Arena
   useEffect(() => {
     if (!room?.id || !player?.id) return;
@@ -260,7 +305,6 @@ export default function ArenaBattleRoomPage() {
           setRoom(updated);
           const nextIdx = Number(updated.current_question_index || 0);
           setCurrentIdx(nextIdx);
-          setTimeLeft(updated.time_left || 15);
           await checkExistingAnswer(room.id, player.id, nextIdx);
 
           if (updated.status === "finished" || updated.status === "FINALIZADO") {
@@ -304,7 +348,7 @@ export default function ArenaBattleRoomPage() {
     setSelectedOption(optIdx);
 
     const isCorrect = Number(currentQ.correct_option) === Number(optIdx);
-    const gained = isCorrect ? 500 + Math.max(0, timeLeft) * 25 : 0;
+    const gained = isCorrect ? 500 + Math.round(Math.max(0, timeLeft) / 4) * 25 : 0;
 
     // Verifica no banco se já existe resposta registrada para esta questão
     const { data: dup } = await supabase

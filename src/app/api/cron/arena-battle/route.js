@@ -13,6 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { advanceArenaRoom, currentArenaSlotStart, ensureArenaSeason, ARENA_PRE_OPEN_MS } from "@/lib/arenaEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -76,23 +77,38 @@ export async function GET(req) {
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Verifica se já existe uma sala da Arena aberta ('waiting' ou 'in_progress')
-    const { data: salasExistentes } = await supabaseAdmin
+    // 1. Encerra salas vencidas e reaproveita apenas a sala desta rodada
+    const slotStart = currentArenaSlotStart();
+    if (!slotStart) {
+      return NextResponse.json({ success: false, message: "Fora da janela de abertura da Arena." });
+    }
+    const { data: salasAbertas } = await supabaseAdmin
       .from("game_rooms")
-      .select("id, pin, quiz_id, title, status, created_at")
+      .select("id, pin, quiz_id, title, status, created_at, current_question_index")
       .eq("is_arena", true)
       .in("status", ["waiting", "in_progress"])
-      .order("created_at", { ascending: false })
-      .limit(1);
+      .order("created_at", { ascending: false });
 
-    if (salasExistentes && salasExistentes.length > 0) {
+    await ensureArenaSeason(supabaseAdmin);
+    const aberturaPrevista = slotStart.getTime() - ARENA_PRE_OPEN_MS;
+    let salaDaRodada = null;
+    for (const sala of salasAbertas || []) {
+      const criada = new Date(sala.created_at).getTime();
+      if (!salaDaRodada && Math.abs(criada - aberturaPrevista) <= 7 * 60 * 1000) {
+        salaDaRodada = sala;
+        continue;
+      }
+      await advanceArenaRoom(supabaseAdmin, sala);
+    }
+
+    if (salaDaRodada) {
       return NextResponse.json({
         success: true,
         alreadyOpen: true,
         message: "Sala oficial da Arena já está aberta para entrada.",
-        room: salasExistentes[0],
-        pin: salasExistentes[0].pin,
-        arenaUrl: `/arena/${salasExistentes[0].pin}`,
+        room: salaDaRodada,
+        pin: salaDaRodada.pin,
+        arenaUrl: `/arena/${salaDaRodada.pin}`,
       });
     }
 
@@ -133,8 +149,8 @@ export async function GET(req) {
         title: `Batalha Oficial: ${sorteado.title}`,
         host_name: "Sistema Educacional (Arena Automática)",
         current_question_index: 0,
-        question_started_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
+        question_started_at: new Date(aberturaPrevista).toISOString(),
+        created_at: new Date(aberturaPrevista).toISOString(),
       })
       .select("id, pin, quiz_id, title, status, created_at")
       .single();

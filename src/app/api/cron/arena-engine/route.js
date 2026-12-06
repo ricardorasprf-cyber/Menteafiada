@@ -10,11 +10,10 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { advanceArenaRoom } from "@/lib/arenaEngine";
 
 export const dynamic = "force-dynamic";
 
-// Janela de concentração antes de iniciar a 1ª pergunta: 5 minutos (300s)
-const PRE_START_WINDOW_SECONDS = 300;
 
 export async function GET(req) {
   try {
@@ -53,11 +52,7 @@ export async function GET(req) {
         question_started_at,
         created_at,
         quiz_id,
-        quizzes (
-          id,
-          title,
-          questions (id)
-        )
+        title
       `)
       .eq("is_arena", true)
       .in("status", ["waiting", "in_progress"]);
@@ -69,97 +64,10 @@ export async function GET(req) {
     }
 
     const atualizacoes = [];
-
     for (const sala of salasArena) {
-      const totalPerguntas = sala.quizzes?.questions?.length || 0;
-      const indexAtual = sala.current_question_index || 0;
-
-      // 1. Sala aguardando na janela de concentração de 5 minutos (300 segundos)
-      if (sala.status === "waiting") {
-        const tempoCriacao = new Date(sala.created_at).getTime();
-        const decorridoEspera = (agora.getTime() - tempoCriacao) / 1000;
-
-        if (decorridoEspera >= PRE_START_WINDOW_SECONDS) {
-          await supabaseAdmin
-            .from("game_rooms")
-            .update({
-              status: "in_progress",
-              current_question_index: 0,
-              question_started_at: agora.toISOString(),
-            })
-            .eq("id", sala.id);
-
-          atualizacoes.push({
-            pin: sala.pin,
-            acao: "Partida iniciada após 5 minutos de concentração",
-          });
-        }
-        continue;
-      }
-
-      // 2. Sala em andamento: avança a cada 60 segundos
-      if (sala.status === "in_progress") {
-        const inicioQuestao = sala.question_started_at
-          ? new Date(sala.question_started_at).getTime()
-          : agora.getTime();
-        const decorridoQuestao = (agora.getTime() - inicioQuestao) / 1000;
-
-        if (decorridoQuestao >= 60) {
-          const proximoIndice = indexAtual + 1;
-
-          if (proximoIndice < totalPerguntas) {
-            await supabaseAdmin
-              .from("game_rooms")
-              .update({
-                current_question_index: proximoIndice,
-                question_started_at: agora.toISOString(),
-              })
-              .eq("id", sala.id);
-
-            atualizacoes.push({
-              pin: sala.pin,
-              acao: `Avançou para questão ${proximoIndice + 1}/${totalPerguntas}`,
-            });
-          } else {
-            // Encerra a partida e grava o pódio histórico
-            await supabaseAdmin
-              .from("game_rooms")
-              .update({
-                status: "finished",
-                finished_at: agora.toISOString(),
-              })
-              .eq("id", sala.id);
-
-            const { data: participantes } = await supabaseAdmin
-              .from("game_room_players")
-              .select("*")
-              .eq("room_id", sala.id)
-              .order("score", { ascending: false });
-
-            if (participantes && participantes.length > 0) {
-              const registrosHistorico = participantes.map((p, idx) => ({
-                room_id: sala.id,
-                pin: sala.pin,
-                quiz_title: sala.quizzes?.title || "Batalha Oficial",
-                player_name: p.player_name,
-                clerk_id: p.clerk_id || null,
-                score: p.score || 0,
-                rank_position: idx + 1,
-                is_podium: idx < 3,
-                participated_at: agora.toISOString(),
-              }));
-
-              await supabaseAdmin
-                .from("arena_participants_history")
-                .insert(registrosHistorico);
-            }
-
-            atualizacoes.push({
-              pin: sala.pin,
-              acao: "Partida encerrada e pódio registrado",
-            });
-          }
-        }
+      const depois = await advanceArenaRoom(supabaseAdmin, sala, agora);
+      if (depois.status !== sala.status || depois.current_question_index !== sala.current_question_index) {
+        atualizacoes.push({ pin: sala.pin, status: depois.status, questao: depois.current_question_index });
       }
     }
 
