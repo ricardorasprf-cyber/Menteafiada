@@ -133,8 +133,18 @@ async function handleHost(action, body, userId, db) {
 }
 
 async function handleOwner(action, body, db) {
-  if (!["admin_close_session", "admin_delete_session", "admin_purge"].includes(action)) return null;
+  if (!["admin_close_session", "admin_delete_session", "admin_purge", "admin_retention"].includes(action)) return null;
   if (!(await isPlatformOwner())) return fail("forbidden", 403);
+  if (action === "admin_retention") {
+    const days = Number(body.days);
+    if (typeof body.enabled !== "boolean" || !isInt(days, 1, 3650)) return fail("invalid_settings", 400);
+    const { error } = await db.from("system_settings").upsert(
+      { key: "retention_policy", value: { enabled: body.enabled, days }, updated_at: new Date().toISOString() },
+      { onConflict: "key" }
+    );
+    if (error) throw error;
+    return reply({ ok: true });
+  }
   if (action === "admin_purge") {
     const days = Number(body.days);
     if (!isInt(days, 1, 3650)) return fail("invalid_days", 400);

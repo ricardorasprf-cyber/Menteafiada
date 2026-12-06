@@ -36,6 +36,7 @@ function createDatabase() {
       { id: ACCOUNT_PLAYER, session_id: SESSION, player_name: 'Com Conta', clerk_id: 'user-x', score: 0, correct_answers: 0 },
     ],
     player_answers: [],
+    system_settings: [],
   };
   let nextId = 1;
   const rpcCalls = [];
@@ -46,6 +47,13 @@ function createDatabase() {
     let range = null;
     const match = (row) => filters.every((f) => f(row));
     const run = () => {
+      if (op === 'upsert') {
+        for (const row of payload) {
+          const current = tables[table].find((r) => r.key === row.key);
+          if (current) Object.assign(current, row); else tables[table].push({ ...row });
+        }
+        return { data: null, error: null };
+      }
       if (op === 'insert') {
         const rows = payload.map((row) => ({ id: `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`, ...row }));
         if (table === 'player_answers' && rows.some((r) => tables.player_answers.some((a) =>
@@ -64,6 +72,7 @@ function createDatabase() {
     };
     const builder = {
       select() { return builder; },
+      upsert(rows) { op = 'upsert'; payload = Array.isArray(rows) ? rows : [rows]; return builder; },
       insert(rows) { op = 'insert'; payload = Array.isArray(rows) ? rows : [rows]; return builder; },
       update(patch) { op = 'update'; payload = patch; return builder; },
       delete() { op = 'delete'; return builder; },
@@ -197,11 +206,16 @@ test('só o apresentador da sala controla a partida e remove jogadores dela', as
 test('as ações de sala do painel exigem o proprietário da plataforma', async () => {
   const host = await setup({ userId: 'host-a' });
   assert.equal((await host.post({ action: 'admin_purge', days: 7 })).status, 403);
+  assert.equal((await host.post({ action: 'admin_retention', enabled: true, days: 7 })).status, 403);
   assert.equal((await host.post({ action: 'admin_delete_session', sessionId: OTHER_SESSION })).status, 403);
 
   const { post, db } = await setup({ userId: 'owner-1', role: 'owner' });
   assert.deepEqual((await post({ action: 'admin_purge', days: 7 })).body, { count: 3 });
   assert.deepEqual(JSON.parse(JSON.stringify(db.rpcCalls)), [{ name: 'purge_legacy_sessions', args: { days_old: 7 } }]);
+  assert.equal((await post({ action: 'admin_retention', enabled: 'sim', days: 7 })).status, 400);
+  assert.equal((await post({ action: 'admin_retention', enabled: false, days: 0 })).status, 400);
+  assert.equal((await post({ action: 'admin_retention', enabled: false, days: 30 })).status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(db.tables.system_settings[0].value)), { enabled: false, days: 30 });
   assert.equal((await post({ action: 'admin_close_session', sessionId: SESSION })).status, 200);
   assert.equal(db.tables.game_sessions.find((s) => s.id === SESSION).status, 'FINALIZADO');
   assert.equal((await post({ action: 'admin_delete_session', sessionId: OTHER_SESSION })).status, 200);

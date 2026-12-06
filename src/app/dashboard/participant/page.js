@@ -17,7 +17,6 @@ import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
-import { evaluateAndUnlockBadges } from "@/lib/badgeEvaluator";
 import { badgeTranslations } from "@/locales/achievementsCopy";
 
 // Tokens visuais alinhados às 3 classes globais da plataforma
@@ -117,9 +116,15 @@ export default function ParticipantDashboard() {
     async function loadBadges() {
       if (user?.id) {
         setLoading(true);
-        const data = await evaluateAndUnlockBadges(user.id);
-        setBadges(data);
-        setLoading(false);
+        try {
+          const response = await fetch("/api/badges", { cache: "no-store" });
+          const data = response.ok ? await response.json().catch(() => ({})) : {};
+          setBadges(Array.isArray(data.badges) ? data.badges : []);
+        } catch {
+          setBadges([]);
+        } finally {
+          setLoading(false);
+        }
       }
     }
     if (isLoaded && user) {

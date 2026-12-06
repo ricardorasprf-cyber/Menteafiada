@@ -47,13 +47,13 @@ export default function AdminRoomsManager() {
   const handleSaveRetentionPolicy = async (newEnabled, newDays) => {
     setSavingSettings(true);
     try {
-      const { error } = await supabase
-        .from("system_settings")
-        .upsert({
-          key: "retention_policy",
-          value: { enabled: newEnabled, days: Number(newDays) },
-          updated_at: new Date().toISOString(),
-        });
+      const { error } = await liveApi("admin_retention", {
+        enabled: Boolean(newEnabled),
+        days: Number(newDays),
+      }).then(
+        () => ({ error: null }),
+        (saveError) => ({ error: saveError })
+      );
 
       if (error) {
         console.error("Erro ao salvar configuração:", error);

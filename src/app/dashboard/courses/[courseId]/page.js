@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
+import { saveCourseProgress } from "@/lib/courseProgressApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCourseTranslations } from "@/lib/useCourseTranslations";
@@ -180,11 +181,14 @@ export default function CourseClassroomPage() {
     setMarkingDone(true);
 
     try {
-      await supabase.from("lesson_completions").upsert({
-        user_clerk_id: user.id,
-        course_id: courseId,
-        lesson_id: String(activeLesson.id),
+      const { ok } = await saveCourseProgress("complete_lesson", {
+        courseId: String(courseId),
+        lessonId: String(activeLesson.id),
       });
+      if (!ok) {
+        alert(t("courses_save_error"));
+        return;
+      }
 
       setCompletedLessonIds((prev) =>
         Array.from(new Set([...prev, String(activeLesson.id)]))

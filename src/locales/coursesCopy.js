@@ -51,6 +51,7 @@ export const coursesCopy = {
   courses_enrolled_open: ["✓ Já Matriculado • Acessar Aula","✓ Enrolled • Open lesson","✓ Inscrito • Abrir lección","✓ Inscrit • Ouvrir la leçon"],
   courses_pro_unlock: ["🔓 Desbloquear com Aluno Pro","🔓 Unlock with Student Pro","🔓 Desbloquear con Estudiante Pro","🔓 Débloquer avec Élève Pro"],
   courses_enrolling: ["Matriculando...","Enrolling…","Inscribiendo…","Inscription en cours…"],
+  courses_save_error: ["Não foi possível salvar seu progresso. Tente novamente.","We couldn’t save your progress. Please try again.","No se pudo guardar tu progreso. Inténtalo de nuevo.","Impossible d’enregistrer votre progression. Réessayez."],
   courses_enroll: ["+ Matricular-se Gratuitamente","+ Enroll for free","+ Inscribirse gratis","+ S’inscrire gratuitement"],
   courses_no_cert: ["Nenhum certificado emitido ainda","No certificates issued yet","Todavía no se han emitido certificados","Aucun certificat délivré pour le moment"],
   courses_cert_help: ["Conclua 100% das aulas de qualquer curso matriculado para liberar automaticamente o seu certificado digital.","Complete all lessons in an enrolled course to unlock your digital certificate.","Completa todas las lecciones de un curso inscrito para desbloquear tu certificado digital.","Terminez toutes les leçons d’un cours suivi pour obtenir votre certificat numérique."],
