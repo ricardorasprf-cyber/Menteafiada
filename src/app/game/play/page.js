@@ -31,6 +31,8 @@ import QuickPulseOverlay from "@/app/components/QuickPulseOverlay";
 import FillBlanksPlayer from "@/app/components/FillBlanksPlayer";
 import SequenceOrderingPlayer from "@/app/components/SequenceOrderingPlayer";
 import { sounds } from "@/lib/soundEffects";
+import { useRoomPresence } from "@/lib/useRoomPresence";
+import { useSoundPreference } from "@/lib/useSoundPreference";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +121,8 @@ function GamePlayContent() {
   );
   const [session, setSession] = useState(null);
   const [player, setPlayer] = useState(null);
+  // Avisa o anfitrião, em tempo real, que este jogador está com a página aberta.
+  useRoomPresence(player && session?.status !== "FINALIZADO" ? session?.id : null, player?.id);
   const [allPlayers, setAllPlayers] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [selectedOption, setSelectedOption] = useState(null);
@@ -131,7 +135,7 @@ function GamePlayContent() {
   const [timeLeft, setTimeLeft] = useState(15);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useSoundPreference();
 
   const [currentImgSrc, setCurrentImgSrc] = useState("");
   const [imgLoading, setImgLoading] = useState(true);
@@ -153,19 +157,9 @@ function GamePlayContent() {
     }
   }, [user, urlName, playerName]);
 
-  useEffect(() => {
-    const savedSfx = localStorage.getItem("sfx_enabled");
-    if (savedSfx !== null) {
-      const isEnabled = savedSfx !== "false";
-      setSoundEnabled(isEnabled);
-      sounds.setEnabled(isEnabled);
-    }
-  }, []);
-
   const toggleSound = () => {
     const nextState = !soundEnabled;
     setSoundEnabled(nextState);
-    sounds.setEnabled(nextState);
   };
 
   const loadFinalLeaderboard = async (sessionId) => {

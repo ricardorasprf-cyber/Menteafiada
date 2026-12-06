@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { sounds } from "@/lib/soundEffects";
+import { useSoundPreference } from "@/lib/useSoundPreference";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const PROFILE_STYLES = {
@@ -71,7 +72,7 @@ export default function CompletarPerfilPage() {
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [institution, setInstitution] = useState("");
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useSoundPreference();
 
   const [saving, setSaving] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState({ type: "", text: "" });
@@ -96,10 +97,6 @@ export default function CompletarPerfilPage() {
       "";
     setInstitution(existingInstitution);
 
-    const savedSfx = localStorage.getItem("sfx_enabled");
-    if (savedSfx !== null) {
-      setSoundEnabled(savedSfx !== "false");
-    }
   }, [isLoaded, user]);
 
   // Calcula idade atual a partir da data de nascimento
@@ -145,7 +142,6 @@ export default function CompletarPerfilPage() {
   const handleToggleSoundPreference = () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
-    sounds.setEnabled(next);
     if (next) sounds.playClick();
   };
 

@@ -16,7 +16,7 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+A página inicial está em [src/app/page.js](src/app/page.js). Confira a matriz de ambientes abaixo antes de iniciar a aplicação.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Revisão e recuperação
 
-Consulte [AGENTS.md](AGENTS.md) e [CONTEXTO_PROJETO.md](CONTEXTO_PROJETO.md) ao retomar o projeto. Faça mudanças em branch e revise `git diff --cached --name-only` antes de cada commit. Para entregar, abra um PR com o escopo e as evidências de validação quando houver autorização para enviar a branch ao remoto. O script legado `npm run push` adiciona todos os arquivos e envia a `main` diretamente.
+Consulte [AGENTS.md](AGENTS.md) e [CONTEXTO_PROJETO.md](CONTEXTO_PROJETO.md) ao retomar o projeto. Siga o [guia de governança](docs/governanca.md) para planejamento, revisão e passagem entre agentes. No fluxo de entrega, trabalhe em branch, prepare apenas os arquivos aprovados e confira `git diff --cached` antes do commit. Com as autorizações correspondentes, envie a branch e abra um PR com o escopo e as evidências de validação. O script legado `npm run push` adiciona todos os arquivos e tenta enviar a `main`, por isso fica fora do fluxo de PR.
 
 O workflow localmente preparado em `.github/workflows/validate.yml` instala as dependências do lockfile e executa o ESLint em PRs destinados a `main`. Antes de tornar o check obrigatório no GitHub, verifique a primeira execução remota e trate a linha de base do lint. Build e E2E da aplicação entram no CI depois que houver configuração de QA validada.
 
@@ -52,7 +52,7 @@ Para recuperar código, inspecione o commit de salvaguarda em outra branch ou re
 | Homologação remota, se necessária | Preview isolado e autorizado | Use credenciais separadas de produção. Valide destinos de webhooks, rotinas agendadas e variáveis antes de habilitar tráfego. |
 | Produção | Implantação publicada separadamente | Credenciais e dados exclusivos de produção. |
 
-O `next.config.mjs` impede iniciar o Next.js fora da Vercel com chave de teste do Clerk e o Supabase de produção. Aponte `.env.local` para um banco de desenvolvimento. A variável `ALLOW_LOCAL_PRODUCTION_DATABASE=1` libera essa combinação e deve ser usada só com consciência do risco. A tabela `profiles` é acessada apenas pelo servidor. Consulte [segurança de perfis e Pix](docs/seguranca-perfis-pix.md) para a ordem de implantação das migrações.
+O `next.config.mjs` impede iniciar o Next.js fora da Vercel com chave de teste do Clerk e o Supabase de produção. Aponte `.env.local` para um banco de desenvolvimento. A variável `ALLOW_LOCAL_PRODUCTION_DATABASE=1` libera essa combinação e deve ser usada só com consciência do risco. A tabela `profiles` é acessada apenas pelo servidor. Consulte [segurança de perfis e Pix](docs/seguranca-perfis-pix.md) para a ordem de implantação das migrações. Desde 07/12/2026, o `.env.local` aponta para o banco de QA e desenvolvimento (`gnbrajhnsvfyeswotbxp`), que tem a mesma estrutura da produção e só dados sintéticos. Aplique cada nova migração primeiro nele.
 
 O provisionamento de QA depende de uma definição revisável do esquema, incluindo funções, permissões e políticas RLS. Ainda não há migrações versionadas que permitam reconstruí-lo. Obtenha uma fonte de esquema aprovada, revise-a e prepare migrações e seed sintético antes de executar a suíte. Antes de habilitar os fluxos autenticados, comprove com duas contas de QA o isolamento entre usuários e o acesso legítimo por papel. Para recuperar QA, revogue as credenciais afetadas e recrie o projeto descartável por migrações e seed. Mantenha proteção de rede compatível com os destinos permitidos.
 
