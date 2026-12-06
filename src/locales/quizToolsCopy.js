@@ -158,6 +158,7 @@ export const quizToolsCopy = {
   imp_importing: ["Importando...","Importing...","Importando...","Import en cours..."],
   imp_import_n: ["🚀 Importar {count} Questões","🚀 Import {count} questions","🚀 Importar {count} preguntas","🚀 Importer {count} questions"],
   play_room_closed: ["Esta sala já foi encerrada.","This room has already closed.","Esta sala ya se cerró.","Cette salle est déjà fermée."],
+  play_name_taken: ["Este apelido já é usado por outro participante. Escolha outro.","This nickname is already used by another participant. Choose another one.","Este apodo ya lo usa otro participante. Elige otro.","Ce pseudo est déjà utilisé par un autre participant. Choisissez-en un autre."],
   play_kicked: ["Você foi removido desta sala pelo anfitrião da partida.","The host removed you from this room.","El anfitrión te retiró de esta sala.","L’hôte vous a retiré de cette salle."],
   play_go_arena: ["Ir para a Arena Pública ⚔️","Go to the public Arena ⚔️","Ir a la Arena pública ⚔️","Aller à l’Arène publique ⚔️"],
   play_go_home: ["Voltar ao Início 🏠","Back to Home 🏠","Volver al inicio 🏠","Retour à l’accueil 🏠"],

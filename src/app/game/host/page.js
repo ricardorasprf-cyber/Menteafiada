@@ -34,6 +34,7 @@ import { sounds } from "@/lib/soundEffects";
 import { useRoomPresence } from "@/lib/useRoomPresence";
 import { useSoundPreference } from "@/lib/useSoundPreference";
 import { usePixPlan } from "@/lib/usePixPlan";
+import { liveApi, updateLiveSession } from "@/lib/liveApi";
 
 const HOST_PLAN_KEYS = {
   free: "role_explorer", student_pro: "role_student_pro", creator_pro: "role_educator_pro",
@@ -316,8 +317,6 @@ function HostGameContent() {
       return alert(t("alert_select_quiz") || "Selecione um quiz primeiro!");
 
     setLoading(true);
-    const newPin = Math.floor(100000 + Math.random() * 900000).toString();
-
     let qData = [];
     const { data } = await supabase
       .from("questions")
@@ -344,26 +343,21 @@ function HostGameContent() {
     setQuestions(qData);
     const initialTime = qData[0]?.time_seconds || 15;
 
-    const { data: sessionData, error } = await supabase
-      .from("game_sessions")
-      .insert({
-        pin: newPin,
-        quiz_id:
-          selectedQuizId === "11111111-1111-1111-1111-111111111111"
-            ? null
-            : selectedQuizId,
-        host_id: user?.id || "host-anonymous",
-        status: "AGUARDANDO",
-        time_left: initialTime,
-        time_state: "PAUSADO",
-        is_public: isPublic,
-      })
-      .select()
-      .single();
+    let sessionData = null;
+    let error = null;
+    try {
+      ({ session: sessionData } = await liveApi("create_session", {
+        quizId: selectedQuizId,
+        isPublic,
+        timeLeft: initialTime,
+      }));
+    } catch (createError) {
+      error = createError;
+    }
 
     if (error) {
       alert(
-        `${t("alert_room_error") || "Erro ao criar sala: "}${error.message}`
+        `${t("alert_room_error") || "Erro ao criar sala: "}${error.code}`
       );
     } else if (sessionData) {
       setSession(sessionData);
@@ -409,10 +403,12 @@ function HostGameContent() {
 
               setRoomCapacityWarning(true);
               if (overflowIds.length > 0) {
-                await supabase
-                  .from("game_players")
-                  .delete()
-                  .in("id", overflowIds);
+                await liveApi("kick_players", {
+                  sessionId,
+                  playerIds: overflowIds,
+                }).catch((kickError) =>
+                  console.warn("[MenteAfiada] Falha ao remover excedentes:", kickError.code)
+                );
               }
 
               setPlayers(
@@ -455,13 +451,15 @@ function HostGameContent() {
     if (!confirm(t("host_remove_confirm", { name: playerName })))
       return;
 
-    const { error } = await supabase
-      .from("game_players")
-      .delete()
-      .eq("id", playerId);
+    let error = null;
+    try {
+      await liveApi("kick_players", { sessionId: session?.id, playerIds: [playerId] });
+    } catch (kickError) {
+      error = kickError;
+    }
 
     if (error) {
-      alert(t("host_remove_error") + error.message);
+      alert(t("host_remove_error") + error.code);
     } else {
       setPlayers((prev) => prev.filter((p) => p.id !== playerId));
     }
@@ -474,16 +472,11 @@ function HostGameContent() {
     setRevealCorrectAnswer(false);
     setTimeState("PAUSADO");
 
-    const { data } = await supabase
-      .from("game_sessions")
-      .update({
-        status: "EM_ANDAMENTO",
-        current_question_index: 0,
-        time_state: "PAUSADO",
-      })
-      .eq("id", session.id)
-      .select()
-      .single();
+    const data = await updateLiveSession(session.id, {
+      status: "EM_ANDAMENTO",
+      current_question_index: 0,
+      time_state: "PAUSADO",
+    });
     if (data) setSession(data);
   };
 
@@ -495,19 +488,13 @@ function HostGameContent() {
       setHasStartedQuestion(true);
       setRevealCorrectAnswer(false);
       setTimeState("RODANDO");
-      await supabase
-        .from("game_sessions")
-        .update({ time_state: "RODANDO" })
-        .eq("id", session.id);
+      await updateLiveSession(session.id, { time_state: "RODANDO" });
       return;
     }
 
     if (timeState === "RODANDO") {
       setTimeState("PAUSADO");
-      await supabase
-        .from("game_sessions")
-        .update({ time_state: "PAUSADO" })
-        .eq("id", session.id);
+      await updateLiveSession(session.id, { time_state: "PAUSADO" });
       return;
     }
 
@@ -532,10 +519,7 @@ function HostGameContent() {
     } else if (timer === 0 && timeState === "RODANDO") {
       setTimeState("PAUSADO");
       if (session?.id) {
-        supabase
-          .from("game_sessions")
-          .update({ time_state: "PAUSADO" })
-          .eq("id", session.id);
+        updateLiveSession(session.id, { time_state: "PAUSADO" });
       }
     }
     return () => clearInterval(interval);
@@ -551,28 +535,23 @@ function HostGameContent() {
     setHasStartedQuestion(false);
     setRevealCorrectAnswer(false);
 
-    await supabase
-      .from("game_sessions")
-      .update({
-        current_question_index: prevIdx,
-        time_left: prevTime,
-        time_state: "PAUSADO",
-      })
-      .eq("id", session.id);
+    await updateLiveSession(session.id, {
+      current_question_index: prevIdx,
+      time_left: prevTime,
+      time_state: "PAUSADO",
+    });
   }, [session, currentQuestionIndex, questions]);
 
   const handleEndGame = useCallback(async () => {
     if (!session) return;
 
     try {
-      const { data, error } = await supabase
-        .from("game_sessions")
-        .update({ status: "FINALIZADO", time_state: "PAUSADO" })
-        .eq("id", session.id)
-        .select()
-        .single();
+      const data = await updateLiveSession(session.id, {
+        status: "FINALIZADO",
+        time_state: "PAUSADO",
+      });
 
-      if (!error && data) {
+      if (data) {
         setSession(data);
       } else {
         setSession((prev) => ({ ...prev, status: "FINALIZADO" }));
@@ -598,14 +577,11 @@ function HostGameContent() {
     setHasStartedQuestion(false);
     setRevealCorrectAnswer(false);
 
-    await supabase
-      .from("game_sessions")
-      .update({
-        current_question_index: nextIdx,
-        time_left: nextTime,
-        time_state: "PAUSADO",
-      })
-      .eq("id", session.id);
+    await updateLiveSession(session.id, {
+      current_question_index: nextIdx,
+      time_left: nextTime,
+      time_state: "PAUSADO",
+    });
   }, [session, currentQuestionIndex, questions, handleEndGame]);
 
   // =========================================================================
@@ -688,28 +664,21 @@ function HostGameContent() {
     setQuestions(newQuestions);
     const initialTime = newQuestions[0]?.time_seconds || 15;
 
-    await supabase.from("player_answers").delete().eq("session_id", session.id);
-
-    if (resetScores) {
-      await supabase
-        .from("game_players")
-        .update({ score: 0 })
-        .eq("session_id", session.id);
+    let updatedSession = null;
+    let error = null;
+    try {
+      ({ session: updatedSession } = await liveApi("next_quiz", {
+        sessionId: session.id,
+        quizId: nextQuizId,
+        resetScores,
+        timeLeft: initialTime,
+      }));
+    } catch (nextError) {
+      error = nextError;
+    }
+    if (!error && resetScores) {
       setPlayers((prev) => prev.map((p) => ({ ...p, score: 0 })));
     }
-
-    const { data: updatedSession, error } = await supabase
-      .from("game_sessions")
-      .update({
-        quiz_id: nextQuizId,
-        status: "EM_ANDAMENTO",
-        current_question_index: 0,
-        time_left: initialTime,
-        time_state: "PAUSADO",
-      })
-      .eq("id", session.id)
-      .select()
-      .single();
 
     if (!error && updatedSession) {
       setSession(updatedSession);
