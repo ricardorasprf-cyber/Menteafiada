@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { liveApi } from "@/lib/liveApi";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const STATUS_KEYS = {
@@ -120,10 +121,10 @@ export default function AdminRoomsManager() {
     if (!confirm(t("owner_close_confirm"))) return;
 
     setActionLoadingId(sessionId);
-    const { error } = await supabase
-      .from("game_sessions")
-      .update({ status: "FINALIZADO" })
-      .eq("id", sessionId);
+    const { error } = await liveApi("admin_close_session", { sessionId }).then(
+      () => ({ error: null }),
+      (closeError) => ({ error: closeError })
+    );
 
     if (error) {
       console.error("Erro ao encerrar sala:", error);
@@ -141,10 +142,10 @@ export default function AdminRoomsManager() {
     if (!confirm(t("owner_delete_room_confirm", { pin }))) return;
 
     setActionLoadingId(sessionId);
-    const { error } = await supabase
-      .from("game_sessions")
-      .delete()
-      .eq("id", sessionId);
+    const { error } = await liveApi("admin_delete_session", { sessionId }).then(
+      () => ({ error: null }),
+      (deleteError) => ({ error: deleteError })
+    );
 
     if (error) {
       console.error("Erro ao excluir sala:", error);
@@ -161,9 +162,12 @@ export default function AdminRoomsManager() {
     if (days === null) return;
 
     setPurging(true);
-    const { data: count, error } = await supabase.rpc("purge_legacy_sessions", {
-      days_old: parseInt(days, 10) || 1,
-    });
+    const { data: count, error } = await liveApi("admin_purge", {
+      days: parseInt(days, 10) || 1,
+    }).then(
+      (result) => ({ data: result.count, error: null }),
+      (purgeError) => ({ data: null, error: purgeError })
+    );
 
     if (error) {
       console.error("Erro ao executar limpeza:", error);

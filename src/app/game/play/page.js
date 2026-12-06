@@ -17,7 +17,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
@@ -33,6 +33,7 @@ import SequenceOrderingPlayer from "@/app/components/SequenceOrderingPlayer";
 import { sounds } from "@/lib/soundEffects";
 import { useRoomPresence } from "@/lib/useRoomPresence";
 import { useSoundPreference } from "@/lib/useSoundPreference";
+import { liveApi } from "@/lib/liveApi";
 
 export const dynamic = "force-dynamic";
 
@@ -121,6 +122,7 @@ function GamePlayContent() {
   );
   const [session, setSession] = useState(null);
   const [player, setPlayer] = useState(null);
+  const playerTokenRef = useRef(null);
   // Avisa o anfitrião, em tempo real, que este jogador está com a página aberta.
   useRoomPresence(player && session?.status !== "FINALIZADO" ? session?.id : null, player?.id);
   const [allPlayers, setAllPlayers] = useState([]);
@@ -335,75 +337,43 @@ function GamePlayContent() {
       ]);
     }
 
-    // BLINDAGEM ANTI-DUPLICAÇÃO DE JOGADOR:
-    // Reaproveita o jogador já cadastrado nesta sessão (via clerk_id, localStorage ou mesmo apelido)
+    // O servidor reaproveita o jogador desta sala (pela conta, pela credencial salva
+    // ou pelo mesmo apelido de convidado) e devolve a credencial usada nas respostas.
+    const storageKey = `menteafiada_session_player_${sessionData.id}`;
+    const tokenKey = `menteafiada_session_token_${sessionData.id}`;
     let activePlayer = null;
-
-    if (user?.id) {
-      const { data: byClerk } = await supabase
-        .from("game_players")
-        .select("*")
-        .eq("session_id", sessionData.id)
-        .eq("clerk_id", user.id)
-        .maybeSingle();
-
-      if (byClerk) activePlayer = byClerk;
-    }
-
-    if (!activePlayer && typeof window !== "undefined") {
-      const savedPlayerId = window.localStorage.getItem(
-        `menteafiada_session_player_${sessionData.id}`
+    try {
+      const saved = typeof window !== "undefined"
+        ? {
+            playerId: window.localStorage.getItem(storageKey),
+            token: window.localStorage.getItem(tokenKey),
+          }
+        : {};
+      const joined = await liveApi(
+        "join",
+        {
+          sessionId: sessionData.id,
+          playerName: playerName.trim(),
+          playerId: saved.playerId || undefined,
+        },
+        saved.token
       );
-      if (savedPlayerId) {
-        const { data: bySavedId } = await supabase
-          .from("game_players")
-          .select("*")
-          .eq("id", savedPlayerId)
-          .eq("session_id", sessionData.id)
-          .maybeSingle();
-
-        if (bySavedId) activePlayer = bySavedId;
+      activePlayer = joined.player;
+      playerTokenRef.current = joined.token;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(storageKey, joined.player.id);
+        window.localStorage.setItem(tokenKey, joined.token);
       }
-    }
-
-    if (!activePlayer) {
-      const { data: byName } = await supabase
-        .from("game_players")
-        .select("*")
-        .eq("session_id", sessionData.id)
-        .ilike("player_name", playerName.trim())
-        .limit(1)
-        .maybeSingle();
-
-      if (byName) activePlayer = byName;
-    }
-
-    if (!activePlayer) {
-      const { data: playerData, error: playerError } = await supabase
-        .from("game_players")
-        .insert({
-          session_id: sessionData.id,
-          player_name: playerName.trim(),
-          clerk_id: user?.id || null,
-        })
-        .select()
-        .single();
-
-      if (playerError) {
-        setErrorMsg(
-          t("join_error") || "Erro ao entrar na sala. Tente novamente."
-        );
-        setLoading(false);
-        return;
-      }
-      activePlayer = playerData;
-    }
-
-    if (typeof window !== "undefined" && activePlayer?.id) {
-      window.localStorage.setItem(
-        `menteafiada_session_player_${sessionData.id}`,
-        activePlayer.id
+    } catch (joinError) {
+      setErrorMsg(
+        joinError.code === "name_taken"
+          ? t("play_name_taken")
+          : joinError.code === "finished"
+            ? t("play_room_closed")
+            : t("join_error") || "Erro ao entrar na sala. Tente novamente."
       );
+      setLoading(false);
+      return;
     }
 
     setPlayer(activePlayer);
@@ -552,109 +522,54 @@ function GamePlayContent() {
   ]);
 
   /**
-   * Gravação unificada e resiliente de resposta no Supabase:
-   * - Verifica antes se já existe resposta registrada para (session_id, player_id, question_index)
-   * - Insere em `player_answers` e só soma pontos em `game_players` se a inserção for inédita
+   * Envio da resposta ao servidor, que corrige, bloqueia a repetição da mesma
+   * questão e soma os pontos. A correção local só serve de retorno visual se a rede falhar.
    */
-  const processAnswerSubmission = async (isCorrect, selectedIndexForDb = 0) => {
+  const processAnswerSubmission = async (localIsCorrect, answerPayload) => {
     const questionIndex = Number(session.current_question_index || 0);
     const safeTimeLeft = Math.max(0, Number(timeLeft) || 0);
-    const basePoints = 500;
-    const speedBonus = safeTimeLeft * 25;
-    const totalGained = isCorrect ? basePoints + speedBonus : 0;
+    let isCorrect = localIsCorrect;
+    let totalGained = 0;
 
     try {
-      // 1. Verifica no banco se esta questão já foi respondida por este jogador nesta sessão
-      const { data: duplicateCheck } = await supabase
-        .from("player_answers")
-        .select("id")
-        .eq("session_id", session.id)
-        .eq("player_id", player.id)
-        .eq("question_index", questionIndex)
-        .maybeSingle();
-
-      if (duplicateCheck) {
+      const result = await liveApi(
+        "answer",
+        { playerId: player.id, questionIndex, timeLeft: safeTimeLeft, ...answerPayload },
+        playerTokenRef.current
+      );
+      isCorrect = result.isCorrect;
+      totalGained = result.scoreGained;
+      setPlayer((prev) => ({ ...prev, score: result.score }));
+    } catch (err) {
+      if (err.code === "already_answered") {
         setAlreadyLockedOnRejoin(true);
         setScoreGained(0);
         return;
       }
+      console.warn("[MenteAfiada] Falha ao registrar a resposta:", err.code);
+    }
 
-      // 2. Grava explicitamente em player_answers (protegido também pela constraint UNIQUE)
-      const { error: ansError } = await supabase.from("player_answers").insert({
-        session_id: session.id,
-        player_id: player.id,
-        question_index: questionIndex,
-        selected_option: Number(selectedIndexForDb),
-        is_correct: Boolean(isCorrect),
-        time_left: safeTimeLeft,
-      });
+    setScoreGained(totalGained);
 
-      if (ansError) {
-        // Código 23505 = violação de unicidade (tentativa repetida bloqueada pelo banco)
-        if (ansError.code === "23505") {
-          setAlreadyLockedOnRejoin(true);
-          setScoreGained(0);
-          return;
-        }
-        console.warn(
-          "[MenteAfiada] Aviso ao gravar em player_answers:",
-          ansError.message
-        );
-      }
+    if (isCorrect) {
+      const newStreak = streak + 1;
+      setStreak(newStreak);
 
-      // 3. Só aplica feedback visual e soma pontos se a resposta foi realmente inédita
-      setScoreGained(totalGained);
+      let bonus = 0;
+      if (newStreak === 2) bonus = 100;
+      else if (newStreak === 3) bonus = 200;
+      else if (newStreak >= 4) bonus = 300;
+      setStreakBonus(bonus);
 
-      if (isCorrect) {
-        const newStreak = streak + 1;
-        setStreak(newStreak);
-
-        let bonus = 0;
-        if (newStreak === 2) bonus = 100;
-        else if (newStreak === 3) bonus = 200;
-        else if (newStreak >= 4) bonus = 300;
-        setStreakBonus(bonus);
-
-        if (newStreak >= 2) {
-          sounds.playStreak();
-        } else {
-          sounds.playCorrect();
-        }
-
-        const { data: freshPlayer } = await supabase
-          .from("game_players")
-          .select("score")
-          .eq("id", player.id)
-          .single();
-
-        const currentDbScore = Number(freshPlayer?.score ?? player?.score ?? 0);
-        const updatedScore = currentDbScore + totalGained;
-
-        setPlayer((prev) => ({
-          ...prev,
-          score: updatedScore,
-        }));
-
-        if (totalGained > 0) {
-          const { error: scoreError } = await supabase
-            .from("game_players")
-            .update({ score: updatedScore })
-            .eq("id", player.id);
-
-          if (scoreError) {
-            console.warn(
-              "[MenteAfiada] Aviso ao atualizar pontuação:",
-              scoreError.message
-            );
-          }
-        }
+      if (newStreak >= 2) {
+        sounds.playStreak();
       } else {
-        setStreak(0);
-        setStreakBonus(0);
-        sounds.playWrong();
+        sounds.playCorrect();
       }
-    } catch (err) {
-      console.error("[MenteAfiada] Falha ao sincronizar resposta:", err);
+    } else {
+      setStreak(0);
+      setStreakBonus(0);
+      sounds.playWrong();
     }
   };
 
@@ -680,7 +595,7 @@ function GamePlayContent() {
 
     const isCorrect = expectedOption === cleanOptionIdx;
 
-    await processAnswerSubmission(isCorrect, cleanOptionIdx);
+    await processAnswerSubmission(isCorrect, { option: cleanOptionIdx });
   };
 
   // 2. Submissão para Verdadeiro ou Falso Relâmpago
@@ -704,7 +619,7 @@ function GamePlayContent() {
     );
     const isCorrect = expectedIdx === cleanChoice;
 
-    await processAnswerSubmission(isCorrect, cleanChoice);
+    await processAnswerSubmission(isCorrect, { option: cleanChoice });
   };
 
   // 3. Submissão para Completar Lacunas
@@ -728,7 +643,7 @@ function GamePlayContent() {
           String(selectedSequence[idx] || "").trim().toLowerCase()
       );
 
-    await processAnswerSubmission(isCorrect, isCorrect ? 0 : -1);
+    await processAnswerSubmission(isCorrect, { sequence: selectedSequence });
   };
 
   // 4. Submissão para Ordenação Sequencial
@@ -752,7 +667,7 @@ function GamePlayContent() {
           String(submittedOrder[idx] || "").trim().toLowerCase()
       );
 
-    await processAnswerSubmission(isCorrect, isCorrect ? 0 : -1);
+    await processAnswerSubmission(isCorrect, { sequence: submittedOrder });
   };
 
   const rankedPlayers = [...allPlayers].sort(
