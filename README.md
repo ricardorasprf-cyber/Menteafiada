@@ -52,6 +52,8 @@ Para recuperar código, inspecione o commit de salvaguarda em outra branch ou re
 | Homologação remota, se necessária | Preview isolado e autorizado | Use credenciais separadas de produção. Valide destinos de webhooks, rotinas agendadas e variáveis antes de habilitar tráfego. |
 | Produção | Implantação publicada separadamente | Credenciais e dados exclusivos de produção. |
 
+O `next.config.mjs` impede iniciar o Next.js fora da Vercel com chave de teste do Clerk e o Supabase de produção. Aponte `.env.local` para um banco de desenvolvimento. A variável `ALLOW_LOCAL_PRODUCTION_DATABASE=1` libera essa combinação e deve ser usada só com consciência do risco. A tabela `profiles` é acessada apenas pelo servidor. Consulte [segurança de perfis e Pix](docs/seguranca-perfis-pix.md) para a ordem de implantação das migrações.
+
 O provisionamento de QA depende de uma definição revisável do esquema, incluindo funções, permissões e políticas RLS. Ainda não há migrações versionadas que permitam reconstruí-lo. Obtenha uma fonte de esquema aprovada, revise-a e prepare migrações e seed sintético antes de executar a suíte. Antes de habilitar os fluxos autenticados, comprove com duas contas de QA o isolamento entre usuários e o acesso legítimo por papel. Para recuperar QA, revogue as credenciais afetadas e recrie o projeto descartável por migrações e seed. Mantenha proteção de rede compatível com os destinos permitidos.
 
 ## Testes de interface com Microsoft Edge
