@@ -18,8 +18,9 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/app/components/ThemeProvider";
-import { formatLimitValue } from "@/lib/planLimits";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { usePixPlan } from "@/lib/usePixPlan";
+import CourseTranslationEditor, { writeCourseStudio } from "./CourseTranslationEditor";
 
 const CREATOR_THEMES = {
   "theme-classic": {
@@ -86,6 +87,7 @@ const ICON_OPTIONS = ["🎓", "📐", "🌿", "✍️", "📘", "💻", "🧪", 
 export default function CreatorCoursesStudioPage() {
   const { user, isLoaded } = useUser();
   const { theme } = useTheme();
+  const { t, locale } = useLanguage();
   const styles = CREATOR_THEMES[theme] || CREATOR_THEMES["theme-classic"];
 
   const userRole =
@@ -100,6 +102,17 @@ export default function CreatorCoursesStudioPage() {
   // Resolução centralizada do plano comercial e cotas de cursos
   const userPlan = usePixPlan(user?.id, userRole, planTier);
   const isOwner = userPlan.key === "owner";
+  const planLabel = t({
+    owner: "role_owner", institutional: "creator_school", creator_pro: "role_educator_pro",
+    student_pro: "role_student_pro", free: "role_explorer",
+  }[userPlan.key]);
+  const formatNumber = (value) => value.toLocaleString(locale);
+  const limit = userPlan.maxCourses === Infinity ? t("creator_unlimited") : formatNumber(userPlan.maxCourses);
+  const quota = { plan: planLabel, limit };
+  const categories = {
+    Exatas: "creator_exact", Linguagens: "creator_languages", "Biológicas": "creator_biology",
+    Humanas: "creator_humanities", Tecnologia: "creator_technology", "E-book Exclusivo": "creator_exclusive_book",
+  };
   const canPublishCourses = userPlan.canCreateCourses;
 
   const [courses, setCourses] = useState([]);
@@ -135,7 +148,6 @@ export default function CreatorCoursesStudioPage() {
 
   const loadCourses = useCallback(async () => {
     if (!user?.id) return;
-    setLoading(true);
 
     try {
       let query = supabase
@@ -156,27 +168,23 @@ export default function CreatorCoursesStudioPage() {
           : data.length;
         setMyCoursesCount(ownCount);
 
-        if (data.length > 0 && !selectedCourse) {
-          setSelectedCourse(data[0]);
-        }
+        if (data.length > 0) setSelectedCourse((current) => current ?? data[0]);
       }
     } finally {
       setLoading(false);
     }
-  }, [user?.id, isOwner, selectedCourse]);
+  }, [user?.id, isOwner]);
 
-  const loadLessonsForCourse = useCallback(async (courseId) => {
-    if (!courseId) {
-      setLessons([]);
-      return;
-    }
+  const loadLessonsForCourse = useCallback(async (courseId, signal) => {
 
     const { data, error } = await supabase
       .from("course_lessons")
       .select("*")
       .eq("course_id", courseId)
-      .order("lesson_order", { ascending: true });
+      .order("lesson_order", { ascending: true })
+      .abortSignal(signal);
 
+    if (signal.aborted) return;
     if (!error && data) {
       setLessons(data);
     } else {
@@ -192,7 +200,12 @@ export default function CreatorCoursesStudioPage() {
 
   useEffect(() => {
     if (selectedCourse?.id) {
-      loadLessonsForCourse(selectedCourse.id);
+      const controller = new AbortController();
+      const timer = setTimeout(() => loadLessonsForCourse(selectedCourse.id, controller.signal), 0);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
     }
   }, [selectedCourse?.id, loadLessonsForCourse]);
 
@@ -206,14 +219,14 @@ export default function CreatorCoursesStudioPage() {
 
     if (!canPublishCourses) {
       setFeedbackMsg(
-        "⚠️ Seu plano atual não permite publicar cursos. Faça upgrade para o Professor / Criador Pro."
+        "creator_cannot_publish"
       );
       return;
     }
 
     if (isCourseQuotaReached) {
       setFeedbackMsg(
-        `⚠️ Você atingiu o limite de ${userPlan.maxCourses} cursos do plano ${userPlan.label}. Faça upgrade para o plano Institucional para cursos ilimitados.`
+        "creator_quota"
       );
       return;
     }
@@ -222,10 +235,9 @@ export default function CreatorCoursesStudioPage() {
     setFeedbackMsg("");
 
     try {
-      const { data, error } = await supabase
-        .from("courses")
-        .insert({
-          creator_clerk_id: user.id,
+      const { data, error } = await writeCourseStudio({
+        action: "create_course",
+        input: {
           title: courseForm.title.trim(),
           description: courseForm.description.trim(),
           category: courseForm.category,
@@ -233,18 +245,17 @@ export default function CreatorCoursesStudioPage() {
           icon: courseForm.icon,
           workload_hours: Number(courseForm.workload_hours || 10),
           is_pro: Boolean(courseForm.is_pro),
-          is_published: true,
-        })
-        .select("*")
-        .single();
+        },
+      });
 
       if (error) {
         setFeedbackMsg(
-          `⚠️ Erro ao salvar curso: ${error.message}. Verifique se o SQL da tabela courses foi executado.`
+          "creator_course_error"
         );
       } else if (data) {
         setCourses((prev) => [data, ...prev]);
         setMyCoursesCount((prev) => prev + 1);
+        setLessons([]);
         setSelectedCourse(data);
         setCourseForm({
           title: "",
@@ -256,7 +267,7 @@ export default function CreatorCoursesStudioPage() {
           is_pro: false,
         });
         setFeedbackMsg(
-          "✅ Curso publicado com sucesso! Adicione agora as videoaulas e e-books ao lado."
+          "creator_course_saved"
         );
       }
     } finally {
@@ -274,10 +285,10 @@ export default function CreatorCoursesStudioPage() {
 
     try {
       const nextOrder = lessons.length + 1;
-      const { data, error } = await supabase
-        .from("course_lessons")
-        .insert({
-          course_id: selectedCourse.id,
+      const { data, error } = await writeCourseStudio({
+        action: "create_lesson",
+        courseId: selectedCourse.id,
+        input: {
           lesson_order: nextOrder,
           title: lessonForm.title.trim(),
           summary: lessonForm.summary.trim(),
@@ -287,12 +298,11 @@ export default function CreatorCoursesStudioPage() {
           material_url: lessonForm.material_url.trim() || null,
           duration_minutes: Number(lessonForm.duration_minutes || 15),
           is_free_preview: Boolean(lessonForm.is_free_preview),
-        })
-        .select("*")
-        .single();
+        },
+      });
 
       if (error) {
-        setFeedbackMsg(`⚠️ Erro ao adicionar aula: ${error.message}`);
+        setFeedbackMsg("creator_lesson_error");
       } else if (data) {
         setLessons((prev) => [...prev, data]);
         setLessonForm({
@@ -304,7 +314,7 @@ export default function CreatorCoursesStudioPage() {
           duration_minutes: 15,
           is_free_preview: false,
         });
-        setFeedbackMsg("✅ Aula e material adicionados à trilha do curso!");
+        setFeedbackMsg("creator_lesson_saved");
       }
     } finally {
       setSavingLesson(false);
@@ -313,8 +323,12 @@ export default function CreatorCoursesStudioPage() {
 
   // Excluir Aula
   const handleDeleteLesson = async (lessonId) => {
-    if (!window.confirm("Remover esta aula do curso?")) return;
-    await supabase.from("course_lessons").delete().eq("id", lessonId);
+    if (!window.confirm(t("creator_delete_lesson_confirm"))) return;
+    const { error } = await writeCourseStudio({ action: "delete_lesson", courseId: selectedCourse.id, lessonId });
+    if (error) {
+      setFeedbackMsg("creator_delete_lesson_error");
+      return;
+    }
     setLessons((prev) => prev.filter((l) => l.id !== lessonId));
   };
 
@@ -322,18 +336,23 @@ export default function CreatorCoursesStudioPage() {
   const handleDeleteCourse = async (courseId) => {
     if (
       !window.confirm(
-        "Excluir este curso e todas as suas videoaulas/materiais?"
+        t("creator_delete_course_confirm")
       )
     )
       return;
 
     const target = courses.find((c) => c.id === courseId);
-    await supabase.from("courses").delete().eq("id", courseId);
+    const { error } = await writeCourseStudio({ action: "delete_course", courseId });
+    if (error) {
+      setFeedbackMsg("creator_delete_course_error");
+      return;
+    }
     const remaining = courses.filter((c) => c.id !== courseId);
     setCourses(remaining);
     if (target?.creator_clerk_id === user?.id) {
       setMyCoursesCount((prev) => Math.max(0, prev - 1));
     }
+    setLessons([]);
     setSelectedCourse(remaining[0] || null);
   };
 
@@ -347,29 +366,26 @@ export default function CreatorCoursesStudioPage() {
         >
           <span className="text-5xl block">🚀</span>
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-500 text-[11px] font-black">
-            Plano Atual: {userPlan.label}
+            {t("creator_current", { plan: planLabel })}
           </div>
           <h1 className="text-2xl font-black">
-            Estúdio Exclusivo para Educadores
+            {t("creator_restricted")}
           </h1>
           <p className="text-xs md:text-sm opacity-75 leading-relaxed">
-            Para publicar seus próprios cursos em videoaulas, apostilas e
-            e-books em PDF na plataforma MenteAfiada, ative o perfil{" "}
-            <strong>Professor / Criador Pro</strong> ou{" "}
-            <strong>Institucional</strong>.
+            {t("creator_restricted_help")}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <Link
               href="/planos"
               className={`flex-1 py-3.5 rounded-2xl text-xs font-extrabold ${styles.btnPrimary}`}
             >
-              💎 Conhecer Plano Educador Pro
+              {t("creator_upgrade")}
             </Link>
             <Link
               href="/dashboard/courses"
               className={`flex-1 py-3.5 rounded-2xl text-xs font-bold ${styles.btnSecondary}`}
             >
-              Ver Cursos como Aluno
+              {t("creator_student_view")}
             </Link>
           </div>
         </div>
@@ -393,20 +409,17 @@ export default function CreatorCoursesStudioPage() {
               <span
                 className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-black uppercase tracking-widest ${styles.badge}`}
               >
-                <span>🎬</span> ESTÚDIO DE CURSOS, VIDEOAULAS & E-BOOKS
+                <span>🎬</span> {t("creator_eyebrow")}
               </span>
               <span className="px-3 py-1 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-500 border border-emerald-500/25">
-                {userPlan.label} • Cursos: {myCoursesCount} /{" "}
-                {formatLimitValue(userPlan.maxCourses)}
+                {t("creator_usage", { ...quota, count: formatNumber(myCoursesCount) })}
               </span>
             </div>
             <h1 className="text-3xl md:text-4xl font-black tracking-tight">
-              Publicar & Gerenciar Conteúdos
+              {t("creator_title")}
             </h1>
             <p className="text-xs md:text-sm opacity-75 max-w-2xl">
-              Estruture trilhas com videoaulas, apostilas em PDF e e-books. Tudo
-              o que você publicar aqui aparece automaticamente no catálogo dos
-              alunos.
+              {t("creator_intro")}
             </p>
           </div>
 
@@ -415,20 +428,20 @@ export default function CreatorCoursesStudioPage() {
               href="/dashboard/quizzes"
               className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${styles.btnSecondary}`}
             >
-              📝 Gerenciar Quizzes
+              {t("creator_quizzes")}
             </Link>
             <Link
               href="/dashboard/courses"
               className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${styles.btnPrimary}`}
             >
-              🎓 Ver Vitrine dos Alunos ↗
+              {t("creator_showcase")}
             </Link>
           </div>
         </section>
 
         {feedbackMsg && (
           <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-500">
-            {feedbackMsg}
+            {t(feedbackMsg, quota)}
           </div>
         )}
 
@@ -442,36 +455,35 @@ export default function CreatorCoursesStudioPage() {
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-black flex items-center gap-2">
-                  <span>➕</span> Novo Curso ou E-book
+                  <span>➕</span> {t("creator_new")}
                 </h2>
                 <span className="text-[11px] font-bold opacity-70">
-                  {myCoursesCount}/{formatLimitValue(userPlan.maxCourses)}
+                  {formatNumber(myCoursesCount)}/{limit}
                 </span>
               </div>
 
               {isCourseQuotaReached && (
                 <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/35 space-y-2">
                   <p className="text-xs font-bold text-amber-600 dark:text-amber-300">
-                    🔒 Você atingiu o limite de {userPlan.maxCourses} cursos do
-                    plano {userPlan.label}.
+                    {t("creator_quota", quota)}
                   </p>
                   <Link
                     href="/planos"
                     className="inline-block px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs"
                   >
-                    Migrar para Institucional (Ilimitado) →
+                    {t("creator_upgrade_school")}
                   </Link>
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-extrabold mb-1">
-                  Título do Curso / Material *
+                  {t("creator_course_title")}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex.: Dominando Matemática para Concursos"
+                  placeholder={t("creator_course_example")}
                   value={courseForm.title}
                   onChange={(e) =>
                     setCourseForm({ ...courseForm, title: e.target.value })
@@ -482,11 +494,11 @@ export default function CreatorCoursesStudioPage() {
 
               <div>
                 <label className="block text-xs font-extrabold mb-1">
-                  Descrição e Objetivos
+                  {t("creator_description")}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Descreva o que o aluno aprenderá neste curso ou e-book..."
+                  placeholder={t("creator_description_example")}
                   value={courseForm.description}
                   onChange={(e) =>
                     setCourseForm({
@@ -501,7 +513,7 @@ export default function CreatorCoursesStudioPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Categoria
+                    {t("creator_category")}
                   </label>
                   <select
                     value={courseForm.category}
@@ -510,18 +522,18 @@ export default function CreatorCoursesStudioPage() {
                     }
                     className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none ${styles.input}`}
                   >
-                    <option value="Exatas">Exatas</option>
-                    <option value="Linguagens">Linguagens</option>
-                    <option value="Biológicas">Biológicas</option>
-                    <option value="Humanas">Humanas</option>
-                    <option value="Tecnologia">Tecnologia</option>
-                    <option value="E-book Exclusivo">E-book Exclusivo</option>
+                    <option value="Exatas">{t("creator_exact")}</option>
+                    <option value="Linguagens">{t("creator_languages")}</option>
+                    <option value="Biológicas">{t("creator_biology")}</option>
+                    <option value="Humanas">{t("creator_humanities")}</option>
+                    <option value="Tecnologia">{t("creator_technology")}</option>
+                    <option value="E-book Exclusivo">{t("creator_exclusive_book")}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Carga Horária (h)
+                    {t("creator_hours")}
                   </label>
                   <input
                     type="number"
@@ -542,7 +554,7 @@ export default function CreatorCoursesStudioPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Formato Principal
+                    {t("creator_format")}
                   </label>
                   <select
                     value={courseForm.format}
@@ -551,19 +563,15 @@ export default function CreatorCoursesStudioPage() {
                     }
                     className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none ${styles.input}`}
                   >
-                    <option value="Videoaulas + E-book PDF">
-                      Videoaulas + E-book PDF
-                    </option>
-                    <option value="Curso em Vídeo">Curso em Vídeo</option>
-                    <option value="E-book PDF + Simulados">
-                      E-book PDF + Simulados
-                    </option>
+                    <option value="Videoaulas + E-book PDF">{t("courses_format_default")}</option>
+                    <option value="Curso em Vídeo">{t("creator_video")}</option>
+                    <option value="E-book PDF + Simulados">{t("creator_practice")}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Nível de Acesso
+                    {t("creator_access")}
                   </label>
                   <select
                     value={courseForm.is_pro ? "pro" : "free"}
@@ -575,15 +583,15 @@ export default function CreatorCoursesStudioPage() {
                     }
                     className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none ${styles.input}`}
                   >
-                    <option value="free">🌱 Gratuito (Aberto)</option>
-                    <option value="pro">💎 Exclusivo Aluno Pro</option>
+                    <option value="free">{t("creator_free")}</option>
+                    <option value="pro">{t("creator_pro")}</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-extrabold mb-1.5">
-                  Ícone de Destaque
+                  {t("creator_icon")}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {ICON_OPTIONS.map((ic) => (
@@ -608,22 +616,21 @@ export default function CreatorCoursesStudioPage() {
                 disabled={creatingCourse || isCourseQuotaReached}
                 className={`w-full py-3.5 rounded-2xl text-xs font-extrabold transition cursor-pointer disabled:opacity-50 ${styles.btnPrimary}`}
               >
-                {creatingCourse ? "Publicando Curso..." : "Publicar Curso Agora"}
+                {creatingCourse ? t("creator_publishing") : t("creator_publish")}
               </button>
             </form>
 
             {/* Lista de Cursos Publicados */}
             <div className={`border rounded-3xl p-6 space-y-4 ${styles.card}`}>
               <h3 className="text-base font-black">
-                📚 Cursos Publicados ({courses.length})
+                {t("creator_published", { count: formatNumber(courses.length) })}
               </h3>
 
               {loading ? (
-                <p className="text-xs opacity-65">Carregando cursos...</p>
+                <p className="text-xs opacity-65">{t("creator_loading")}</p>
               ) : courses.length === 0 ? (
                 <p className="text-xs opacity-65">
-                  Nenhum curso criado no banco ainda. Use o formulário acima
-                  para criar o primeiro!
+                  {t("creator_empty")}
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -632,7 +639,11 @@ export default function CreatorCoursesStudioPage() {
                     return (
                       <div
                         key={c.id}
-                        onClick={() => setSelectedCourse(c)}
+                        onClick={() => {
+                          if (isSelected) return;
+                          setLessons([]);
+                          setSelectedCourse(c);
+                        }}
                         className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition ${
                           isSelected
                             ? "border-indigo-500 bg-indigo-500/15"
@@ -646,8 +657,8 @@ export default function CreatorCoursesStudioPage() {
                               {c.title}
                             </p>
                             <span className="text-[10px] opacity-70 block">
-                              {c.category} • {c.workload_hours}h •{" "}
-                              {c.is_pro ? "💎 Aluno Pro" : "🌱 Gratuito"}
+                              {categories[c.category] ? t(categories[c.category]) : c.category} • {c.workload_hours}h •{" "}
+                              {c.is_pro ? t("courses_student_pro") : t("courses_free")}
                             </span>
                           </div>
                         </div>
@@ -659,7 +670,7 @@ export default function CreatorCoursesStudioPage() {
                             handleDeleteCourse(c.id);
                           }}
                           className="text-xs text-rose-500 hover:bg-rose-500/10 p-1.5 rounded-lg cursor-pointer"
-                          title="Excluir curso"
+                          title={t("creator_delete_course")}
                         >
                           🗑️
                         </button>
@@ -679,16 +690,19 @@ export default function CreatorCoursesStudioPage() {
               >
                 <span className="text-4xl block">👈</span>
                 <h2 className="text-lg font-black">
-                  Crie ou selecione um curso ao lado
+                  {t("creator_choose")}
                 </h2>
                 <p className="text-xs opacity-70 max-w-md mx-auto">
-                  Após criar um curso, você poderá adicionar aqui as videoaulas
-                  (YouTube, Vimeo ou MP4) e os links de download dos e-books e
-                  apostilas em PDF.
+                  {t("creator_choose_help")}
                 </p>
               </div>
             ) : (
               <>
+                {/* Editor de traduções do conteúdo: liga após a migração course_translations. */}
+                {process.env.NEXT_PUBLIC_COURSE_TRANSLATIONS_ENABLED === "1" &&
+                  selectedCourse.creator_clerk_id === user?.id && (
+                  <CourseTranslationEditor key={selectedCourse.id} course={selectedCourse} lessons={lessons} />
+                )}
                 <form
                   onSubmit={handleAddLesson}
                   className={`border rounded-3xl p-6 space-y-4 ${styles.card}`}
@@ -696,7 +710,7 @@ export default function CreatorCoursesStudioPage() {
                   <div className="flex items-center justify-between border-b border-inherit pb-3">
                     <div>
                       <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500">
-                        ESTRUTURANDO CONTEÚDO DE:
+                        {t("creator_editing")}
                       </span>
                       <h2 className="text-lg font-black">
                         {selectedCourse.icon} {selectedCourse.title}
@@ -706,19 +720,19 @@ export default function CreatorCoursesStudioPage() {
                       href={`/dashboard/courses/${selectedCourse.id}`}
                       className="text-xs font-bold text-emerald-500 hover:underline"
                     >
-                      Pré-visualizar Player ↗
+                      {t("creator_preview")}
                     </Link>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-extrabold mb-1">
-                        Título da Aula / Módulo *
+                        {t("creator_lesson_title")}
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="Ex.: Aula 01 - Fundamentos e Exercícios Resolvidos"
+                        placeholder={t("creator_lesson_example")}
                         value={lessonForm.title}
                         onChange={(e) =>
                           setLessonForm({
@@ -732,7 +746,7 @@ export default function CreatorCoursesStudioPage() {
 
                     <div>
                       <label className="block text-xs font-extrabold mb-1">
-                        Duração (min)
+                        {t("creator_duration")}
                       </label>
                       <input
                         type="number"
@@ -752,7 +766,7 @@ export default function CreatorCoursesStudioPage() {
 
                   <div>
                     <label className="block text-xs font-extrabold mb-1">
-                      Link da Videoaula (YouTube, Vimeo ou MP4 direto)
+                      {t("creator_video_link")}
                     </label>
                     <input
                       type="url"
@@ -771,11 +785,11 @@ export default function CreatorCoursesStudioPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-extrabold mb-1">
-                        Título do E-book / Apostila PDF
+                        {t("creator_material_title")}
                       </label>
                       <input
                         type="text"
-                        placeholder="Ex.: E-book Resumo Esquematizado (PDF)"
+                        placeholder={t("creator_material_example")}
                         value={lessonForm.material_title}
                         onChange={(e) =>
                           setLessonForm({
@@ -789,7 +803,7 @@ export default function CreatorCoursesStudioPage() {
 
                     <div>
                       <label className="block text-xs font-extrabold mb-1">
-                        Link do Arquivo PDF / Google Drive
+                        {t("creator_pdf_link")}
                       </label>
                       <input
                         type="url"
@@ -808,11 +822,11 @@ export default function CreatorCoursesStudioPage() {
 
                   <div>
                     <label className="block text-xs font-extrabold mb-1">
-                      Resumo / Notas de Estudo da Aula
+                      {t("creator_summary")}
                     </label>
                     <textarea
                       rows={2}
-                      placeholder="Orientações de estudo ou resumo complementar..."
+                      placeholder={t("creator_summary_example")}
                       value={lessonForm.summary}
                       onChange={(e) =>
                         setLessonForm({
@@ -837,7 +851,7 @@ export default function CreatorCoursesStudioPage() {
                         }
                         className="rounded"
                       />
-                      <span>Liberar como aula demonstrativa gratuita</span>
+                      <span>{t("creator_free_preview")}</span>
                     </label>
 
                     <button
@@ -846,8 +860,8 @@ export default function CreatorCoursesStudioPage() {
                       className={`px-6 py-3 rounded-2xl text-xs font-extrabold cursor-pointer disabled:opacity-50 ${styles.btnPrimary}`}
                     >
                       {savingLesson
-                        ? "Salvando..."
-                        : "+ Adicionar Aula & Material"}
+                        ? t("courses_saving")
+                        : t("creator_add_lesson")}
                     </button>
                   </div>
                 </form>
@@ -855,13 +869,12 @@ export default function CreatorCoursesStudioPage() {
                 {/* Lista de Aulas Cadastradas no Curso */}
                 <div className={`border rounded-3xl p-6 space-y-4 ${styles.card}`}>
                   <h3 className="text-base font-black">
-                    🎬 Grade de Aulas & E-books ({lessons.length})
+                    {t("creator_syllabus", { count: formatNumber(lessons.length) })}
                   </h3>
 
                   {lessons.length === 0 ? (
                     <p className="text-xs opacity-65">
-                      Nenhuma aula cadastrada neste curso ainda. Preencha o
-                      formulário acima para adicionar a Aula 01.
+                      {t("creator_no_lessons")}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -873,14 +886,14 @@ export default function CreatorCoursesStudioPage() {
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-500 text-[10px] font-black">
-                                AULA {index + 1}
+                                {t("creator_lesson_number", { count: formatNumber(index + 1) })}
                               </span>
                               <span className="text-xs font-extrabold">
                                 {lesson.title}
                               </span>
                               {lesson.is_free_preview && (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[10px] font-bold">
-                                  Degustação Grátis
+                                  {t("creator_sample")}
                                 </span>
                               )}
                             </div>
@@ -895,12 +908,12 @@ export default function CreatorCoursesStudioPage() {
                               <span>⏱️ {lesson.duration_minutes} min</span>
                               {lesson.video_url && (
                                 <span className="text-purple-500">
-                                  🎥 Vídeo vinculado
+                                  {t("creator_linked_video")}
                                 </span>
                               )}
                               {lesson.material_url && (
                                 <span className="text-amber-500">
-                                  📘 {lesson.material_title || "PDF anexado"}
+                                  📘 {lesson.material_title || t("creator_pdf_attached")}
                                 </span>
                               )}
                             </div>
@@ -910,7 +923,7 @@ export default function CreatorCoursesStudioPage() {
                             type="button"
                             onClick={() => handleDeleteLesson(lesson.id)}
                             className="text-xs text-rose-500 hover:bg-rose-500/10 p-2 rounded-xl cursor-pointer"
-                            title="Remover aula"
+                            title={t("creator_delete_lesson")}
                           >
                             🗑️
                           </button>

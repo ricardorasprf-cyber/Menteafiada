@@ -3,6 +3,7 @@ import { plansCopy } from "./plansCopy.js";
 import { hostCopy } from "./hostCopy.js";
 import { coursesCopy } from "./coursesCopy.js";
 import { managerCopy } from "./managerCopy.js";
+import { creatorCopy } from "./creatorCopy.js";
 import { profileCopy } from "./profileCopy.js";
 
 export const LANGUAGES = [
@@ -19,6 +20,7 @@ export const interfaceCopy = {
   ...hostCopy,
   ...coursesCopy,
   ...managerCopy,
+  ...creatorCopy,
   ...profileCopy,
   language_menu: ["Selecionar idioma", "Select language", "Elegir idioma", "Choisir la langue"],
   home_nav: ["Início", "Home", "Inicio", "Accueil"],
