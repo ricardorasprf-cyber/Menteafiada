@@ -21,6 +21,7 @@ import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { arenaSeasonCode } from "@/lib/arenaEngine";
 
 const PRE_OPEN_MINUTES = 5; // Janela exclusiva de 5 minutos antes do início oficial
 const ARENA_TIME_ZONE = "America/Sao_Paulo";
@@ -109,9 +110,12 @@ export default function ArenaDashboardPage() {
   const styles =
     ARENA_DASHBOARD_STYLES[theme] || ARENA_DASHBOARD_STYLES["theme-classic"];
 
+  const currentSeasonCode = arenaSeasonCode();
   const [activeSeason, setActiveSeason] = useState({
-    code: "2026-11",
+    code: currentSeasonCode,
   });
+  const [seasons, setSeasons] = useState([]);
+  const [selectedSeason, setSelectedSeason] = useState(currentSeasonCode);
   const [userStats, setUserStats] = useState({
     monthlyScore: 0,
     battlesCount: 0,
@@ -121,6 +125,26 @@ export default function ArenaDashboardPage() {
   });
   const [leaderboard, setLeaderboard] = useState([]);
   const [battleHistory, setBattleHistory] = useState([]);
+  const seasonHistory = battleHistory.filter(
+    (b) => b.participated_at && arenaSeasonCode(new Date(b.participated_at)) === selectedSeason
+  );
+
+  // Top 10 da temporada escolhida (a atual ou uma arquivada)
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("arena_monthly_rankings")
+      .select("clerk_id, player_name, monthly_score, last_battle_at")
+      .eq("season_code", selectedSeason)
+      .order("monthly_score", { ascending: false })
+      .limit(10)
+      .then(({ data }) => {
+        if (!cancelled) setLeaderboard(data || []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSeason]);
   const [loading, setLoading] = useState(true);
 
   const [activeRooms, setActiveRooms] = useState([]);
@@ -142,9 +166,6 @@ export default function ArenaDashboardPage() {
     const agora = new Date();
     const proximasBatalhas = [];
 
-    const salaAoVivo = salasAbertas.find(
-      (s) => s.status === "waiting" || s.status === "in_progress"
-    );
 
     let diaOffset = 0;
     let proximaDataAlvo = null;
@@ -177,8 +198,7 @@ export default function ArenaDashboardPage() {
               Math.abs(dataInicioBatalha.getTime() - created.getTime()) /
               (1000 * 60);
             return diffMin <= 20;
-          }) ||
-          (estaNaJanela5Min || jaPassouDoInicio ? salaAoVivo : null);
+          }) || null;
 
         if (dataFimEstimado > agora) {
           if (!proximaDataAlvo) {
@@ -246,22 +266,24 @@ export default function ArenaDashboardPage() {
       setActiveRooms(listaSalas);
       calcularProximosHorarios(listaSalas);
 
-      const { data: seasonData } = await supabase
+      // Cada mês tem a sua temporada; as anteriores ficam arquivadas para consulta.
+      const { data: seasonRows } = await supabase
         .from("arena_seasons")
         .select("season_code, title, rewards_description")
-        .eq("is_active", true)
-        .order("starts_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const seasonCode = seasonData?.season_code || "2026-11";
-      if (seasonData) {
-        setActiveSeason({
-          code: seasonData.season_code,
-          title: seasonData.title,
-          rewards: seasonData.rewards_description,
-        });
-      }
+        .order("season_code", { ascending: false });
+      const seasonList = seasonRows || [];
+      const seasonCode = arenaSeasonCode();
+      const seasonData = seasonList.find((s) => s.season_code === seasonCode);
+      setSeasons(
+        seasonList.some((s) => s.season_code === seasonCode)
+          ? seasonList
+          : [{ season_code: seasonCode }, ...seasonList]
+      );
+      setActiveSeason({
+        code: seasonCode,
+        title: seasonData?.title,
+        rewards: seasonData?.rewards_description,
+      });
 
       const { data: rankingData } = await supabase
         .from("arena_monthly_rankings")
@@ -271,7 +293,6 @@ export default function ArenaDashboardPage() {
         .limit(10);
 
       const topRank = rankingData || [];
-      setLeaderboard(topRank);
 
       if (userId) {
         const userRankIndex = topRank.findIndex((r) => r.clerk_id === userId);
@@ -738,9 +759,20 @@ export default function ArenaDashboardPage() {
               <h2 className="text-base font-extrabold flex items-center gap-2">
                 <span>🏆</span> {t("arena_season_top10")}
               </h2>
-              <span className="text-[11px] font-semibold opacity-60">
-                {t("arena_updated_live")}
-              </span>
+              <select
+                aria-label={t("arena_season_select")}
+                value={selectedSeason}
+                onChange={(e) => setSelectedSeason(e.target.value)}
+                className="text-[11px] font-semibold rounded-lg border px-2 py-1 bg-transparent"
+              >
+                {seasons.map((s) => (
+                  <option key={s.season_code} value={s.season_code}>
+                    {s.season_code === currentSeasonCode
+                      ? t("arena_season_current", { season: s.season_code })
+                      : t("arena_season", { season: s.season_code })}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {leaderboard.length === 0 ? (
@@ -792,11 +824,11 @@ export default function ArenaDashboardPage() {
                 <span>📜</span> {t("arena_history")}
               </h2>
               <span className="text-[11px] font-semibold opacity-60">
-                {t("arena_history_count", { count: formatNumber(battleHistory.length) })}
+                {t("arena_history_count", { count: formatNumber(seasonHistory.length) })}
               </span>
             </div>
 
-            {battleHistory.length === 0 ? (
+            {seasonHistory.length === 0 ? (
               <div className="py-12 text-center space-y-2">
                 <span className="text-4xl block">⚔️</span>
                 <p className="text-xs font-bold opacity-75">
@@ -821,7 +853,7 @@ export default function ArenaDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {battleHistory.map((b) => (
+                    {seasonHistory.map((b) => (
                       <tr
                         key={b.id}
                         className={`border-b transition ${styles.tableRow}`}
