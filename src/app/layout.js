@@ -50,7 +50,7 @@ export default function RootLayout({ children }) {
       proxyUrl={clerkProxyUrl}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
-      signInFallbackRedirectUrl="/dashboard/courses"
+      signInFallbackRedirectUrl="/"
       signUpFallbackRedirectUrl="/completar-perfil"
     >
       <html lang="pt-BR" className="theme-classic" suppressHydrationWarning>
