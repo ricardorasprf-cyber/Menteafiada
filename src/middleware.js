@@ -20,6 +20,7 @@ const isPublicRoute = createRouteMatcher([
   "/arena(.*)",
   "/game/play(.*)",
   "/api/game(.*)",
+  "/api/arena(.*)",
   "/api/quizzes/official(.*)",
   "/api/webhooks/clerk(.*)",
   "/api/analytics/visits(.*)",
