@@ -131,3 +131,18 @@ test("abertura: conversa nova pede 1ª mensagem; conversa antiga pede retomada",
   assert.doesNotMatch(mesmaConversa, /O que o Mente Afiada oferece/);
   assert.match(mesmaConversa, /^Escreva uma mensagem de retomada/);
 });
+
+test("backup diário: CSV completo, ordenado por estrelas e protegido contra fórmula", () => {
+  const csv = C.backupCsv({
+    a: { phone: "5521900000001", org: "Escola A", score: 3, status: "prospect" },
+    b: { phone: "5521900000002", org: "=Escola B", score: 5, status: "conversando", firstContactAt: Date.UTC(2026, 11, 7, 12), messages: [{ id: "1", dir: "out", text: "Oi" }, { id: "2", dir: "in", text: "Olá; tudo bem?" }] },
+  });
+  const lines = csv.split("\r\n");
+  assert.equal(lines[0], C.BACKUP_FIELDS.join(";"));
+  assert.match(lines[1], /^5521900000002;'=Escola B;/);
+  assert.match(lines[1], /2026-12-07T12:00:00\.000Z/);
+  assert.match(lines[1], /;2;"Recebida: Olá; tudo bem\?"$/);
+  assert.match(lines[2], /^5521900000001;Escola A;/);
+  assert.match(C.localDay(new Date(2026, 0, 5, 10).getTime()), /^2026-01-05$/);
+  assert.equal(C.DEFAULT_SETTINGS.dailyBackup, true);
+});

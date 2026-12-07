@@ -25,6 +25,8 @@ const isPublicRoute = createRouteMatcher([
   "/api/webhooks/clerk(.*)",
   "/api/analytics/visits(.*)",
   "/api/cron/(.*)",
+  // Extensão Copiloto de Conversa: autenticada pelo OUTREACH_SYNC_TOKEN dentro da rota.
+  "/api/outreach/sync",
   // Arquivos para buscadores e redes sociais (sem isso o Clerk manda o robô para o login).
   "/robots.txt",
   "/sitemap.xml",

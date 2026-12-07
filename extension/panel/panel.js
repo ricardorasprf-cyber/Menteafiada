@@ -21,7 +21,7 @@ function el(tag, attrs = {}, ...children) {
 }
 
 async function loadState() {
-  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log"]);
+  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log", "syncStatus", "lastBackup"]);
   const session = await chrome.storage.session.get(["current", "busy"]);
   const saved = local.settings || {};
   state = {
@@ -31,6 +31,8 @@ async function loadState() {
     log: local.log || [],
     current: session.current || null,
     busy: session.busy || null,
+    syncStatus: local.syncStatus || null,
+    lastBackup: local.lastBackup || null,
   };
   render();
 }
@@ -38,7 +40,7 @@ async function loadState() {
 async function saveContact(phone, patch) {
   const { contacts = {} } = await chrome.storage.local.get("contacts");
   if (!contacts[phone]) return;
-  contacts[phone] = { ...contacts[phone], ...patch };
+  contacts[phone] = { ...contacts[phone], ...patch, rev: (contacts[phone].rev || 0) + 1 };
   await chrome.storage.local.set({ contacts });
 }
 
@@ -137,9 +139,28 @@ function renderLog() {
   }));
 }
 
+function renderSyncInfo() {
+  const st = state.syncStatus;
+  $("syncInfo").textContent = !st ? "Ainda não sincronizado."
+    : st.ok ? `Sincronizado em ${when(st.at)}: ${st.pushed} enviados, ${st.added} prospects novos do site.`
+      : `Falha em ${when(st.at)}: ${st.error}`;
+}
+
+function renderBackupInfo() {
+  const b = state.lastBackup;
+  $("backupInfo").textContent = !b ? "Nenhum backup ainda."
+    : b.ok ? `Último backup em ${when(b.at)}: ${b.count} contatos (contatos-${b.day}.csv).`
+      : `Backup falhou em ${when(b.at)}: ${b.error}`;
+}
+
 function renderSettings() {
+  renderSyncInfo();
+  renderBackupInfo();
   const s = state.settings;
   if (document.activeElement?.closest?.("#tab-settings")) return;
+  $("siteUrl").value = s.siteUrl || "";
+  $("syncToken").value = s.syncToken || "";
+  $("dailyBackup").checked = s.dailyBackup !== false;
   $("provider").value = s.provider;
   $("attendant").value = s.attendant;
   $("perContactPerHour").value = s.limits.perContactPerHour;
@@ -222,16 +243,18 @@ function init() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
-  $("importCsv").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const rows = C.parseCsv(await file.text());
-    const { contacts = {} } = await chrome.storage.local.get("contacts");
-    const result = C.importProspects(contacts, rows);
-    await chrome.storage.local.set({ contacts: result.contacts });
-    e.target.value = "";
-    alertMsg(`Importados: ${result.added} novos, ${result.updated} atualizados, ${result.skipped} sem telefone válido.`);
+  $("syncNow").addEventListener("click", async () => {
+    $("syncInfo").textContent = "Sincronizando…";
+    const r = await send({ type: "sync-now" });
+    if (!r?.ok) alertMsg(r?.error || "Falha na sincronização.");
   });
+
+  $("backupNow").addEventListener("click", async () => {
+    $("backupInfo").textContent = "Salvando…";
+    const r = await send({ type: "backup-now" });
+    if (!r?.ok) alertMsg(r?.error || "Falha no backup.");
+  });
+  $("dailyBackup").addEventListener("change", () => saveSettings({ dailyBackup: $("dailyBackup").checked }));
 
   $("resetScript").addEventListener("click", () => { $("script").value = C.DEFAULT_SCRIPT; });
   $("saveSettings").addEventListener("click", async () => {
@@ -244,6 +267,8 @@ function init() {
     }
     const num = (id, fallback) => Number($(id).value) || fallback;
     await saveSettings({
+      siteUrl: $("siteUrl").value.trim().replace(/\/+$/, ""),
+      syncToken: $("syncToken").value.trim(),
       provider: $("provider").value,
       attendant: $("attendant").value.trim() || "a equipe",
       script: $("script").value.trim() || C.DEFAULT_SCRIPT,

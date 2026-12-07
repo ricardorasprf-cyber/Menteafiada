@@ -2,28 +2,54 @@
   "manifest_version": 3,
   "name": "Mente Afiada – Copiloto de Conversa",
   "short_name": "Copiloto MA",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Painel ao lado do WhatsApp Web: guarda as conversas por número, pede respostas à IA escolhida e organiza os próximos contatos.",
   "minimum_chrome_version": "116",
-  "action": { "default_title": "Copiloto de Conversa" },
-  "side_panel": { "default_path": "panel/panel.html" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["storage", "sidePanel", "tabs"],
+  "action": {
+    "default_title": "Copiloto de Conversa"
+  },
+  "side_panel": {
+    "default_path": "panel/panel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "tabs",
+    "alarms",
+    "downloads"
+  ],
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://chatgpt.com/*",
     "https://gemini.google.com/*",
-    "https://claude.ai/*"
+    "https://claude.ai/*",
+    "https://menteafiada.net/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://web.whatsapp.com/*"],
-      "js": ["lib/core.js", "content/whatsapp.js"],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "lib/core.js",
+        "content/whatsapp.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://claude.ai/*"],
-      "js": ["content/ai.js"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "content/ai.js"
+      ],
       "run_at": "document_idle"
     }
   ]

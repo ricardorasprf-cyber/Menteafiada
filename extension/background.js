@@ -36,7 +36,18 @@ function update(mutator) {
   return run;
 }
 
-const addLog = (state, phone, text) => state.log.push({ at: Date.now(), phone, text });
+// Registro local (aba Registro) e evento do contato, que vai para o painel do proprietário na sincronização.
+function addLog(state, phone, text, kind = "note") {
+  const at = Date.now();
+  state.log.push({ at, phone, text });
+  const contact = state.contacts[phone];
+  if (contact) {
+    contact.events = [...(contact.events || []), { kind, text, at }].slice(-50);
+    touch(contact);
+  }
+}
+// Marca o contato como alterado desde a última sincronização.
+const touch = (contact) => { contact.rev = (contact.rev || 0) + 1; scheduleSync(); };
 
 // ---------- WhatsApp ----------
 let waTabId = null;
@@ -73,9 +84,13 @@ async function onChat(message, tabId) {
     const incoming = added.filter((m) => m.dir === "in");
     const outgoing = added.filter((m) => m.dir === "out");
     if (outgoing.length && !contact.firstContactAt) contact.firstContactAt = now;
+    // Mensagens lidas juntas: a ordem da conversa decide quem falou por último.
+    const lastIsIn = added.at(-1)?.dir === "in";
+    if (outgoing.length) contact.lastOutgoingAt = lastIsIn ? now - 1 : now;
+    if (added.length || !state.contacts[phone]) touch(contact);
     if (outgoing.length && contact.status === "prospect") contact.status = "contatado";
     if (incoming.length) {
-      contact.lastIncomingAt = now;
+      contact.lastIncomingAt = lastIsIn ? now : now - 1;
       contact.nextFollowUpAt = null;
       contact.followUps = 0;
       if (["prospect", "contatado", "sem_resposta"].includes(contact.status)) contact.status = "conversando";
@@ -84,7 +99,7 @@ async function onChat(message, tabId) {
         contact.status = "nao_quer";
         contact.auto = false;
         delete state.pending[phone];
-        addLog(state, phone, "Pediu para não receber mensagens: auto-envio desligado.");
+        addLog(state, phone, "Pediu para não receber mensagens: auto-envio desligado.", "opt_out");
       }
     } else if (outgoing.length && C.lastMessage(contact)?.dir === "out") {
       contact.nextFollowUpAt = C.nextFollowUpAt(contact, state.settings, now);
@@ -203,7 +218,9 @@ async function askAi(phone, purpose) {
       if (parsed.next) c.nextStep = parsed.next;
       if (parsed.status && !c.optOut && c.status !== "assinou") c.status = parsed.status;
       if (parsed.status === "nao_quer") { c.optOut = true; c.auto = false; }
-      if (parsed.status === "humano") addLog(state, phone, "A IA pediu sua decisão nesta conversa.");
+      touch(c);
+      if (parsed.status === "humano") addLog(state, phone, "A IA pediu sua decisão nesta conversa.", "handoff");
+      else addLog(state, phone, `Sugestão da IA (${provider.label}): ${parsed.text.slice(0, 300)}`, "ai_suggestion");
       state.pending[phone] = { ...parsed, at: Date.now(), provider: provider.label };
       const check = C.canAutoSend({ settings: state.settings, contact: c, sentLog: state.sentLog });
       // Se a IA marcou "não quer", manda só a despedida, nada além.
@@ -246,6 +263,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (message.state === "sent") {
           await update((s) => {
             s.sentLog.push({ phone: message.phone, at: Date.now(), auto: !!message.auto });
+            if (message.last) addLog(s, message.phone, message.auto ? "Resposta enviada automaticamente." : "Mensagem enviada por você.", message.auto ? "auto_send" : "manual_send");
             if (message.last) delete s.pending[message.phone];
           });
         }
@@ -267,6 +285,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, name: await chatName(message.phone), text: message.text });
         return { ok: true };
       }
+      case "sync-now":
+        return await sync();
+      case "backup-now":
+        return await backup(true);
       case "cancel-send":
         if (waTabId) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
         return { ok: true };
@@ -284,4 +306,92 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
   })().then(reply, (error) => reply({ ok: false, error: error.message }));
   return true;
+});
+
+// ---------- Sincronização com o site (painel do proprietário > Divulgação) ----------
+let syncTimer = null;
+function scheduleSync(delay = 15000) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => sync().catch(() => {}), delay);
+}
+
+let syncing = null;
+function sync() {
+  syncing ??= runSync().finally(() => { syncing = null; });
+  return syncing;
+}
+
+async function runSync() {
+  const { settings } = await load();
+  const base = String(settings.siteUrl || "").replace(/\/+$/, "");
+  if (!base || !settings.syncToken) return { ok: false, error: "Informe o endereço do site e o token em Ajustes." };
+  const headers = { Authorization: `Bearer ${settings.syncToken}`, "Content-Type": "application/json" };
+  const result = { ok: true, pushed: 0, added: 0, at: Date.now() };
+  try {
+    // 1) Envia o que mudou (até 50 contatos por vez).
+    const { contacts } = await load();
+    const dirty = Object.values(contacts)
+      .filter((c) => (c.rev || 0) > (c.syncedRev || 0) && /^\d+$/.test(c.phone))
+      .slice(0, 50);
+    if (dirty.length) {
+      const sentAt = Date.now();
+      const body = dirty.map((c) => ({ ...c, messages: (c.messages || []).slice(-200), events: c.events || [] }));
+      const res = await fetch(`${base}/api/outreach/sync`, { method: "POST", headers, body: JSON.stringify({ contacts: body }) });
+      if (!res.ok) throw new Error(res.status === 401 ? "Token recusado pelo site." : `Site respondeu ${res.status}.`);
+      const revs = Object.fromEntries(dirty.map((c) => [c.phone, c.rev || 0]));
+      await update((state) => {
+        for (const [phone, rev] of Object.entries(revs)) {
+          const c = state.contacts[phone];
+          if (!c) continue;
+          c.syncedRev = Math.max(c.syncedRev || 0, rev);
+          c.events = (c.events || []).filter((e) => e.at > sentAt);
+        }
+      });
+      result.pushed = dirty.length;
+    }
+    // 2) Traz o catálogo e a fila definidos no painel do proprietário.
+    const res = await fetch(`${base}/api/outreach/sync`, { headers });
+    if (!res.ok) throw new Error(res.status === 401 ? "Token recusado pelo site." : `Site respondeu ${res.status}.`);
+    const { catalog } = await res.json();
+    await update((state) => {
+      const merged = C.mergeCatalog(state.contacts, catalog);
+      state.contacts = merged.contacts;
+      result.added = merged.added;
+    });
+  } catch (error) {
+    Object.assign(result, { ok: false, error: error.message });
+  }
+  await chrome.storage.local.set({ syncStatus: result });
+  return result;
+}
+
+// Backup diário automático: um CSV por dia em Downloads/MenteAfiada (o do mesmo dia é substituído).
+async function backup(force = false) {
+  const { settings, contacts } = await load();
+  const { lastBackup } = await chrome.storage.local.get("lastBackup");
+  const day = C.localDay();
+  if (!force && (!settings.dailyBackup || lastBackup?.day === day)) return lastBackup || null;
+  const count = Object.keys(contacts).length;
+  const result = { day, at: Date.now(), count, ok: true };
+  try {
+    if (!count) throw new Error("Nenhum contato para salvar.");
+    const csv = "﻿" + C.backupCsv(contacts);
+    await chrome.downloads.download({
+      url: `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`,
+      filename: `MenteAfiada/contatos-${day}.csv`,
+      conflictAction: "overwrite",
+      saveAs: false,
+    });
+  } catch (error) {
+    Object.assign(result, { ok: false, error: error.message });
+  }
+  await chrome.storage.local.set({ lastBackup: result });
+  return result;
+}
+
+chrome.alarms?.create("outreach-sync", { periodInMinutes: 2 });
+chrome.alarms?.create("daily-backup", { delayInMinutes: 1, periodInMinutes: 60 });
+chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name === "outreach-sync") sync().catch(() => {});
+  if (alarm.name === "daily-backup") backup().catch(() => {});
 });

@@ -26,12 +26,25 @@ Depois de atualizar os arquivos, clique em **Recarregar** na página de extensõ
   - a IA marcou que a conversa precisa de você;
   - a pessoa pediu para parar. Nesse caso, a extensão também desliga o auto-envio do contato.
 - **Próximos.** A ordem segue a prioridade: contatos que precisam de você, contatos que responderam, retornos vencidos (2 e 5 dias depois, sem resposta) e até N prospects novos por dia.
-- **Contatos.** Funil por situação, busca e importação ou exportação em CSV, com cabeçalho `phone;name;org;segment;city;uf;site;source;notes;score`.
+- **Contatos.** Funil por situação, busca e exportação em CSV. O catálogo vem do site.
 - **Ajustes.** IA usada, roteiro, nome de quem acompanha a conversa, limites, horário e seletores. Corrija os seletores se o ChatGPT, o Gemini ou o Claude mudarem a página.
+
+## Sincronização com o site
+
+Em **Ajustes**, informe o endereço do site (`https://menteafiada.net`) e o token `OUTREACH_SYNC_TOKEN`. A cada 2 minutos, e logo depois de cada mudança, a extensão:
+
+- envia ao site as conversas, a situação e os eventos de cada contato alterado;
+- traz do site o catálogo de escolas, com as estrelas e os motivos da nota.
+
+O catálogo é importado e acompanhado no **painel do proprietário > Divulgação**. Lá ficam a fila de próximos contatos (por estrelas), os contatos já feitos e a conversa completa de cada escola.
+
+## Backup diário
+
+Uma vez por dia, a extensão salva automaticamente um CSV com todos os contatos em `Downloads/MenteAfiada/contatos-AAAA-MM-DD.csv`, com situação, datas, número de mensagens e a última mensagem. Se o backup rodar de novo no mesmo dia, o arquivo é substituído. Em **Ajustes** é possível desligar o backup ou salvar uma cópia na hora. Se o navegador estiver configurado para perguntar onde salvar cada download, ele vai perguntar também nesse caso.
 
 ## Dados e cuidados
 
-- **Onde ficam os dados:** as conversas ficam só neste navegador (`chrome.storage.local`). Exporte o CSV para ter cópia.
+- **Onde ficam os dados:** neste navegador (`chrome.storage.local`) e, com a sincronização ligada, no banco do site, visível só para o proprietário.
 - **IA externa:** o texto das conversas é enviado à IA escolhida. Converse com contatos institucionais e respeite na hora quem pedir para parar.
 - **Risco no WhatsApp:** a automação no WhatsApp Web não é um recurso oficial do WhatsApp, e o envio automático aumenta o risco de restrição do número. Mantenha limites baixos.
 - **Deixe a janela da IA visível:** em abas escondidas, a página pode atrasar a resposta.

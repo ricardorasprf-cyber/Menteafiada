@@ -49,6 +49,9 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     limits: { perContactPerHour: 6, perDay: 60, newPerDay: 20, followUpDays: [2, 5] },
     hours: { start: 8, end: 20 },
     selectors: {},
+    siteUrl: "https://menteafiada.net",
+    syncToken: "",
+    dailyBackup: true,
   };
 
   const PROVIDERS = {
@@ -210,6 +213,39 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return [CSV_FIELDS.join(";"), ...rows].join("\n");
   }
 
+  // Backup diário: acompanhamento completo de cada contato, com datas legíveis.
+  const BACKUP_FIELDS = [
+    "phone", "org", "name", "uf", "city", "score", "status", "email", "optOut", "notes",
+    "firstContactAt", "lastOutgoingAt", "lastIncomingAt", "nextFollowUpAt", "messages", "lastMessage",
+  ];
+  function localDay(ts = Date.now()) {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function backupCsv(contacts) {
+    const esc = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@]/.test(s)) s = `'${s}`;
+      return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const iso = (t) => (t ? new Date(t).toISOString() : "");
+    const rows = Object.values(contacts || {})
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || String(a.org || a.name || "").localeCompare(String(b.org || b.name || "")))
+      .map((c) => {
+        const last = (c.messages || []).at(-1);
+        const row = {
+          ...c,
+          optOut: c.optOut ? "sim" : "",
+          firstContactAt: iso(c.firstContactAt), lastOutgoingAt: iso(c.lastOutgoingAt),
+          lastIncomingAt: iso(c.lastIncomingAt), nextFollowUpAt: iso(c.nextFollowUpAt),
+          messages: (c.messages || []).length,
+          lastMessage: last ? `${last.dir === "in" ? "Recebida" : "Enviada"}: ${String(last.text || "").slice(0, 200)}` : "",
+        };
+        return BACKUP_FIELDS.map((f) => esc(row[f])).join(";");
+      });
+    return [BACKUP_FIELDS.join(";"), ...rows].join("\r\n");
+  }
+
   function parseCsv(text) {
     const rows = [];
     let row = [], cell = "", quoted = false;
@@ -249,11 +285,37 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { contacts: next, added, updated, skipped };
   }
 
+  // Catálogo vindo do site: cria prospects novos e atualiza dados de catálogo, sem tocar nas conversas.
+  function mergeCatalog(contacts, catalog, now = Date.now()) {
+    const next = { ...contacts };
+    let added = 0;
+    for (const item of catalog || []) {
+      const phone = normalizePhone(item.phone);
+      if (!phone) continue;
+      const fields = {
+        org: item.org || "", segment: item.segment || "", city: item.city || "", uf: item.uf || "", site: item.site || "",
+        stars: Number(item.stars) || 3, score: Number(item.stars) || 3, reasons: item.reasons || [], tools: item.tools || [],
+      };
+      const current = next[phone];
+      if (!current) {
+        next[phone] = { phone, name: item.name || "", status: STATUS_KEYS.includes(item.status) ? item.status : "prospect", messages: [], auto: true, createdAt: now, notes: item.notes || "", ...fields };
+        added++;
+        continue;
+      }
+      const merged = { ...current, ...fields, name: current.name || item.name || "" };
+      if (item.status === "nao_quer") Object.assign(merged, { status: "nao_quer", optOut: true, auto: false });
+      else if (current.status === "prospect" && STATUS_KEYS.includes(item.status)) merged.status = item.status;
+      next[phone] = merged;
+    }
+    return { contacts: next, added };
+  }
+
   const api = {
+    mergeCatalog,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
     buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
-    toCsv, parseCsv, importProspects, inHours,
+    toCsv, parseCsv, importProspects, inHours, BACKUP_FIELDS, backupCsv, localDay,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.MACore = api;
