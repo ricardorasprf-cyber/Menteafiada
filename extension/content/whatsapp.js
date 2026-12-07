@@ -1,0 +1,128 @@
+// Content script do WhatsApp Web: lê a conversa aberta, insere e envia mensagens.
+(() => {
+  const C = globalThis.MACore;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let cancelled = false;
+  let lastSignature = "";
+
+  function readChat() {
+    const main = document.querySelector("#main");
+    if (!main) return null;
+    const messages = [];
+    let jid = "", phone = "";
+    for (const row of main.querySelectorAll("[data-id]")) {
+      const info = C.parseMessageId(row.getAttribute("data-id"));
+      if (!info) continue;
+      jid ||= info.jid;
+      phone ||= info.phone;
+      const copy = row.querySelector(".copyable-text");
+      const text = (row.querySelector("span.selectable-text")?.innerText || copy?.innerText || "").trim();
+      const meta = copy?.getAttribute("data-pre-plain-text") || "";
+      messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at: meta.match(/\[([^\]]+)\]/)?.[1] || null });
+    }
+    const header = main.querySelector("header");
+    const name = (header?.querySelector("span[dir='auto'][title]")?.getAttribute("title") || header?.querySelector("span[dir='auto']")?.innerText || "").trim();
+    if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : "");
+    return { phone, name: name && !C.normalizePhone(name) ? name : "", messages };
+  }
+
+  function report() {
+    const chat = readChat();
+    const signature = chat ? `${chat.phone}|${chat.messages.length}|${chat.messages.at(-1)?.id || ""}` : "none";
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    chrome.runtime.sendMessage({ type: "wa-chat", ...(chat || { phone: "", name: "", messages: [] }) }).catch(() => {});
+  }
+
+  let timer = null;
+  new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(report, 700);
+  }).observe(document.body, { childList: true, subtree: true });
+  setInterval(report, 4000);
+
+  const composer = () =>
+    document.querySelector("#main footer div[contenteditable='true'][role='textbox']") ||
+    document.querySelector("#main footer div[contenteditable='true']");
+
+  function sendButton() {
+    const footer = document.querySelector("#main footer");
+    if (!footer) return null;
+    const direct = footer.querySelector("button[aria-label='Enviar'], button[aria-label='Send'], [data-testid='send'], [data-testid='compose-btn-send']");
+    if (direct) return direct.closest("button") || direct;
+    const icon = footer.querySelector("span[data-icon='send'], span[data-icon='wds-ic-send-filled']");
+    return icon?.closest("button") || icon?.parentElement || null;
+  }
+
+  function pressKey(target, key, shift = false) {
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      target.dispatchEvent(new KeyboardEvent(type, { key, code: key, keyCode: key === "Enter" ? 13 : 0, which: key === "Enter" ? 13 : 0, shiftKey: shift, bubbles: true, cancelable: true }));
+    }
+  }
+
+  async function typeText(text) {
+    const box = composer();
+    if (!box) throw new Error("Campo de mensagem não encontrado.");
+    box.focus();
+    const lines = String(text).split("\n");
+    for (const [i, line] of lines.entries()) {
+      if (i > 0) pressKey(box, "Enter", true);
+      if (line) document.execCommand("insertText", false, line);
+      await sleep(60);
+    }
+    return box;
+  }
+
+  const currentPhone = () => readChat()?.phone || "";
+  const composerText = () => (composer()?.innerText || "").trim();
+
+  async function sendBubbles({ phone, bubbles, delays, auto }) {
+    cancelled = false;
+    for (const [index, bubble] of bubbles.entries()) {
+      if (currentPhone() !== phone) throw new Error("Outra conversa foi aberta.");
+      if (index === 0 && composerText()) throw new Error("Há texto digitado no campo; não sobrescrevi.");
+      const wait = delays[index] || 4000;
+      // Pausa de leitura antes de digitar; o texto entra no campo e o contato vê "digitando…".
+      const readPause = Math.round(wait * 0.35);
+      chrome.runtime.sendMessage({ type: "wa-progress", phone, state: "waiting", index, total: bubbles.length, until: Date.now() + wait, auto }).catch(() => {});
+      await sleep(readPause);
+      if (cancelled) throw new Error("Cancelado.");
+      const box = await typeText(bubble);
+      await sleep(wait - readPause);
+      if (cancelled) {
+        box.focus();
+        document.execCommand("selectAll");
+        document.execCommand("delete");
+        throw new Error("Cancelado.");
+      }
+      if (currentPhone() !== phone) throw new Error("Outra conversa foi aberta.");
+      const button = sendButton();
+      if (button) button.click();
+      else pressKey(box, "Enter");
+      await sleep(700);
+      chrome.runtime.sendMessage({ type: "wa-progress", phone, state: "sent", index, last: index === bubbles.length - 1, auto }).catch(() => {});
+      await sleep(400 + Math.random() * 900);
+    }
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message.type === "wa-send") {
+      sendBubbles(message).catch((error) => {
+        chrome.runtime.sendMessage({ type: "wa-progress", phone: message.phone, state: "error", error: error.message }).catch(() => {});
+      });
+      reply({ ok: true });
+    } else if (message.type === "wa-insert") {
+      if (message.phone && currentPhone() !== message.phone) reply({ ok: false, error: "Abra a conversa deste contato." });
+      else typeText(message.text).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
+      return true;
+    } else if (message.type === "wa-cancel") {
+      cancelled = true;
+      reply({ ok: true });
+    } else if (message.type === "wa-read") {
+      reply(readChat());
+    }
+    return false;
+  });
+
+  report();
+})();

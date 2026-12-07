@@ -1,0 +1,106 @@
+// Content script do ChatGPT, Gemini e Claude: cola o texto, envia e expõe o estado da resposta.
+// Os seletores podem ser corrigidos em Ajustes > Seletores, sem mexer no código, quando o site mudar.
+(() => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const host = location.hostname;
+  const provider = host.includes("chatgpt") ? "chatgpt" : host.includes("gemini") ? "gemini" : host.includes("claude") ? "claude" : "";
+  if (!provider) return;
+
+  const DEFAULTS = {
+    chatgpt: {
+      input: ["#prompt-textarea", "div[contenteditable='true'][id='prompt-textarea']", "form textarea"],
+      send: ["button[data-testid='send-button']", "#composer-submit-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
+      stop: ["button[data-testid='stop-button']", "button[aria-label*='Parar']", "button[aria-label*='Stop']"],
+      reply: ["[data-message-author-role='assistant']"],
+    },
+    gemini: {
+      input: ["rich-textarea div[contenteditable='true']", "div.ql-editor[contenteditable='true']", "div[contenteditable='true'][role='textbox']"],
+      send: ["button.send-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
+      stop: ["button[aria-label*='Parar']", "button[aria-label*='Stop']", "button.stop"],
+      reply: ["model-response message-content", "model-response .markdown", "message-content"],
+    },
+    claude: {
+      input: ["div[contenteditable='true'].ProseMirror", "div[contenteditable='true'][role='textbox']", "fieldset div[contenteditable='true']"],
+      send: ["button[aria-label='Send message']", "button[aria-label='Enviar mensagem']", "button[aria-label*='Send']", "button[aria-label*='Enviar']"],
+      stop: ["button[aria-label='Stop response']", "button[aria-label*='Parar']", "button[aria-label*='Stop']"],
+      reply: ["div[data-is-streaming] .font-claude-response", ".font-claude-response", ".font-claude-message", "[data-testid='assistant-message']"],
+    },
+  };
+
+  let selectors = DEFAULTS[provider];
+  chrome.storage.local.get("settings").then(({ settings }) => {
+    const custom = settings?.selectors?.[provider];
+    if (custom) selectors = { ...selectors, ...Object.fromEntries(Object.entries(custom).filter(([, v]) => Array.isArray(v) && v.length)) };
+  });
+
+  const first = (list) => {
+    for (const selector of list) {
+      const el = document.querySelector(selector);
+      if (el) return el;
+    }
+    return null;
+  };
+  const all = (list) => {
+    for (const selector of list) {
+      const found = document.querySelectorAll(selector);
+      if (found.length) return [...found];
+    }
+    return [];
+  };
+  const visible = (el) => !!el && el.getClientRects().length > 0;
+
+  function status() {
+    const replies = all(selectors.reply);
+    const lastEl = replies.at(-1);
+    const streaming = visible(first(selectors.stop)) || lastEl?.closest("[data-is-streaming='true']") != null;
+    return { count: replies.length, last: (lastEl?.innerText || "").trim(), streaming, url: location.href };
+  }
+
+  function insert(input, text) {
+    input.focus();
+    if (input.tagName === "TEXTAREA") {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setter.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    document.execCommand("selectAll");
+    document.execCommand("delete");
+    // Colar preserva as quebras de linha nos editores ricos (ProseMirror, Quill).
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    if (!(input.innerText || "").trim()) document.execCommand("insertText", false, text);
+  }
+
+  async function submit(text) {
+    const input = first(selectors.input);
+    if (!input) return { ok: false, error: "Campo da IA não encontrado. Você está logado?" };
+    insert(input, text);
+    await sleep(400);
+    const filled = input.tagName === "TEXTAREA" ? input.value : input.innerText;
+    if (!String(filled || "").trim()) return { ok: false, error: "Não consegui colar o texto na IA." };
+    for (let i = 0; i < 25; i++) {
+      const button = first(selectors.send);
+      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
+        button.click();
+        return { ok: true };
+      }
+      await sleep(200);
+    }
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    return { ok: true };
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message.type === "ai-ping") {
+      reply({ ready: !!first(selectors.input), provider, url: location.href });
+    } else if (message.type === "ai-status") {
+      reply(status());
+    } else if (message.type === "ai-submit") {
+      submit(message.text).then(reply, (e) => reply({ ok: false, error: e.message }));
+      return true;
+    }
+    return false;
+  });
+})();
