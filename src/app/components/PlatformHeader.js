@@ -12,6 +12,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
   useAuth,
@@ -107,9 +108,13 @@ export default function PlatformHeader() {
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [learnMenuOpen, setLearnMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const userMenuRef = useRef(null);
   const langMenuRef = useRef(null);
+  const learnMenuRef = useRef(null);
+  const mobileMenuRef = useRef(null);
 
   const activeLangObj =
     LANGUAGES.find((l) => l.code === activeLangCode) || LANGUAGES[0];
@@ -202,10 +207,27 @@ export default function PlatformHeader() {
       if (langMenuRef.current && !langMenuRef.current.contains(event.target)) {
         setLangMenuOpen(false);
       }
+      if (learnMenuRef.current && !learnMenuRef.current.contains(event.target)) {
+        setLearnMenuOpen(false);
+      }
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setUserMenuOpen(false);
+      setLangMenuOpen(false);
+      setLearnMenuOpen(false);
+      setMobileMenuOpen(false);
     };
 
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   const handleNavigate = (path) => {
@@ -215,6 +237,28 @@ export default function PlatformHeader() {
 
   const isHomePage = pathname === '/';
   const showAuthenticatedMenu = Boolean(isLoaded && isSignedIn);
+
+  // Menu principal: jogos em primeiro plano; cursos e estúdio ficam em "Aprender mais".
+  const mainNav = [
+    { key: 'play', href: '/arena#arena-public-classes', label: 'nav_play', icon: '🎮' },
+    { key: 'arena', href: '/arena', label: 'nav_arena', icon: '⚔️', active: pathname === '/arena' || pathname?.startsWith('/arena/') },
+    { key: 'pin', href: '/game/play', label: 'join_pin', icon: '🔢', active: pathname?.startsWith('/game/play') },
+    { key: 'ranking', href: '/arena#arena-ranking', label: 'nav_ranking', icon: '🏆' },
+    ...(showAuthenticatedMenu ? [{
+      key: 'profile', href: '/dashboard/achievements', label: 'nav_profile', icon: '👤',
+      active: pathname?.startsWith('/dashboard/achievements') || pathname?.startsWith('/dashboard/participant'),
+    }] : []),
+  ];
+  const learnNav = [
+    { key: 'courses', href: '/dashboard/courses', label: 'nav_courses', icon: '🎓' },
+    ...(isEducator ? [{ key: 'studio', href: '/dashboard/creator', label: 'creator_studio', icon: '🎬' }] : []),
+  ];
+  const learnActive = learnNav.some((item) => pathname?.startsWith(item.href));
+  const plansActive = pathname?.startsWith('/planos');
+  const closeMenus = () => {
+    setLearnMenuOpen(false);
+    setMobileMenuOpen(false);
+  };
 
   return (
     <header
@@ -235,87 +279,152 @@ export default function PlatformHeader() {
         </span>
       </div>
 
-      {/* Links Centrais de Navegação */}
-      <nav className="hidden lg:flex items-center gap-7 text-sm font-semibold whitespace-nowrap">
-        {isHomePage ? (
-          <>
-            <a href="#arena" className={`transition-colors ${t.navLink}`}>
-              {translate('arena_nav')}
-            </a>
-            <a href="#como-jogar" className={`transition-colors ${t.navLink}`}>
-              {translate('how_to_play')}
-            </a>
-            <a href="#recursos" className={`transition-colors ${t.navLink}`}>
-              {translate('features_nav')}
-            </a>
-            <button
-              type="button"
-              onClick={() => router.push('/planos')}
-              className="transition-colors cursor-pointer flex items-center gap-1.5 text-amber-600 font-bold hover:opacity-80"
-            >
-              <span>💎</span>
-              <span>{translate('plans_nav')}</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => router.push('/')}
-              className={`transition-colors cursor-pointer ${t.navLink}`}
-            >
-              {translate('home_nav')}
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/arena')}
-              className={`transition-colors cursor-pointer ${
-                pathname?.startsWith('/arena') ? t.navLinkActive : t.navLink
-              }`}
-            >
-              {translate('arena_nav')}
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/dashboard/courses')}
-              className={`transition-colors cursor-pointer ${
-                pathname?.startsWith('/dashboard/courses')
-                  ? t.navLinkActive
-                  : t.navLink
-              }`}
-            >
-              {translate('my_courses')}
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/game/play')}
-              className={`transition-colors cursor-pointer ${
-                pathname?.startsWith('/game/play') ? t.navLinkActive : t.navLink
-              }`}
-            >
-              {translate('join_pin')}
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/planos')}
-              className={`transition-colors cursor-pointer flex items-center gap-1.5 ${
-                pathname?.startsWith('/planos') ? t.navLinkActive : t.navLink
-              }`}
-            >
-              <span>💎</span>
-              <span>{translate('plans_nav')}</span>
-            </button>
-          </>
-        )}
+      {/* Menu principal (telas largas) */}
+      <nav aria-label={translate('nav_main')} className="hidden xl:flex items-center gap-6 text-sm font-semibold whitespace-nowrap">
+        {mainNav.map((item) => (
+          <Link
+            key={item.key}
+            href={item.href}
+            aria-current={item.active ? 'page' : undefined}
+            className={`transition-colors ${item.active ? t.navLinkActive : t.navLink}`}
+          >
+            {translate(item.label)}
+          </Link>
+        ))}
+
+        <div className="relative" ref={learnMenuRef}>
+          <button
+            type="button"
+            onClick={() => setLearnMenuOpen((prev) => !prev)}
+            aria-expanded={learnMenuOpen}
+            aria-haspopup="true"
+            className={`flex items-center gap-1 transition-colors cursor-pointer ${learnActive ? t.navLinkActive : t.navLink}`}
+          >
+            <span>{translate('nav_learn_more')}</span>
+            <svg className={`w-3.5 h-3.5 opacity-70 transition-transform ${learnMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {learnMenuOpen && (
+            <div className={`absolute left-0 mt-3 w-60 rounded-xl border py-1.5 z-50 ${t.dropdown}`}>
+              {learnNav.map((item) => (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  onClick={closeMenus}
+                  className={`flex items-center gap-3 px-4 py-2 text-sm font-medium transition-colors ${t.dropdownItem}`}
+                >
+                  <span className="w-5 text-center shrink-0" aria-hidden="true">{item.icon}</span>
+                  <span>{translate(item.label)}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Link
+          href="/planos"
+          aria-current={plansActive ? 'page' : undefined}
+          className={`flex items-center gap-1.5 transition-colors ${plansActive ? t.navLinkActive : 'text-amber-600 font-bold hover:opacity-80'}`}
+        >
+          <span aria-hidden="true">💎</span>
+          <span>{translate('plans_nav')}</span>
+        </Link>
       </nav>
 
       {/* Controles à Direita */}
       <div className="flex items-center gap-2 sm:gap-3 min-h-[42px] shrink-0">
+        {/* Menu principal (celular e telas médias) */}
+        <div className="xl:hidden" ref={mobileMenuRef}>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="menu-principal-movel"
+            aria-label={translate(mobileMenuOpen ? 'nav_close_menu' : 'nav_open_menu')}
+            className={`flex items-center justify-center h-[38px] w-[38px] rounded-xl border transition-all cursor-pointer ${t.pillButton}`}
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              {mobileMenuOpen
+                ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
+          {mobileMenuOpen && (
+            <nav
+              id="menu-principal-movel"
+              aria-label={translate('nav_main')}
+              className={`absolute left-0 right-0 top-full border-b px-4 sm:px-6 py-3 max-h-[calc(100vh-4.5rem)] overflow-y-auto ${t.dropdown}`}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {mainNav.map((item) => (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    onClick={closeMenus}
+                    aria-current={item.active ? 'page' : undefined}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${t.dropdownItem} ${item.active ? t.navLinkActive : ''}`}
+                  >
+                    <span className="w-5 text-center shrink-0" aria-hidden="true">{item.icon}</span>
+                    <span>{translate(item.label)}</span>
+                  </Link>
+                ))}
+                <Link
+                  href="/planos"
+                  onClick={closeMenus}
+                  aria-current={plansActive ? 'page' : undefined}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-amber-600 transition-colors ${t.dropdownItem}`}
+                >
+                  <span className="w-5 text-center shrink-0" aria-hidden="true">💎</span>
+                  <span>{translate('plans_nav')}</span>
+                </Link>
+              </div>
+              <div className={`sm:hidden mt-3 border-t pt-3 flex flex-wrap items-center gap-2 ${t.dropdownDivider}`}>
+                <button
+                  type="button"
+                  onClick={cyclePlatformTheme}
+                  title={translate('change_theme')}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 cursor-pointer ${t.themeBtn}`}
+                >
+                  <span aria-hidden="true">{themeInfo?.icon || '☀️'}</span>
+                  <span>{translate(`theme_${themeInfo?.shortKey || 'classic'}`)}</span>
+                </button>
+                {!showAuthenticatedMenu && (
+                  <>
+                    <Link href="/sign-in" onClick={closeMenus} className={`px-3 py-2 rounded-full text-sm font-semibold ${t.navLink}`}>
+                      {translate('sign_in_nav')}
+                    </Link>
+                    <Link href="/sign-up" onClick={closeMenus} className={`px-4 py-2 rounded-full text-sm font-semibold ${t.primaryBtn}`}>
+                      {translate('sign_up_nav')}
+                    </Link>
+                  </>
+                )}
+              </div>
+              <p className={`mt-3 border-t pt-3 px-3 text-[10px] font-bold uppercase tracking-widest opacity-60 ${t.dropdownDivider}`}>
+                {translate('nav_learn_more')}
+              </p>
+              <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {learnNav.map((item) => (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    onClick={closeMenus}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${t.dropdownItem}`}
+                  >
+                    <span className="w-5 text-center shrink-0" aria-hidden="true">{item.icon}</span>
+                    <span>{translate(item.label)}</span>
+                  </Link>
+                ))}
+              </div>
+            </nav>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={cyclePlatformTheme}
           title={translate('change_theme')}
-          className={`flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${t.themeBtn}`}
+          className={`hidden sm:flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${t.themeBtn}`}
         >
           <span className="text-sm leading-none">{themeInfo?.icon || '☀️'}</span>
           <span className="hidden xs:inline sm:inline">
@@ -390,7 +499,7 @@ export default function PlatformHeader() {
             <button
               type="button"
               onClick={() => router.push('/sign-in')}
-              className={`text-sm font-semibold whitespace-nowrap transition-colors px-3 sm:px-4 py-2 rounded-full cursor-pointer ${t.navLink}`}
+              className={`hidden sm:inline-flex text-sm font-semibold whitespace-nowrap transition-colors px-3 sm:px-4 py-2 rounded-full cursor-pointer ${t.navLink}`}
             >
               {translate('sign_in_nav')}
             </button>
@@ -398,7 +507,7 @@ export default function PlatformHeader() {
             <button
               type="button"
               onClick={() => router.push('/sign-up')}
-              className={`text-xs sm:text-sm font-semibold whitespace-nowrap px-4 sm:px-5 py-2 rounded-full active:scale-95 transition-all cursor-pointer ${t.primaryBtn}`}
+              className={`hidden sm:inline-flex text-xs sm:text-sm font-semibold whitespace-nowrap px-4 sm:px-5 py-2 rounded-full active:scale-95 transition-all cursor-pointer ${t.primaryBtn}`}
             >
               {translate('sign_up_nav')}
             </button>
@@ -413,7 +522,8 @@ export default function PlatformHeader() {
               onClick={() => setUserMenuOpen((prev) => !prev)}
               className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full border text-sm font-semibold whitespace-nowrap shadow-sm transition-all cursor-pointer ${t.pillButton}`}
             >
-              <span className="truncate max-w-[120px] sm:max-w-[180px]">
+              <span className="sm:hidden" aria-hidden="true">👤</span>
+              <span className="sr-only sm:not-sr-only truncate max-w-[180px]">
                 {translate('hello')}, {userName}
               </span>
               <svg
