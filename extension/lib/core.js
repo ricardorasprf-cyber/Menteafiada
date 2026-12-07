@@ -49,6 +49,8 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     limits: { perContactPerHour: 6, perDay: 60, newPerDay: 20, followUpDays: [2, 5] },
     hours: { start: 8, end: 20 },
     selectors: {},
+    siteUrl: "https://menteafiada.net",
+    syncToken: "",
   };
 
   const PROVIDERS = {
@@ -249,7 +251,33 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { contacts: next, added, updated, skipped };
   }
 
+  // Catálogo vindo do site: cria prospects novos e atualiza dados de catálogo, sem tocar nas conversas.
+  function mergeCatalog(contacts, catalog, now = Date.now()) {
+    const next = { ...contacts };
+    let added = 0;
+    for (const item of catalog || []) {
+      const phone = normalizePhone(item.phone);
+      if (!phone) continue;
+      const fields = {
+        org: item.org || "", segment: item.segment || "", city: item.city || "", uf: item.uf || "", site: item.site || "",
+        stars: Number(item.stars) || 3, score: Number(item.stars) || 3, reasons: item.reasons || [], tools: item.tools || [],
+      };
+      const current = next[phone];
+      if (!current) {
+        next[phone] = { phone, name: item.name || "", status: STATUS_KEYS.includes(item.status) ? item.status : "prospect", messages: [], auto: true, createdAt: now, notes: item.notes || "", ...fields };
+        added++;
+        continue;
+      }
+      const merged = { ...current, ...fields, name: current.name || item.name || "" };
+      if (item.status === "nao_quer") Object.assign(merged, { status: "nao_quer", optOut: true, auto: false });
+      else if (current.status === "prospect" && STATUS_KEYS.includes(item.status)) merged.status = item.status;
+      next[phone] = merged;
+    }
+    return { contacts: next, added };
+  }
+
   const api = {
+    mergeCatalog,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
     buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,

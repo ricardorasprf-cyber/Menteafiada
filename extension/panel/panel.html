@@ -74,10 +74,9 @@
     <div id="funnel" class="funnel"></div>
     <ol id="contactList" class="list"></ol>
     <div class="buttons">
-      <label class="file">Importar CSV<input type="file" id="importCsv" accept=".csv,text/csv"></label>
       <button id="exportCsv">Exportar CSV</button>
     </div>
-    <p class="muted">CSV com cabeçalho: phone;name;org;segment;city;uf;site;source;notes;score</p>
+    <p class="muted">O catálogo de escolas e as estrelas vêm do painel do proprietário (Divulgação). Importe o CSV por lá.</p>
   </section>
 
   <section id="tab-log" class="tab" hidden>
@@ -85,6 +84,12 @@
   </section>
 
   <section id="tab-settings" class="tab" hidden>
+    <label class="label" for="siteUrl">Site (painel do proprietário)</label>
+    <input id="siteUrl" type="text" placeholder="https://menteafiada.net">
+    <label class="label" for="syncToken">Token de sincronização</label>
+    <input id="syncToken" type="password" autocomplete="off" placeholder="OUTREACH_SYNC_TOKEN">
+    <div class="buttons"><button id="syncNow">Sincronizar agora</button></div>
+    <p id="syncInfo" class="muted" role="status"></p>
     <label class="label" for="provider">IA que responde</label>
     <select id="provider"></select>
     <p class="muted">Fique logado nela neste navegador. Cada contato ganha uma conversa própria na IA, retomada nas próximas mensagens.</p>

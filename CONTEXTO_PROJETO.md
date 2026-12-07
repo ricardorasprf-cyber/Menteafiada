@@ -4,7 +4,63 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, extensão Copiloto de Conversa, fase 1 (Claude Code)
+### Passagem mais recente — 07/12/2026, Divulgação no painel do proprietário, fase 2 (Claude Code)
+
+**Estado.** `main` em `4c7b06c` (PR #52 mesclado, com a extensão fase 1 e o botão de abertura). Branch `feat/divulgacao-painel`, na cópia principal.
+
+**Aprovado pelo usuário**
+- Migração no QA.
+- Token `OUTREACH_SYNC_TOKEN`.
+- Régua de estrelas:
+  - 5★: EAD ou híbrido, declara Kahoot, Mentimeter, Wayground ou similar, porte pequeno ou médio e WhatsApp ativo;
+  - 4★: EAD com portal ou AVA e sinais de metodologias ativas;
+  - 3★: EAD com WhatsApp;
+  - 2★: grande grupo ou central genérica;
+  - 1★: pouca aderência.
+- Catálogo inicial de 50 escolas, em lotes, cobrindo todo o Brasil. Só entra quem publica WhatsApp institucional, com a fonte salva.
+
+**Entregas**
+- Migração `20261213120000_outreach.sql`, com rollback. Aplicada só no QA.
+- Rotas:
+  - `GET/POST/PATCH /api/admin/outreach` e `GET /api/admin/outreach/[id]`, só para o owner;
+  - `GET/POST /api/outreach/sync`, por token, liberada no middleware.
+- Regras em `src/lib/outreach.js` e CSV em `src/lib/outreachCsv.js`.
+- Painel `OutreachPanel`, na aba "📣 Divulgação":
+  - indicadores e funil;
+  - abas Próximos contatos, Já contatados e Catálogo;
+  - filtros por estrelas, UF, situação e busca;
+  - importação e exportação de CSV;
+  - edição de situação, estrelas e notas;
+  - gaveta com a conversa e o histórico.
+- **Extensão 0.2.0:**
+  - sincroniza a cada 2 minutos, com envio dos contatos alterados e recebimento do catálogo;
+  - Ajustes ganhou endereço do site, token e "Sincronizar agora";
+  - a importação de CSV saiu da extensão e foi para o painel;
+  - eventos por contato.
+- `tests/unit/outreach.test.mjs`.
+
+**Validação**
+- 107 testes unitários e lint sem erro novo (segue o erro antigo do `fetchInitialData` no owner).
+- Build OK.
+- `ext_qa.mjs` aprovado.
+- `site_qa.mjs` aprovado: site local no QA, dono sintético, extensão com páginas simuladas. Ele conferiu:
+  - API sem login ou token recusada;
+  - importação (4 novos, 1 sem WhatsApp ignorado);
+  - ordem por estrelas;
+  - recusa;
+  - filtro de estrelas;
+  - sincronização (3 prospects; a recusa fica de fora);
+  - conversa, eventos e datas gravados no site;
+  - "Respondeu" no topo da fila;
+  - detalhe completo.
+- Os dados sintéticos foram removidos ao final.
+
+**Pendências**
+- O usuário precisa cadastrar o `OUTREACH_SYNC_TOKEN` na Vercel (Production). O valor está no `.env.local`.
+- Aprovação para aplicar a migração em produção e para o merge.
+- Catálogo de escolas EAD em lotes. Os dados são reais e de terceiros: o CSV fica fora do Git e é importado em produção depois da migração.
+
+### Passagem anterior — 07/12/2026, extensão Copiloto de Conversa, fase 1 (Claude Code)
 
 **Estado.** `main` em `5795bda` (PR #51 publicado). Os 4 cursos estão em produção, com 8 aulas cada, sem duplicação. Branch `feat/extensao-copiloto`, na cópia principal.
 
@@ -49,7 +105,7 @@ Ele também pediu um catálogo de possíveis clientes (escolas EAD), um controle
   - seção "Divulgação / Próximos contatos" no painel do proprietário.
 - O catálogo de escolas EAD depende de o usuário definir critérios.
 
-### Passagem anterior — 07/12/2026, cursos completos (Claude Code)
+### Passagem mais antiga — 07/12/2026, cursos completos (Claude Code)
 
 **Estado.** `main` em `a253f1f` (PR #50 publicado; o curso de Matemática está em produção, com 8 aulas). Branch `feat/cursos-completos`, na cópia principal e sem worktrees. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 
