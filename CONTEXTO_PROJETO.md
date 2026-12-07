@@ -55,10 +55,16 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
   - detalhe completo.
 - Os dados sintéticos foram removidos ao final.
 
+**Catálogo, lote 1.** 50 escolas pesquisadas e validadas com `cleanProspectRow`, com o CSV fora do Git. O método, a régua, o formato e a lista de sites já catalogados estão em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md). Os próximos lotes podem ser feitos pelo Codex seguindo esse guia.
+
 **Pendências**
-- O usuário precisa cadastrar o `OUTREACH_SYNC_TOKEN` na Vercel (Production). O valor está no `.env.local`.
-- Aprovação para aplicar a migração em produção e para o merge.
-- Catálogo de escolas EAD em lotes. Os dados são reais e de terceiros: o CSV fica fora do Git e é importado em produção depois da migração.
+- O usuário pediu que o Claude fizesse as implantações (migração em produção, token na Vercel, merge do #53 e importação do lote 1). A escrita no banco de produção foi barrada pelo classificador do modo automático do Claude Code e depende de liberação do usuário. Ordem prevista:
+  1. migração em produção;
+  2. `OUTREACH_SYNC_TOKEN` na Vercel (a CLI local está autenticada);
+  3. merge do #53 com o deploy;
+  4. importação do lote 1;
+  5. teste de fumaça do `GET /api/outreach/sync`.
+- Lote 2 do catálogo, com foco em Norte, Nordeste e Centro-Oeste, escolas técnicas e candidatos a 5★.
 
 ### Passagem anterior — 07/12/2026, extensão Copiloto de Conversa, fase 1 (Claude Code)
 
