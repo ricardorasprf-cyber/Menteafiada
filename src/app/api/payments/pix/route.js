@@ -1,6 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { getArenaRewardAccess } from "@/lib/arenaEngine";
-import { acceptPendingInstitutionalInvitations, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
+import { acceptPendingInstitutionalInvitations, cancelPixOrder, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
 export async function GET(request) {
   const user = await currentUser();
@@ -157,6 +157,54 @@ export async function POST(request) {
       code: pix?.id === "pix" ? pix.qr_code : null,
       image: pix?.id === "pix" ? pix.qr_code_base64 : null,
     });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
+const closedStatuses = ["expired", "canceled", "failed"];
+
+// Cancela o Pix pendente da própria conta para liberar a escolha de outro plano ou ciclo.
+// Se o pagamento já tiver sido feito, confirma o plano em vez de cancelar.
+export async function DELETE() {
+  if (!isPixCheckoutEnabled()) return new Response(null, { status: 404 });
+  const user = await currentUser();
+  if (!user) return new Response(null, { status: 401 });
+  try {
+    const db = getPaymentsDatabase();
+    let { data: charge, error } = await db.from("pix_charges").select("*")
+      .eq("clerk_id", user.id).eq("pending", true).maybeSingle();
+    if (error) throw error;
+    if (!charge || charge.access_until) return Response.json({ status: "none" });
+    const close = async () => {
+      const { error: closeError } = await db.from("pix_charges").update({ pending: false })
+        .eq("reference", charge.reference).eq("clerk_id", user.id).is("access_until", null);
+      if (closeError) throw closeError;
+      return Response.json({ status: "canceled" });
+    };
+    if (!charge.order_id) {
+      // A ordem pode ter sido criada sem o vínculo gravado: a chave idempotente devolve a
+      // mesma ordem, que é vinculada antes do cancelamento.
+      const created = await requestPixOrder(charge);
+      const { error: bindError } = await db.from("pix_charges").update({ order_id: created.id })
+        .eq("reference", charge.reference).is("order_id", null);
+      if (bindError) throw bindError;
+      charge = { ...charge, order_id: created.id };
+      if (closedStatuses.includes(created.status)) return close();
+    }
+    const order = await cancelPixOrder(charge);
+    if (order.status === "processed") {
+      const result = await settlePixOrder(order);
+      if (!["confirmed", "already_confirmed"].includes(result)) throw new Error("Confirmação inválida.");
+      // Informa qual plano foi pago: pode ser outro plano que não o aberto na tela.
+      return Response.json({
+        status: "paid", accessUntil: await getPixAccess(user.id),
+        planId: charge.plan_id === "manager" ? "institutional" : charge.plan_id,
+        billingCycle: charge.billing_cycle,
+      });
+    }
+    if (closedStatuses.includes(order.status)) return close();
+    return Response.json({ reason: "not_cancelable" }, { status: 409 });
   } catch {
     return new Response(null, { status: 503 });
   }
