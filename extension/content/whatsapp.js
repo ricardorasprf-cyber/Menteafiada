@@ -1,5 +1,7 @@
 // Content script do WhatsApp Web: lê a conversa aberta, insere e envia mensagens.
 (() => {
+  if (globalThis.__maWaLoaded) return;
+  globalThis.__maWaLoaded = true;
   const C = globalThis.MACore;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let cancelled = false;

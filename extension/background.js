@@ -148,6 +148,8 @@ chrome.runtime.onInstalled.addListener(() => {
   // Reconecta as abas do WhatsApp Web já abertas, sem precisar atualizar a página.
   chrome.tabs.query({ url: "https://web.whatsapp.com/*" }).then((tabs) => Promise.all(tabs.map((tab) =>
     chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["lib/core.js", "content/whatsapp.js"] }).catch(() => {})))).catch(() => {});
+  chrome.tabs.query({ url: ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://claude.ai/*"] }).then((tabs) => Promise.all(tabs.map((tab) =>
+    chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["content/ai.js"] }).catch(() => {})))).catch(() => {});
   update((state) => {
     const { contacts, removed } = C.pruneUntracked(state.contacts);
     state.contacts = contacts;
@@ -173,12 +175,18 @@ const aiTabs = {};
 
 async function waitForTab(tabId, timeoutMs = 30000) {
   const end = Date.now() + timeoutMs;
+  let misses = 0, injected = false;
   while (Date.now() < end) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) throw new Error("A aba da IA foi fechada.");
     if (tab.status === "complete") {
       const ping = await chrome.tabs.sendMessage(tabId, { type: "ai-ping" }).catch(() => null);
       if (ping?.ready) return ping;
+      // Aba aberta antes da extensão ser carregada ou recarregada: injeta o script de novo.
+      if (!ping && ++misses >= 2 && !injected) {
+        injected = true;
+        await chrome.scripting?.executeScript({ target: { tabId }, files: ["content/ai.js"] }).catch(() => {});
+      }
     }
     await sleep(800);
   }

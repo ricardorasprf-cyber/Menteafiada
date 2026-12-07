@@ -4,7 +4,8 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const host = location.hostname;
   const provider = host.includes("chatgpt") ? "chatgpt" : host.includes("gemini") ? "gemini" : host.includes("claude") ? "claude" : "";
-  if (!provider) return;
+  if (!provider || globalThis.__maAiLoaded) return;
+  globalThis.__maAiLoaded = true;
 
   const DEFAULTS = {
     chatgpt: {
