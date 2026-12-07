@@ -16,16 +16,29 @@ export async function GET() {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data: charges, error: accessError } = await database.from("pix_charges")
-      .select("clerk_id, payer_name, payer_email, plan_id, access_until")
+      .select("clerk_id, payer_name, payer_email, plan_id, access_until, organization_id, source")
       .gt("access_until", cutoff)
       .order("access_until", { ascending: false })
       .order("reference")
       .range(offset, offset + pageSize - 1);
     if (accessError) return new Response(null, { status: 503 });
     for (const charge of charges) {
-      if (!activeAccess.has(charge.clerk_id)) activeAccess.set(charge.clerk_id, charge);
+      const current = activeAccess.get(charge.clerk_id);
+      // A linha mais longa define a data; a liberação manual vigente é marcada mesmo se um Pix vier depois.
+      if (!current) activeAccess.set(charge.clerk_id, { ...charge, owner_grant: charge.source === "owner_grant" });
+      else if (charge.source === "owner_grant") current.owner_grant = true;
     }
     if (charges.length < pageSize) break;
+  }
+
+  const schoolIds = [...new Set([...activeAccess.values()].flatMap((access) => access.organization_id ? [access.organization_id] : []))];
+  if (schoolIds.length) {
+    const { data: schools, error: schoolError } = await database.from("organizations")
+      .select("id, name").in("id", schoolIds);
+    if (!schoolError) {
+      const names = new Map(schools.map((school) => [school.id, school.name]));
+      for (const access of activeAccess.values()) access.school_name = names.get(access.organization_id) ?? null;
+    }
   }
 
   return Response.json({ transactions: data, pixAccess: [...activeAccess.values()] });

@@ -13,6 +13,7 @@ export const managerCopy = {
   manager_greeting: ["Olá, {name}. Gerencie aqui as licenças da sua equipe.", "Hi, {name}. Manage your team’s licenses here.", "Hola, {name}. Gestiona aquí las licencias de tu equipo.", "Bonjour {name}. Gérez ici les licences de votre équipe."],
   manager_plan_annual: ["Institucional anual", "Institutional · annual", "Institucional anual", "Établissement · annuel"],
   manager_plan_monthly: ["Institucional mensal", "Institutional · monthly", "Institucional mensual", "Établissement · mensuel"],
+  manager_plan_granted: ["Institucional liberado pela plataforma", "Institutional · granted by the platform", "Institucional liberado por la plataforma", "Établissement · accordé par la plateforme"],
   manager_valid_until: ["Válido até {date}", "Valid until {date}", "Válido hasta el {date}", "Valable jusqu’au {date}"],
   manager_days_left: ["{days} dias restantes", "{days} days left", "Quedan {days} días", "{days} jours restants"],
   manager_plan_inactive: ["Plano sem vigência", "Plan not active", "Plan sin vigencia", "Offre inactive"],

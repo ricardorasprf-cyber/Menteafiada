@@ -40,6 +40,7 @@ async function setup({ userId = "user_a", charges = [], enabled = true, created,
   const modules = {
     "@clerk/nextjs/server": synthetic({ currentUser: async () => (userId ? { id: userId } : null) }),
     "@/lib/arenaEngine": synthetic({ getArenaRewardAccess: async () => null }),
+    "@/lib/schoolName": synthetic({ normalizeSchoolName: (typed, owner) => typed || "Escola de " + owner }),
     "@/lib/pixCheckout": synthetic({
       acceptPendingInstitutionalInvitations: async () => false,
       getPaymentsDatabase: () => db,

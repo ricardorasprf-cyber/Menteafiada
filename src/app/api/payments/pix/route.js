@@ -1,5 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { getArenaRewardAccess } from "@/lib/arenaEngine";
+import { normalizeSchoolName } from "@/lib/schoolName";
 import { acceptPendingInstitutionalInvitations, cancelPixOrder, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
 export async function GET(request) {
@@ -101,9 +102,7 @@ export async function POST(request) {
         organizationId = organization?.id;
         if (!organizationId) {
           // Primeira compra do Institucional: a escola nasce com o gestor como responsável.
-          const typed = typeof body.schoolName === "string" ? body.schoolName.trim().replace(/s+/g, " ") : "";
-          const name = typed.length >= 2 && typed.length <= 120 ? typed
-            : ("Escola de " + (user.fullName || email.emailAddress)).slice(0, 120);
+          const name = normalizeSchoolName(body.schoolName, user.fullName || email.emailAddress);
           const { data: created, error: createError } = await db.from("organizations")
             .insert({ name, manager_id: user.id }).select("id").single();
           if (createError?.code === "23505") return Response.json({ reason: "retry" }, { status: 409 });

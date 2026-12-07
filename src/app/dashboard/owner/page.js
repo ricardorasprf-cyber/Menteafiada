@@ -296,8 +296,56 @@ export default function OwnerDashboard() {
     }
   };
 
+  // Institucional sem Pix: cria a escola com a conta como gestora e libera 1 mês (renovável).
+  // Ao vencer, o gestor e os membros indicados voltam ao plano básico sozinhos.
+  const handleInstitutional = async (targetUser, action) => {
+    const targetClerkId = targetUser?.clerk_id;
+    if (!targetClerkId) {
+      alert(t("owner_role_clerk_missing"));
+      return;
+    }
+    const displayName = targetUser.name || targetUser.email || t("user_name_fallback");
+    let schoolName;
+    if (action === "grant") {
+      schoolName = window.prompt(t("owner_grant_school_prompt", { name: displayName }), t("owner_grant_school_default", { name: displayName }));
+      if (schoolName === null) return;
+      if (!window.confirm(t("owner_grant_confirm", { name: displayName }))) return;
+    } else if (!window.confirm(t(action === "end" ? "owner_grant_end_confirm" : "owner_grant_renew_confirm", { name: displayName }))) {
+      return;
+    }
+
+    setSavingRoleId(targetUser.id);
+    const response = await fetch("/api/admin/institutional", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetClerkId, action, schoolName }),
+    }).catch(() => null);
+    const result = await response?.json().catch(() => ({})) ?? {};
+    if (!response?.ok) {
+      const errorKey = {
+        other_school: "owner_grant_other_school",
+        other_plan: "owner_grant_other_plan",
+        invalid_name: "owner_grant_invalid_name",
+        clerk_missing: "owner_role_clerk_missing",
+        owner_target: "owner_grant_owner_target",
+        self: "owner_grant_owner_target",
+      }[result.error] ?? "owner_grant_error";
+      alert(t(errorKey));
+    } else {
+      if (result.status === "already_active") alert(t("owner_grant_already_active"));
+      if (result.status === "not_active") alert(t("owner_grant_not_active"));
+      if (result.roleReset === false) alert(t("owner_grant_role_not_reset"));
+    }
+    await fetchInitialData();
+    setSavingRoleId(null);
+  };
+
   const handleRoleChange = async (userId, selectedRole) => {
     const targetUser = users.find((u) => u.id === userId);
+    if (selectedRole === "manager") {
+      await handleInstitutional(targetUser, "grant");
+      return;
+    }
     setSavingRoleId(userId);
 
     const dbRoleValue =
@@ -1040,11 +1088,16 @@ export default function OwnerDashboard() {
                         const planBadge = getPlanBadgeDisplay(planRole);
                         const access = accessByClerkId.get(u.clerk_id || u.id);
                         const pixUntil = access && (access.plan_id ?? "creator_pro") === planRole ? access.access_until : null;
-                        const pixPlanName = t(planRole === "student_pro" ? "role_student_pro" : "role_educator_pro");
+                        const pixPlanName = t(planRole === "student_pro" ? "role_student_pro"
+                          : planRole === "manager" ? "owner_institutional" : "role_educator_pro");
+                        const institutionalAccess = access?.plan_id === "manager" ? access : null;
+                        const formattedUntil = pixUntil ? new Intl.DateTimeFormat(locale, {
+                          dateStyle: "short", timeZone: "America/Sao_Paulo",
+                        }).format(new Date(pixUntil)) : "";
                         const planLabel = pixUntil
-                          ? `${pixPlanName} • Pix • ${new Intl.DateTimeFormat(locale, {
-                              dateStyle: "short", timeZone: "America/Sao_Paulo",
-                            }).format(new Date(pixUntil))}`
+                          ? institutionalAccess?.owner_grant
+                            ? t("owner_grant_until", { plan: pixPlanName, date: formattedUntil })
+                            : `${pixPlanName} • Pix • ${formattedUntil}`
                           : pixAccess === null && ["student_free", "student_pro"].includes(planRole)
                             ? t("owner_pix_access_unavailable")
                             : planBadge.text;
@@ -1083,6 +1136,11 @@ export default function OwnerDashboard() {
                               >
                                 {planLabel}
                               </span>
+                              {institutionalAccess?.school_name && (
+                                <span className="mt-1.5 block max-w-56 truncate text-[11px] opacity-70" title={institutionalAccess.school_name}>
+                                  🏫 {institutionalAccess.school_name}
+                                </span>
+                              )}
                             </td>
 
                             <td className="py-4 px-5 text-sm whitespace-nowrap">
@@ -1104,9 +1162,10 @@ export default function OwnerDashboard() {
                                 )}
                                 {actionTarget ? (
                                 <select
-                                  value={normalizedRole}
+                                  value={institutionalAccess ? "manager" : normalizedRole}
                                   aria-label={t("owner_role")}
-                                  disabled={!actionTarget || isSavingRole || actionTarget.accessOnly}
+                                  title={institutionalAccess ? t("owner_grant_locked") : undefined}
+                                  disabled={!actionTarget || isSavingRole || actionTarget.accessOnly || Boolean(institutionalAccess)}
                                   onChange={(e) =>
                                     actionTarget && handleRoleChange(actionTarget.id, e.target.value)
                                   }
@@ -1148,6 +1207,37 @@ export default function OwnerDashboard() {
                                   <span className="max-w-52 whitespace-normal text-xs opacity-75">
                                     {t("owner_select_record_to_edit")}
                                   </span>
+                                )}
+                                {!institutionalAccess && normalizedRole === "manager" && actionTarget && !actionTarget.accessOnly && (
+                                  <button
+                                    type="button"
+                                    disabled={isSavingRole}
+                                    title={t("owner_grant_legacy_hint")}
+                                    onClick={() => handleInstitutional(actionTarget, "grant")}
+                                    className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/20 disabled:opacity-50"
+                                  >
+                                    {t("owner_grant_start")}
+                                  </button>
+                                )}
+                                {institutionalAccess?.owner_grant && actionTarget && (
+                                  <div className="flex gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={isSavingRole}
+                                      onClick={() => handleInstitutional(actionTarget, "renew")}
+                                      className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/20 disabled:opacity-50"
+                                    >
+                                      {t("owner_grant_renew")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingRole}
+                                      onClick={() => handleInstitutional(actionTarget, "end")}
+                                      className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-bold text-rose-500 hover:bg-rose-500/20 disabled:opacity-50"
+                                    >
+                                      {t("owner_grant_end")}
+                                    </button>
+                                  </div>
                                 )}
                                 {isSavingRole && (
                                   <span className="text-[11px] text-indigo-500 font-bold animate-pulse">
