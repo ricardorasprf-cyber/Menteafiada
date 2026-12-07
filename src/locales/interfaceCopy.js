@@ -10,6 +10,7 @@ import { settingsCopy } from "./settingsCopy.js";
 import { quizToolsCopy } from "./quizToolsCopy.js";
 import { arenaRoomCopy } from "./arenaRoomCopy.js";
 import { profileCopy } from "./profileCopy.js";
+import { playerHubCopy } from "./playerHubCopy.js";
 
 export const LANGUAGES = [
   { code: "pt", locale: "pt-BR", label: "PT-BR", flag: "🇧🇷", name: "Português" },
@@ -32,6 +33,7 @@ export const interfaceCopy = {
   ...quizToolsCopy,
   ...arenaRoomCopy,
   ...profileCopy,
+  ...playerHubCopy,
   language_menu: ["Selecionar idioma", "Select language", "Elegir idioma", "Choisir la langue"],
   home_nav: ["Início", "Home", "Inicio", "Accueil"],
   nav_main: ["Navegação principal", "Main navigation", "Navegación principal", "Navigation principale"],

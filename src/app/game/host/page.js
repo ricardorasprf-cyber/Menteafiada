@@ -1610,7 +1610,8 @@ function HostGameContent() {
             className={`border rounded-3xl p-6 md:p-8 space-y-6 transition-colors duration-300 ${styles.card}`}
           >
             {/* Barra de Status + Botões de Agilidade */}
-            <div className="flex flex-wrap justify-between items-center gap-3 border-b border-inherit pb-4">
+            {/* Rótulo da questão sempre acima dos botões (antes subia para a mesma linha quando os botões encolhiam). */}
+            <div className="flex flex-col items-start gap-3 border-b border-inherit pb-4">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-extrabold opacity-60 uppercase tracking-widest">
                   {t("question") || "Questão"} {currentQuestionIndex + 1}{" "}
