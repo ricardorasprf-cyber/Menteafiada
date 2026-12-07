@@ -4,7 +4,55 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, continuação (Claude Code)
+### Passagem mais recente — 07/12/2026, etapa 4: home e SEO (Claude Code)
+
+**Estado do Git.** Cópia principal, sem worktrees. `main` em `5a9020b` (PR #48 publicado: login volta ao início, rádios com CSP, YouTube no intervalo, até 3 salas no Explorador). Branch `feat/home-seo` com a etapa 4, aguardando aprovação de merge e deploy. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
+
+**Escopo aprovado pelo usuário ("autorizo").** As perguntas 1 e 2 ficaram sem resposta e seguiram a recomendação: o professor é o público principal no topo, com o PIN sempre visível; as salas públicas mostram só o título do quiz e o número de alunos.
+
+**Entregas**
+- **Página inicial:** `src/app/page.js` passou a ser componente de servidor (metadados, canônico e JSON-LD com WebSite, Organization e WebApplication). O conteúdo foi para `src/app/HomeClient.js`:
+  - hero para o professor; os botões são "Criar conta grátis" e "Ver a Arena" sem login, e "Criar sala ao vivo" e "Minha central" com login;
+  - cartão do PIN;
+  - "Acontecendo agora", com a próxima batalha (calculada no navegador com `nextArenaBattle`) e até 3 salas públicas (Supabase carregado sob demanda, atualização a cada 30 s, sem respostas fora de ordem);
+  - 3 passos do professor e 6 recursos;
+  - resumo do plano grátis com números do `planLimits`;
+  - bloco discreto de cursos e rodapé.
+- **Textos:** `src/locales/homeCopy.js`, chaves `landing_*` nos 4 idiomas. As chaves `home_*` antigas continuam no dicionário.
+- **SEO:**
+  - `src/lib/site.js`: endereço `https://menteafiada.net`, páginas públicas e caminhos privados.
+  - Layout raiz com `metadataBase`, modelo de título "%s | MenteAfiada", Open Graph e Twitter.
+  - Layouts de metadados em `/arena`, `/planos` e `/game/play`, cada um com título, descrição, canônico, openGraph e twitter próprios. O Next substitui esses objetos por inteiro, então o `card` é repetido em cada layout.
+  - `/arena/[pin]` usa noindex, título absoluto e sem canônico.
+  - `robots.js` bloqueia `/dashboard`, `/api/`, `/game/host`, `/sign-in`, `/sign-up` e `/completar-perfil`. `sitemap.js` lista as 4 páginas públicas.
+  - Imagem de compartilhamento 1200×630 (`src/lib/shareImage.js`). Existe uma cópia em `src/app/game/play/opengraph-image.js` porque essa rota aninhada não herdava a imagem da raiz.
+- **Middleware:** liberados `/robots.txt`, `/sitemap.xml` e `/opengraph-image(.*)`. Antes, o Clerk mandava esses endereços para o login.
+- **CSP:** `connect-src` ganhou `https://*.client.protect.clerk.com:*`. São as sondagens antibot do Clerk em portas não padrão, que geravam erros no console em produção.
+
+**Validação (local, Supabase de QA e Clerk de teste)**
+- 81 testes unitários (5 novos em `tests/unit/home-seo.test.mjs`) e build OK. Lint sem erro novo.
+- `%TEMP%/devdb/home_qa.mjs` aprovado com a CSP de produção injetada:
+  - robots, sitemap e imagens OG;
+  - título, canônico, og e twitter de cada página;
+  - noindex da sala da Arena e JSON-LD;
+  - sala pública sintética sem nome do professor;
+  - formulário de PIN;
+  - 3 larguras × 4 temas sem rolagem lateral;
+  - botões com login;
+  - nenhum bloqueio de CSP e nenhum erro de página.
+- Lighthouse local: acessibilidade 95 → 100 e erros de console zerados. O desempenho local não é comparável, porque o servidor local não tem CDN nem compressão e usa o Clerk de desenvolvimento.
+- Linha de base em produção: desempenho 63, LCP 4,4 s, TBT 880 ms. Medir de novo depois do deploy.
+- Revisão independente (4 dimensões, 19 agentes): corrigidos o escape do JSON-LD, a corrida no polling das salas, o `aria-live` da contagem, o título e o og da sala da Arena, os textos (IA e importação só nos planos pagos, "até 3 salas para experimentar", prêmio do campeão em vez de certificado, nome do termômetro em en, es e fr), o alt da imagem e os emojis ocultos para leitores de tela.
+- Um achado da revisão foi refutado pelo QA: segundo ele, /arena e /planos ficariam sem og:image, mas o HTML gerado tem a imagem.
+
+**Continuação**
+- Pedir aprovação do merge (que faz o deploy). Depois do deploy:
+  - conferir `/robots.txt`, `/sitemap.xml` e a prévia no WhatsApp;
+  - rodar o Lighthouse de novo em produção;
+  - orientar o usuário a cadastrar o domínio no Google Search Console e enviar o sitemap.
+- Próxima etapa: 5) Meu Perfil v1 (o `badgeEvaluator` deve contar a Arena; bug "Top 20+").
+
+### Passagem anterior — 07/12/2026, continuação (Claude Code)
 
 **Estado do Git.** Cópia principal `C:\Users\santos.ricardo_prf\menteafiada`, sem worktrees. A `main` continua em `95a58fb` (PR #43). Há três PRs abertos, um sobre o outro, todos com base na `main`. Devem ser integrados nesta ordem, porque cada um contém os commits do anterior:
 1. `docs/passagem-20261207` (PR #44): passagem anterior.

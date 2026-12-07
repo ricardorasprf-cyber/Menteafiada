@@ -15,6 +15,7 @@ import { ThemeProvider } from "@/app/components/ThemeProvider";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import PlatformHeader from "@/app/components/PlatformHeader";
 import VisitTracker from "@/app/components/VisitTracker";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,9 +28,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "MenteAfiada — Plataforma Educacional Gamificada",
-  description:
-    "Aprenda jogando, participe de Batalhas Oficiais na Arena, estude trilhas com videoaulas e e-books em PDF e emita certificados digitais.",
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: { default: SITE_TITLE, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "pt_BR",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
 };
 
 export default function RootLayout({ children }) {
