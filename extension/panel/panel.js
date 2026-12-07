@@ -21,7 +21,7 @@ function el(tag, attrs = {}, ...children) {
 }
 
 async function loadState() {
-  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log", "syncStatus"]);
+  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log", "syncStatus", "lastBackup"]);
   const session = await chrome.storage.session.get(["current", "busy"]);
   const saved = local.settings || {};
   state = {
@@ -32,6 +32,7 @@ async function loadState() {
     current: session.current || null,
     busy: session.busy || null,
     syncStatus: local.syncStatus || null,
+    lastBackup: local.lastBackup || null,
   };
   render();
 }
@@ -145,12 +146,21 @@ function renderSyncInfo() {
       : `Falha em ${when(st.at)}: ${st.error}`;
 }
 
+function renderBackupInfo() {
+  const b = state.lastBackup;
+  $("backupInfo").textContent = !b ? "Nenhum backup ainda."
+    : b.ok ? `Último backup em ${when(b.at)}: ${b.count} contatos (contatos-${b.day}.csv).`
+      : `Backup falhou em ${when(b.at)}: ${b.error}`;
+}
+
 function renderSettings() {
   renderSyncInfo();
+  renderBackupInfo();
   const s = state.settings;
   if (document.activeElement?.closest?.("#tab-settings")) return;
   $("siteUrl").value = s.siteUrl || "";
   $("syncToken").value = s.syncToken || "";
+  $("dailyBackup").checked = s.dailyBackup !== false;
   $("provider").value = s.provider;
   $("attendant").value = s.attendant;
   $("perContactPerHour").value = s.limits.perContactPerHour;
@@ -238,6 +248,13 @@ function init() {
     const r = await send({ type: "sync-now" });
     if (!r?.ok) alertMsg(r?.error || "Falha na sincronização.");
   });
+
+  $("backupNow").addEventListener("click", async () => {
+    $("backupInfo").textContent = "Salvando…";
+    const r = await send({ type: "backup-now" });
+    if (!r?.ok) alertMsg(r?.error || "Falha no backup.");
+  });
+  $("dailyBackup").addEventListener("change", () => saveSettings({ dailyBackup: $("dailyBackup").checked }));
 
   $("resetScript").addEventListener("click", () => { $("script").value = C.DEFAULT_SCRIPT; });
   $("saveSettings").addEventListener("click", async () => {

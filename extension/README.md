@@ -38,6 +38,10 @@ Em **Ajustes**, informe o endereço do site (`https://menteafiada.net`) e o toke
 
 O catálogo é importado e acompanhado no **painel do proprietário > Divulgação**. Lá ficam a fila de próximos contatos (por estrelas), os contatos já feitos e a conversa completa de cada escola.
 
+## Backup diário
+
+Uma vez por dia, a extensão salva automaticamente um CSV com todos os contatos em `Downloads/MenteAfiada/contatos-AAAA-MM-DD.csv`, com situação, datas, número de mensagens e a última mensagem. Se o backup rodar de novo no mesmo dia, o arquivo é substituído. Em **Ajustes** é possível desligar o backup ou salvar uma cópia na hora. Se o navegador estiver configurado para perguntar onde salvar cada download, ele vai perguntar também nesse caso.
+
 ## Dados e cuidados
 
 - **Onde ficam os dados:** neste navegador (`chrome.storage.local`) e, com a sincronização ligada, no banco do site, visível só para o proprietário.

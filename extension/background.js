@@ -287,6 +287,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       }
       case "sync-now":
         return await sync();
+      case "backup-now":
+        return await backup(true);
       case "cancel-send":
         if (waTabId) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
         return { ok: true };
@@ -363,7 +365,33 @@ async function runSync() {
   return result;
 }
 
+// Backup diário automático: um CSV por dia em Downloads/MenteAfiada (o do mesmo dia é substituído).
+async function backup(force = false) {
+  const { settings, contacts } = await load();
+  const { lastBackup } = await chrome.storage.local.get("lastBackup");
+  const day = C.localDay();
+  if (!force && (!settings.dailyBackup || lastBackup?.day === day)) return lastBackup || null;
+  const count = Object.keys(contacts).length;
+  const result = { day, at: Date.now(), count, ok: true };
+  try {
+    if (!count) throw new Error("Nenhum contato para salvar.");
+    const csv = "﻿" + C.backupCsv(contacts);
+    await chrome.downloads.download({
+      url: `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`,
+      filename: `MenteAfiada/contatos-${day}.csv`,
+      conflictAction: "overwrite",
+      saveAs: false,
+    });
+  } catch (error) {
+    Object.assign(result, { ok: false, error: error.message });
+  }
+  await chrome.storage.local.set({ lastBackup: result });
+  return result;
+}
+
 chrome.alarms?.create("outreach-sync", { periodInMinutes: 2 });
+chrome.alarms?.create("daily-backup", { delayInMinutes: 1, periodInMinutes: 60 });
 chrome.alarms?.onAlarm.addListener((alarm) => {
   if (alarm.name === "outreach-sync") sync().catch(() => {});
+  if (alarm.name === "daily-backup") backup().catch(() => {});
 });
