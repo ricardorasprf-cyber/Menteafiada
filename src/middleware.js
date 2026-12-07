@@ -27,11 +27,16 @@ const isPublicRoute = createRouteMatcher([
   "/api/cron/(.*)",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
-    await auth.protect();
-  }
-});
+// Quem não está logado vai para o /sign-in do próprio site. Sem isso, o Clerk usa o portal
+// padrão (accounts.menteafiada.net), que não tem endereço configurado e dá erro no navegador.
+export default clerkMiddleware(
+  async (auth, req) => {
+    if (!isPublicRoute(req)) {
+      await auth.protect();
+    }
+  },
+  { signInUrl: "/sign-in", signUpUrl: "/sign-up" },
+);
 
 export const config = {
   matcher: [
