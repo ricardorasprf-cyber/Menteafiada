@@ -55,6 +55,7 @@ export const hostCopy = {
   host_next_shortcut: ["Atalho: Seta Direita (→)","Shortcut: Right arrow (→)","Atajo: Flecha derecha (→)","Raccourci : Flèche droite (→)"],
   host_question_image: ["Ilustração da Questão","Question illustration","Ilustración de la pregunta","Illustration de la question"],
   host_options_hidden: ["Alternativas Ocultas","Options Hidden","Opciones ocultas","Choix masqués"],
+  play_options_hidden_help: ["Aguarde o professor liberar as respostas. As alternativas aparecem assim que ele der Play.","Wait for the teacher to open the answers. The options appear as soon as they press Play.","Espera a que el profesor libere las respuestas. Las opciones aparecerán en cuanto pulse Play.","Attendez que l’enseignant ouvre les réponses. Les choix s’affichent dès qu’il lance la question."],
   host_options_hidden_help: ["Libere as respostas ou pressione Espaço para exibir as opções e iniciar o cronômetro.","Open answers or press Space to show the options and start the timer.","Abre las respuestas o pulsa Espacio para mostrar las opciones e iniciar el temporizador.","Ouvrez les réponses ou appuyez sur Espace pour afficher les choix et lancer le chronomètre."],
   host_correct_sequence: ["Sequência Correta:","Correct sequence:","Secuencia correcta:","Séquence correcte :"],
   host_word_bank: ["Banco de Palavras Projetado aos Alunos:","Word bank shown to students:","Banco de palabras mostrado a los alumnos:","Banque de mots affichée aux élèves :"],
