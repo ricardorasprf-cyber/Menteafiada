@@ -25,6 +25,12 @@ export default function ArenaChat({ sessionId, playerName, userClerkId }) {
 
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
+  const channelRef = useRef(null);
+  const isOpenRef = useRef(isOpen);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   // Rolagem automática para a mensagem mais recente
   const scrollToBottom = () => {
@@ -38,31 +44,36 @@ export default function ArenaChat({ sessionId, playerName, userClerkId }) {
     }
   }, [messages, isOpen]);
 
-  // Subscrição em tempo real ao canal de mensagens da sessão
+  // Subscrição em tempo real ao canal de mensagens da sessão. Quem envia e quem recebe
+  // precisam usar o mesmo nome de canal (antes o nome levava a hora e ninguém recebia).
   useEffect(() => {
     if (!sessionId) return;
 
-    const channelId = `arena-chat-${sessionId}-${Date.now()}`;
     const channel = supabase
-      .channel(channelId)
+      .channel(`arena-chat-${sessionId}`, { config: { broadcast: { self: false, ack: true } } })
       .on(
         "broadcast",
         { event: "chat_message" },
         (payload) => {
           const incoming = payload.payload;
-          setMessages((prev) => [...prev, incoming]);
+          if (!incoming?.id || typeof incoming.text !== "string") return;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, { ...incoming, isSelf: false }]
+          );
 
-          if (!isOpen) {
+          if (!isOpenRef.current) {
             setUnreadCount((c) => c + 1);
           }
         }
       )
       .subscribe();
+    channelRef.current = channel;
 
     return () => {
+      channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [sessionId, isOpen]);
+  }, [sessionId]);
 
   // Sanitizador de texto contra XSS e espaços em branco abusivos
   const sanitizeInput = (text) => {
@@ -119,12 +130,15 @@ export default function ArenaChat({ sessionId, playerName, userClerkId }) {
     setNewMessage("");
     setLastSentTime(now);
 
-    // Dispara via Supabase Broadcast para todos os participantes na sala
-    await supabase.channel(`arena-chat-${sessionId}`).send({
+    // Dispara via Supabase Broadcast para todos os participantes na sala, pelo mesmo canal assinado.
+    const channel = channelRef.current;
+    if (!channel) return;
+    const result = await channel.send({
       type: "broadcast",
       event: "chat_message",
       payload: messagePayload,
     });
+    if (result !== "ok") setFloodWarning("chat_send_failed");
   };
 
   return (
