@@ -4,7 +4,52 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, cursos completos (Claude Code)
+### Passagem mais recente — 07/12/2026, extensão Copiloto de Conversa, fase 1 (Claude Code)
+
+**Estado.** `main` em `5795bda` (PR #51 publicado). Os 4 cursos estão em produção, com 8 aulas cada, sem duplicação. Branch `feat/extensao-copiloto`, na cópia principal.
+
+**Pedido do usuário.** Fase 1 aprovada, com estas mudanças em relação à proposta:
+- a resposta da IA é obtida automaticamente;
+- a IA é a que ele escolher (ChatGPT, Gemini ou Claude), com uma conversa própria na IA para cada número;
+- há uma chave de auto-envio;
+- a conversa deve ser fluida e humanizada.
+
+Ele também pediu um catálogo de possíveis clientes (escolas EAD), um controle do diálogo visível na extensão e no painel do proprietário ("Próximos contatos sugeridos") e sugestões para esse controle.
+
+**Entregas**
+- `extension/` (Manifest V3, carregada sem compactação). Arquivos:
+  - `lib/core.js`: regras puras e testadas;
+  - `background.js`: fila de pedidos à IA e regras do auto-envio;
+  - `content/whatsapp.js` e `content/ai.js`: leitura e envio nas páginas;
+  - `panel/`: abas Conversa, Próximos, Contatos, Registro e Ajustes.
+- Os dados ficam só no `chrome.storage.local` e podem ser exportados em CSV. Não há banco nem chave de API nesta fase.
+- **Proteções do auto-envio:**
+  - desligado por padrão;
+  - a primeira mensagem nunca é automática;
+  - só responde quando o contato escreveu por último;
+  - respeita horário, limite por contato por hora e limite diário;
+  - pausa quando a IA marca "humano";
+  - quando o contato pede para parar, marca a recusa e desliga o auto-envio;
+  - pausa humana de 4 a 45 s com botão Cancelar;
+  - não sobrescreve texto que você já digitou.
+- `tests/unit/extension-core.test.mjs` (11 testes).
+
+**Validação**
+- 100 testes unitários e lint sem erro.
+- QA no Edge com a extensão carregada e páginas simuladas do WhatsApp e do ChatGPT, servidas em HTTPS local com `--host-resolver-rules` que bloqueia os outros hosts. O script está no scratchpad da sessão (`ext_qa.mjs`).
+- O QA passou: resposta automática da IA, conversa da IA guardada por número, inserir, envio em 3 balões, auto-envio com status e e-mail extraídos da linha `##meta`, recusa sem novo envio, importação de CSV e lista de próximos contatos.
+- Na primeira tentativa, a janela aberta pela extensão escapou da rota simulada e carregou o chatgpt.com real, sem login, com o roteiro e dados fictícios. Isso foi corrigido com o servidor local.
+
+**Pendências**
+- O teste real com o WhatsApp e a conta de IA do usuário. Os seletores das páginas reais podem precisar de ajuste em Ajustes > Seletores.
+- O merge da extensão depende de aprovação. Ela não afeta o site.
+- **Fase 2, depende de aprovação e migração:**
+  - tabelas `outreach_contacts`, `outreach_messages` e `outreach_events`;
+  - API para o dono, com token, para a extensão sincronizar;
+  - seção "Divulgação / Próximos contatos" no painel do proprietário.
+- O catálogo de escolas EAD depende de o usuário definir critérios.
+
+### Passagem anterior — 07/12/2026, cursos completos (Claude Code)
 
 **Estado.** `main` em `a253f1f` (PR #50 publicado; o curso de Matemática está em produção, com 8 aulas). Branch `feat/cursos-completos`, na cópia principal e sem worktrees. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 
@@ -29,7 +74,7 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 - Aprovação para o merge.
 - Divulgação: o usuário recusou a API oficial em fases e pediu algo simples, uma extensão de navegador que ajude no diálogo do WhatsApp Web, lendo e respondendo mensagens. Proposta de copiloto com humano no controle entregue no chat, aguardando aprovação.
 
-### Passagem anterior — 07/12/2026, cursos reais (Claude Code)
+### Passagem mais antiga — 07/12/2026, cursos reais (Claude Code)
 
 **Estado.** `main` em `ce40af0` (PR #49, etapa 4, publicado; Lighthouse em produção: desempenho 63→71, acessibilidade 95→100, boas práticas 93→100, SEO 100). O Search Console foi verificado pelo usuário; falta enviar o `sitemap.xml`. Branch `feat/cursos-reais` com a mudança dos cursos.
 
@@ -50,7 +95,7 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 - Escrever os outros cursos (Ciências, Redação, Estudo Ativo).
 - Proposta de divulgação (pedido novo do usuário): pesquisa feita sobre WhatsApp oficial, WhatsApp Web, LGPD e o que o código oferece; proposta entregue no chat e aguardando decisão.
 
-### Passagem mais antiga — 07/12/2026, etapa 4: home e SEO (Claude Code)
+### Passagem histórica — 07/12/2026, etapa 4: home e SEO (Claude Code)
 
 **Estado do Git.** Cópia principal, sem worktrees. `main` em `5a9020b` (PR #48 publicado: login volta ao início, rádios com CSP, YouTube no intervalo, até 3 salas no Explorador). Branch `feat/home-seo` com a etapa 4, aguardando aprovação de merge e deploy. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 

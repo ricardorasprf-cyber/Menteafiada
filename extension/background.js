@@ -1,0 +1,287 @@
+// Service worker: liga o WhatsApp Web à IA escolhida, guarda as conversas por número e aplica o auto-envio.
+importScripts("lib/core.js");
+const C = globalThis.MACore;
+
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function load() {
+  const data = await chrome.storage.local.get(["settings", "contacts", "pending", "sentLog", "log"]);
+  const saved = data.settings || {};
+  const settings = {
+    ...C.DEFAULT_SETTINGS, ...saved,
+    limits: { ...C.DEFAULT_SETTINGS.limits, ...(saved.limits || {}) },
+    hours: { ...C.DEFAULT_SETTINGS.hours, ...(saved.hours || {}) },
+  };
+  return { settings, contacts: data.contacts || {}, pending: data.pending || {}, sentLog: data.sentLog || [], log: data.log || [] };
+}
+
+// Escritas em série para não perder atualização entre eventos simultâneos.
+let writing = Promise.resolve();
+function update(mutator) {
+  const run = writing.then(async () => {
+    const state = await load();
+    const result = await mutator(state);
+    const now = Date.now();
+    await chrome.storage.local.set({
+      contacts: state.contacts,
+      pending: state.pending,
+      sentLog: state.sentLog.filter((e) => e.at > now - 2 * 86400e3),
+      log: state.log.slice(-300),
+    });
+    return result;
+  });
+  writing = run.catch(() => {});
+  return run;
+}
+
+const addLog = (state, phone, text) => state.log.push({ at: Date.now(), phone, text });
+
+// ---------- WhatsApp ----------
+let waTabId = null;
+const debounce = new Map();
+
+// O WhatsApp nem sempre mostra o número: conversa vazia de contato salvo, ou identificador oculto "lid".
+// Nesses casos usa o número que o painel mandou abrir (mesmo nome no cabeçalho) e guarda o apelido lid → número.
+async function resolvePhone(raw, name) {
+  if (/^\d+$/.test(raw)) return raw;
+  const { aliases = {} } = await chrome.storage.local.get("aliases");
+  if (raw && aliases[raw]) return aliases[raw];
+  const { opening } = await chrome.storage.session.get("opening");
+  if (name && opening && Date.now() - opening.at < 30 * 60e3 && (!opening.name || opening.name === name)) {
+    if (!opening.name) await chrome.storage.session.set({ opening: { ...opening, name } });
+    if (raw) await chrome.storage.local.set({ aliases: { ...aliases, [raw]: opening.phone } });
+    return opening.phone;
+  }
+  return raw;
+}
+
+async function onChat(message, tabId) {
+  waTabId = tabId;
+  const { name, messages } = message;
+  const raw = message.phone || "";
+  const phone = await resolvePhone(raw, name);
+  await chrome.storage.session.set({ current: phone ? { phone, name, raw } : null });
+  if (!phone) return;
+  const askNow = await update((state) => {
+    const now = Date.now();
+    const contact = state.contacts[phone] || { phone, status: messages.length ? "conversando" : "prospect", messages: [], auto: true, createdAt: now };
+    if (name && !contact.name) contact.name = name;
+    const { messages: merged, added } = C.mergeMessages(contact.messages, messages);
+    contact.messages = merged.slice(-400);
+    const incoming = added.filter((m) => m.dir === "in");
+    const outgoing = added.filter((m) => m.dir === "out");
+    if (outgoing.length && !contact.firstContactAt) contact.firstContactAt = now;
+    if (outgoing.length && contact.status === "prospect") contact.status = "contatado";
+    if (incoming.length) {
+      contact.lastIncomingAt = now;
+      contact.nextFollowUpAt = null;
+      contact.followUps = 0;
+      if (["prospect", "contatado", "sem_resposta"].includes(contact.status)) contact.status = "conversando";
+      if (incoming.some((m) => C.detectOptOut(m.text))) {
+        contact.optOut = true;
+        contact.status = "nao_quer";
+        contact.auto = false;
+        delete state.pending[phone];
+        addLog(state, phone, "Pediu para não receber mensagens: auto-envio desligado.");
+      }
+    } else if (outgoing.length && C.lastMessage(contact)?.dir === "out") {
+      contact.nextFollowUpAt = C.nextFollowUpAt(contact, state.settings, now);
+    }
+    state.contacts[phone] = contact;
+    return incoming.length > 0 && state.settings.autoSend && contact.auto !== false && !contact.optOut;
+  });
+  if (askNow) {
+    // Espera alguns segundos: a pessoa costuma mandar várias mensagens seguidas.
+    clearTimeout(debounce.get(phone));
+    debounce.set(phone, setTimeout(() => enqueue(phone, "reply"), 6000));
+  }
+}
+
+async function sendToWhatsApp(phone, bubbles, incomingText, auto) {
+  if (!waTabId) throw new Error("Abra o WhatsApp Web.");
+  const delays = bubbles.map((b, i) => C.humanDelayMs(i === 0 ? incomingText : "", b));
+  await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, name: await chatName(phone), bubbles, delays, auto });
+}
+
+// Nome no cabeçalho da conversa aberta, para conferir a conversa quando o WhatsApp não mostra o número.
+async function chatName(phone) {
+  const { current } = await chrome.storage.session.get("current");
+  return current?.phone === phone ? current.name || "" : "";
+}
+
+// ---------- IA ----------
+const aiTabs = {};
+
+async function waitForTab(tabId, timeoutMs = 30000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) throw new Error("A aba da IA foi fechada.");
+    if (tab.status === "complete") {
+      const ping = await chrome.tabs.sendMessage(tabId, { type: "ai-ping" }).catch(() => null);
+      if (ping?.ready) return ping;
+    }
+    await sleep(800);
+  }
+  throw new Error("A página da IA não respondeu. Confira se você está logado nela.");
+}
+
+async function openAiTab(providerKey, url) {
+  const provider = C.PROVIDERS[providerKey];
+  let tabId = aiTabs[providerKey];
+  let tab = tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  if (!tab) {
+    const found = (await chrome.tabs.query({})).find((t) => provider.match.test(t.url || "") && t.id !== waTabId);
+    tab = found || null;
+  }
+  if (!tab) {
+    const win = await chrome.windows.create({ url, focused: false, width: 520, height: 760, type: "normal" });
+    tab = win.tabs[0];
+  } else if (!(tab.url || "").startsWith(url) || url === provider.newChatUrl) {
+    tab = await chrome.tabs.update(tab.id, { url });
+  }
+  aiTabs[providerKey] = tab.id;
+  await sleep(1200);
+  await waitForTab(tab.id);
+  return tab.id;
+}
+
+async function askAi(phone, purpose) {
+  const { settings, contacts } = await load();
+  const contact = contacts[phone];
+  if (!contact) throw new Error("Contato não encontrado.");
+  const providerKey = settings.provider in C.PROVIDERS ? settings.provider : "chatgpt";
+  const provider = C.PROVIDERS[providerKey];
+  const thread = contact.aiThreads?.[providerKey];
+  const sentCount = thread ? contact.aiSent?.[providerKey] || 0 : 0;
+  const messages = contact.messages || [];
+  let prompt;
+  if (purpose === "opening") {
+    prompt = C.buildPrompt({ settings, contact, sinceIndex: sentCount, opening: true });
+  } else if (thread && sentCount >= messages.length) {
+    prompt = purpose === "followup" || C.lastMessage(contact)?.dir === "out"
+      ? "O contato ainda não respondeu. Escreva um retorno curto e gentil, sem repetir a apresentação (lembre a linha ##meta)."
+      : "Reescreva a última sugestão de outro jeito, mais natural (lembre a linha ##meta).";
+  } else {
+    prompt = C.buildPrompt({ settings, contact, sinceIndex: sentCount });
+  }
+
+  await chrome.storage.session.set({ busy: { phone, since: Date.now(), provider: provider.label } });
+  try {
+    const tabId = await openAiTab(providerKey, thread || provider.newChatUrl);
+    const before = await chrome.tabs.sendMessage(tabId, { type: "ai-status" });
+    const submitted = await chrome.tabs.sendMessage(tabId, { type: "ai-submit", text: prompt });
+    if (!submitted?.ok) throw new Error(submitted?.error || "Não consegui enviar o texto para a IA.");
+
+    // Acompanha pelo service worker (abas em segundo plano têm timers lentos).
+    const end = Date.now() + 180000;
+    let last = "", stable = 0, started = false, status;
+    while (Date.now() < end) {
+      await sleep(1000);
+      status = await chrome.tabs.sendMessage(tabId, { type: "ai-status" }).catch(() => null);
+      if (!status) continue;
+      if (!started) started = status.count > before.count || (status.last && status.last !== before.last);
+      if (!started) continue;
+      if (!status.streaming && status.last && status.last === last) stable++;
+      else stable = 0;
+      last = status.last;
+      if (stable >= 3) break;
+    }
+    if (!started || stable < 3) throw new Error("A IA demorou demais. Deixe a janela dela aberta e visível e tente de novo.");
+
+    const parsed = C.parseAiReply(last);
+    if (!parsed.bubbles.length) throw new Error("A IA respondeu vazio.");
+    const outcome = await update((state) => {
+      const c = state.contacts[phone];
+      if (!c) return null;
+      c.aiThreads = { ...(c.aiThreads || {}) };
+      if (status?.url && provider.threadPattern.test(status.url)) c.aiThreads[providerKey] = status.url;
+      c.aiSent = { ...(c.aiSent || {}), [providerKey]: (c.messages || []).length };
+      if (parsed.email) c.email = parsed.email;
+      if (parsed.next) c.nextStep = parsed.next;
+      if (parsed.status && !c.optOut && c.status !== "assinou") c.status = parsed.status;
+      if (parsed.status === "nao_quer") { c.optOut = true; c.auto = false; }
+      if (parsed.status === "humano") addLog(state, phone, "A IA pediu sua decisão nesta conversa.");
+      state.pending[phone] = { ...parsed, at: Date.now(), provider: provider.label };
+      const check = C.canAutoSend({ settings: state.settings, contact: c, sentLog: state.sentLog });
+      // Se a IA marcou "não quer", manda só a despedida, nada além.
+      const goodbye = parsed.status === "nao_quer" && state.settings.autoSend && C.awaitingReply(c);
+      return { auto: check.ok || goodbye, reason: check.reason, incoming: C.lastMessage(c)?.text || "" };
+    });
+    if (outcome?.auto && purpose === "reply") await sendToWhatsApp(phone, parsed.bubbles, outcome.incoming, true);
+    else if (outcome && !outcome.auto && purpose === "reply") await update((s) => addLog(s, phone, `Sugestão pronta, sem auto-envio: ${outcome.reason}.`));
+  } finally {
+    await chrome.storage.session.set({ busy: null });
+  }
+}
+
+let queue = Promise.resolve();
+const queued = new Set();
+const rerun = new Set();
+function enqueue(phone, purpose) {
+  // Mensagem nova durante um pedido em andamento: pede de novo ao terminar, com o contexto completo.
+  if (queued.has(phone)) { rerun.add(phone); return queue; }
+  queued.add(phone);
+  queue = queue
+    .then(() => askAi(phone, purpose))
+    .catch((error) => update((s) => addLog(s, phone, `Erro: ${error.message}`)))
+    .finally(() => {
+      queued.delete(phone);
+      if (rerun.delete(phone)) enqueue(phone, "reply");
+    });
+  return queue;
+}
+
+// ---------- Mensagens ----------
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const tabId = sender.tab?.id;
+  (async () => {
+    switch (message.type) {
+      case "wa-chat":
+        await onChat(message, tabId);
+        return { ok: true };
+      case "wa-progress":
+        if (message.state === "sent") {
+          await update((s) => {
+            s.sentLog.push({ phone: message.phone, at: Date.now(), auto: !!message.auto });
+            if (message.last) delete s.pending[message.phone];
+          });
+        }
+        if (message.state === "error") await update((s) => addLog(s, message.phone, `Envio interrompido: ${message.error}`));
+        return { ok: true };
+      case "ask":
+        enqueue(message.phone, message.purpose || "manual");
+        return { ok: true };
+      case "send-pending": {
+        const { pending, contacts } = await load();
+        const p = pending[message.phone];
+        if (!p) return { ok: false, error: "Nenhuma sugestão." };
+        const bubbles = message.text ? C.parseAiReply(message.text).bubbles : p.bubbles;
+        await sendToWhatsApp(message.phone, bubbles, C.lastMessage(contacts[message.phone])?.text || "", false);
+        return { ok: true };
+      }
+      case "insert-pending": {
+        if (!waTabId) return { ok: false, error: "Abra o WhatsApp Web." };
+        await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, name: await chatName(message.phone), text: message.text });
+        return { ok: true };
+      }
+      case "cancel-send":
+        if (waTabId) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
+        return { ok: true };
+      case "open-chat": {
+        const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+        const target = waTabId ?? tabs[0]?.id;
+        const url = `https://web.whatsapp.com/send?phone=${encodeURIComponent(message.phone)}`;
+        await chrome.storage.session.set({ opening: { phone: message.phone, at: Date.now() } });
+        if (target) await chrome.tabs.update(target, { url, active: true });
+        else await chrome.tabs.create({ url });
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: "Comando desconhecido." };
+    }
+  })().then(reply, (error) => reply({ ok: false, error: error.message }));
+  return true;
+});

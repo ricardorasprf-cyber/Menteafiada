@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const C = require("../../extension/lib/core.js");
+const settings = (patch = {}) => ({ ...C.DEFAULT_SETTINGS, ...patch, limits: { ...C.DEFAULT_SETTINGS.limits, ...(patch.limits || {}) }, hours: { start: 0, end: 24, ...(patch.hours || {}) } });
+const noon = new Date(2026, 11, 7, 12, 0).getTime();
+
+test("telefone: normaliza para DDI 55 e recusa lixo", () => {
+  assert.equal(C.normalizePhone("(11) 98888-7777"), "5511988887777");
+  assert.equal(C.normalizePhone("+55 61 3333-4444"), "556133334444");
+  assert.equal(C.normalizePhone("0055 11 98888 7777"), "5511988887777");
+  assert.equal(C.normalizePhone("123"), "");
+});
+
+test("data-id do WhatsApp: direção, número e grupos ignorados", () => {
+  assert.deepEqual(C.parseMessageId("false_5511988887777@c.us_3EB0AA"), { fromMe: false, phone: "5511988887777", jid: "5511988887777", key: "3EB0AA" });
+  assert.equal(C.parseMessageId("true_5511988887777@c.us_X").fromMe, true);
+  assert.equal(C.parseMessageId("false_120363@g.us_X_5511@c.us"), null);
+  assert.equal(C.parseMessageId("false_9988@lid_K").phone, "");
+});
+
+test("mesclar mensagens sem duplicar nem guardar vazias", () => {
+  const stored = [{ id: "a", dir: "in", text: "Oi" }];
+  const { messages, added } = C.mergeMessages(stored, [{ id: "a", dir: "in", text: "Oi" }, { id: "b", dir: "out", text: "Olá!" }, { id: "c", dir: "in", text: "  " }]);
+  assert.equal(messages.length, 2);
+  assert.deepEqual(added.map((m) => m.id), ["b"]);
+});
+
+test("pedido para parar é detectado", () => {
+  for (const t of ["Não tenho interesse", "por favor pare de mandar", "me remova da lista", "STOP", "Não quero.", "não quero mais receber"]) assert.ok(C.detectOptOut(t), t);
+  for (const t of ["Paraná é longe?", "Quero saber mais", "tenho interesse sim", "não quero perder aula", "dá pra bloquear o celular dos alunos?"]) assert.ok(!C.detectOptOut(t), t);
+});
+
+test("prompt inicial leva roteiro e dados; o seguinte só as mensagens novas", () => {
+  const contact = { phone: "5511988887777", name: "Ana", org: "Escola Alfa EAD", messages: [{ id: "1", dir: "out", text: "Oi Ana" }, { id: "2", dir: "in", text: "Oi, quem é?" }] };
+  const first = C.buildPrompt({ settings: settings({ attendant: "Ricardo" }), contact });
+  assert.match(first, /Mente Afiada/);
+  assert.match(first, /Escola Alfa EAD/);
+  assert.match(first, /Contato: Oi, quem é\?/);
+  assert.match(first, /Ricardo acompanha/);
+  const next = C.buildPrompt({ settings: settings(), contact, sinceIndex: 1 });
+  assert.doesNotMatch(next, /Mente Afiada/);
+  assert.match(next, /^Contato: Oi, quem é\?/);
+  assert.match(C.buildPrompt({ settings: settings(), contact: { phone: "1", messages: [] } }), /primeira mensagem/);
+});
+
+test("resposta da IA: balões e linha ##meta", () => {
+  const r = C.parseAiReply("Oi, Ana! Tudo bem?\n\nSou do **Mente Afiada**.\n\n##meta status=interessado; email=Ana@Escola.com.br; proximo=enviar link");
+  assert.deepEqual(r.bubbles, ["Oi, Ana! Tudo bem?", "Sou do Mente Afiada."]);
+  assert.equal(r.status, "interessado");
+  assert.equal(r.email, "ana@escola.com.br");
+  assert.equal(r.next, "enviar link");
+  const loose = C.parseAiReply("a\n\nb\n\nc\n\nd\n## meta status=inventado; email=");
+  assert.equal(loose.bubbles.length, 3);
+  assert.equal(loose.status, "");
+  assert.equal(C.parseAiReply("Oi\n##meta status=contatado").status, "", "contatado vem do envio real");
+  assert.equal(C.parseAiReply("Só texto").bubbles[0], "Só texto");
+});
+
+test("auto-envio: só com chave ligada, contato que escreveu por último, horário e limites", () => {
+  const contact = { phone: "p", auto: true, status: "conversando", messages: [{ id: "1", dir: "in", text: "oi" }] };
+  assert.equal(C.canAutoSend({ settings: settings(), contact, now: noon }).ok, false);
+  const on = settings({ autoSend: true });
+  assert.equal(C.canAutoSend({ settings: on, contact, now: noon }).ok, true);
+  assert.equal(C.canAutoSend({ settings: on, contact: { ...contact, messages: [] }, now: noon }).ok, false, "1ª mensagem nunca é automática");
+  assert.equal(C.canAutoSend({ settings: on, contact: { ...contact, optOut: true }, now: noon }).ok, false);
+  assert.equal(C.canAutoSend({ settings: on, contact: { ...contact, status: "humano" }, now: noon }).ok, false);
+  assert.equal(C.canAutoSend({ settings: on, contact: { ...contact, auto: false }, now: noon }).ok, false);
+  assert.equal(C.canAutoSend({ settings: settings({ autoSend: true, hours: { start: 8, end: 11 } }), contact, now: noon }).ok, false);
+  const sentLog = Array.from({ length: 6 }, () => ({ phone: "p", at: noon - 60e3 }));
+  assert.equal(C.canAutoSend({ settings: on, contact, sentLog, now: noon }).ok, false);
+  const dayLog = Array.from({ length: 60 }, (_, i) => ({ phone: `x${i}`, at: noon - 3600e3 * 2 }));
+  assert.equal(C.canAutoSend({ settings: on, contact, sentLog: dayLog, now: noon }).ok, false);
+});
+
+test("ritmo humano entre 4 s e 45 s, maior para textos longos", () => {
+  const short = C.humanDelayMs("oi", "Oi!", () => 0.5);
+  const long = C.humanDelayMs("x".repeat(300), "y".repeat(200), () => 0.5);
+  assert.ok(short >= 4000 && short < long && long <= 45000);
+});
+
+test("próximos contatos: prioridade e limite diário de novos", () => {
+  const now = noon;
+  const contacts = {
+    a: { phone: "a", status: "prospect", messages: [], org: "B" },
+    b: { phone: "b", status: "prospect", messages: [], org: "A", score: 5 },
+    c: { phone: "c", status: "conversando", messages: [{ dir: "in", text: "?" }] },
+    d: { phone: "d", status: "contatado", messages: [{ dir: "out", text: "oi" }], nextFollowUpAt: now - 1 },
+    e: { phone: "e", status: "humano", messages: [{ dir: "out", text: "x" }] },
+    f: { phone: "f", status: "nao_quer", optOut: true, messages: [{ dir: "in", text: "pare" }] },
+  };
+  const list = C.suggestNextContacts(contacts, settings({ limits: { newPerDay: 1 } }), now);
+  assert.deepEqual(list.map((i) => i.phone), ["e", "c", "d", "b"]);
+});
+
+test("retornos: 2 e 5 dias, depois para", () => {
+  const s = settings();
+  assert.equal(C.nextFollowUpAt({ followUps: 0 }, s, 0), 2 * 86400e3);
+  assert.equal(C.nextFollowUpAt({ followUps: 1 }, s, 0), 5 * 86400e3);
+  assert.equal(C.nextFollowUpAt({ followUps: 2 }, s, 0), null);
+});
+
+test("CSV: importa sem apagar histórico e exporta de volta", () => {
+  const rows = C.parseCsv('phone;org;city;notes\n(11) 98888-7777;"Escola ""Beta"" EAD";São Paulo;faculdade\n123;Sem número;;\n');
+  assert.equal(rows[0].org, 'Escola "Beta" EAD');
+  const existing = { "5511988887777": { phone: "5511988887777", status: "conversando", messages: [{ id: "1", dir: "in", text: "oi" }] } };
+  const result = C.importProspects(existing, rows);
+  assert.equal(result.updated, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.contacts["5511988887777"].messages.length, 1);
+  assert.equal(result.contacts["5511988887777"].status, "conversando");
+  const csv = C.toCsv(result.contacts);
+  assert.match(csv, /^phone;name;org/);
+  assert.equal(C.parseCsv(csv)[0].org, 'Escola "Beta" EAD');
+  assert.equal(C.parseCsv("phone,org\n11988887777,X")[0].org, "X");
+});
+
+test("abertura: conversa nova pede 1ª mensagem; conversa antiga pede retomada", () => {
+  const s = settings();
+  const novo = { phone: "p", org: "Colégio Beta Online", city: "Rio de Janeiro", uf: "RJ", messages: [] };
+  const first = C.buildPrompt({ settings: s, contact: novo, opening: true });
+  assert.match(first, /Mente Afiada/);
+  assert.match(first, /Colégio Beta Online/);
+  assert.match(first, /Rio de Janeiro\/RJ/);
+  assert.match(first, /primeira mensagem/);
+  const antigo = { phone: "p", messages: [{ id: "1", dir: "out", text: "Oi" }, { id: "2", dir: "in", text: "Depois vejo" }] };
+  assert.match(C.buildPrompt({ settings: s, contact: antigo, opening: true }), /Depois vejo[\s\S]*retomada/);
+  const mesmaConversa = C.buildPrompt({ settings: s, contact: antigo, sinceIndex: 2, opening: true });
+  assert.doesNotMatch(mesmaConversa, /O que o Mente Afiada oferece/);
+  assert.match(mesmaConversa, /^Escreva uma mensagem de retomada/);
+});

@@ -1,0 +1,260 @@
+// Núcleo do Copiloto de Conversa: regras puras, sem acesso ao navegador.
+// Carregado como script clássico (painel, service worker e content scripts) e pelo Node nos testes.
+(function (root) {
+  const STATUSES = [
+    { key: "prospect", label: "A contatar" },
+    { key: "contatado", label: "Contatado" },
+    { key: "conversando", label: "Conversando" },
+    { key: "interessado", label: "Interessado" },
+    { key: "teste", label: "Teste liberado" },
+    { key: "assinou", label: "Assinou" },
+    { key: "sem_resposta", label: "Sem resposta" },
+    { key: "humano", label: "Precisa de você" },
+    { key: "nao_quer", label: "Não quer contato" },
+  ];
+  const STATUS_KEYS = STATUSES.map((s) => s.key);
+  const AI_STATUSES = ["conversando", "interessado", "teste", "assinou", "nao_quer", "humano"];
+  const CLOSED = new Set(["assinou", "nao_quer", "sem_resposta"]);
+
+  const DEFAULT_SCRIPT = `Você vai me ajudar a conversar pelo WhatsApp com escolas e professores sobre o Mente Afiada (https://menteafiada.net), uma plataforma brasileira de aprendizagem gamificada.
+
+O que o Mente Afiada oferece:
+- quizzes ao vivo em sala (o professor projeta, os alunos entram por PIN no celular);
+- Arena com batalhas e salas públicas;
+- criação de quizzes com IA e importação em massa nos planos pagos;
+- cursos com certificado e painel institucional para gestores acompanharem turmas;
+- plano gratuito para experimentar; valores atualizados em https://menteafiada.net/planos.
+
+Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.
+
+Como escrever:
+- Português do Brasil, tom humano, cordial e direto, como uma pessoa real digitando no WhatsApp.
+- Mensagens curtas. Se precisar, divida em até 3 balões separados por uma linha em branco.
+- Uma pergunta por vez. Responda exatamente o que a pessoa perguntou antes de avançar.
+- Acompanhe o estilo da pessoa (formal ou informal) e use o nome dela quando souber.
+- Sem listas, sem markdown, sem links repetidos, no máximo 1 emoji quando fizer sentido.
+- Não invente preços, descontos, prazos ou recursos. Se não souber, diga que vai confirmar.
+- Se perguntarem se é robô ou IA, diga com naturalidade que é o assistente virtual do Mente Afiada e que {atendente} acompanha a conversa.
+- Se a pessoa pedir para parar, agradeça em uma frase curta e encerre.
+
+Formato da sua resposta: escreva só o texto da mensagem para o WhatsApp. Na última linha, sempre, acrescente:
+##meta status=<conversando|interessado|teste|assinou|nao_quer|humano>; email=<e-mail ou vazio>; proximo=<próximo passo em poucas palavras>
+Use status=humano quando a conversa exigir uma decisão minha (negociação, reclamação, parceria, dúvida técnica que você não sabe).`;
+
+  const DEFAULT_SETTINGS = {
+    provider: "chatgpt",
+    autoSend: false,
+    attendant: "a equipe",
+    script: DEFAULT_SCRIPT,
+    limits: { perContactPerHour: 6, perDay: 60, newPerDay: 20, followUpDays: [2, 5] },
+    hours: { start: 8, end: 20 },
+    selectors: {},
+  };
+
+  const PROVIDERS = {
+    chatgpt: { label: "ChatGPT", newChatUrl: "https://chatgpt.com/", match: /^https:\/\/chatgpt\.com\//, threadPattern: /\/c\/[\w-]+/ },
+    gemini: { label: "Gemini", newChatUrl: "https://gemini.google.com/app", match: /^https:\/\/gemini\.google\.com\//, threadPattern: /\/app\/[\w-]+/ },
+    claude: { label: "Claude", newChatUrl: "https://claude.ai/new", match: /^https:\/\/claude\.ai\//, threadPattern: /\/chat\/[\w-]+/ },
+  };
+
+  function normalizePhone(value) {
+    let digits = String(value ?? "").replace(/\D/g, "");
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
+    return digits.length >= 12 && digits.length <= 15 ? digits : "";
+  }
+
+  // data-id do WhatsApp Web: "false_5511999998888@c.us_3EB0..." (grupos usam @g.us e são ignorados).
+  function parseMessageId(dataId) {
+    const match = String(dataId ?? "").match(/^(true|false)_(\d+)@(c\.us|s\.whatsapp\.net|lid)_(.+)$/);
+    if (!match) return null;
+    return { fromMe: match[1] === "true", phone: match[3] === "lid" ? "" : match[2], jid: match[2], key: match[4] };
+  }
+
+  function mergeMessages(stored = [], scraped = []) {
+    const seen = new Set(stored.map((m) => m.id));
+    const added = [];
+    for (const message of scraped) {
+      if (!message?.id || seen.has(message.id) || !String(message.text ?? "").trim()) continue;
+      seen.add(message.id);
+      added.push({ id: message.id, dir: message.dir === "out" ? "out" : "in", text: String(message.text).trim(), at: message.at || null });
+    }
+    return { messages: [...stored, ...added], added };
+  }
+
+  const lastMessage = (contact) => contact?.messages?.[contact.messages.length - 1] || null;
+  const awaitingReply = (contact) => lastMessage(contact)?.dir === "in";
+
+  const OPT_OUT = /\b(pare|parar|para de (me )?(mandar|enviar)|n[aã]o (me )?(mande|envie|chame)|n[aã]o quero (mais )?(receber|mensage\w*|contato|nada)|n[aã]o tenho interesse|sem interesse|me (tira|tire|remova|exclua)|remov\w+ (meu|o meu|esse) n[uú]mero|descadastr\w*|sair da lista|vou (te )?bloquear|stop|unsubscribe)\b|^\s*n[aã]o quero\.?\s*$/im;
+  function detectOptOut(text) {
+    return OPT_OUT.test(String(text ?? ""));
+  }
+
+  const transcript = (messages, attendant) =>
+    messages.map((m) => `${m.dir === "in" ? "Contato" : attendant || "Nós"}: ${m.text}`).join("\n");
+
+  const OPENING_FIRST = "Ainda não conversamos. Escreva a primeira mensagem de abordagem: curta, pessoal, sem parecer propaganda, citando a instituição se souber o nome, e terminando com uma pergunta simples.";
+  const OPENING_AGAIN = "Escreva uma mensagem de retomada para reabrir esta conversa: curta, natural, lembrando de onde paramos, sem repetir a apresentação, terminando com uma pergunta simples.";
+
+  // opening: true pede abertura (conversa nova) ou retomada (conversa antiga parada).
+  function buildPrompt({ settings, contact, sinceIndex = 0, opening = false }) {
+    const messages = contact.messages || [];
+    const fresh = messages.slice(sinceIndex);
+    const attendant = settings.attendant || "a equipe";
+    if (!sinceIndex) {
+      const who = [
+        contact.name && `Nome no WhatsApp: ${contact.name}`,
+        contact.org && `Instituição: ${contact.org}`,
+        contact.segment && `Segmento: ${contact.segment}`,
+        contact.city && `Cidade: ${contact.city}${contact.uf ? "/" + contact.uf : ""}`,
+        contact.site && `Site: ${contact.site}`,
+        contact.notes && `Observações: ${contact.notes}`,
+      ].filter(Boolean).join("\n");
+      const script = String(settings.script || DEFAULT_SCRIPT).replaceAll("{atendente}", attendant);
+      const body = !messages.length
+        ? OPENING_FIRST
+        : `Conversa até agora:\n${transcript(messages, "Nós")}\n\n${opening ? OPENING_AGAIN : "Escreva a próxima mensagem."}`;
+      return `${script}\n\nContato:\n${who || "(sem dados)"}\n\n${body}`;
+    }
+    const lines = fresh.length ? `${transcript(fresh, "Nós")}\n\n` : "";
+    const ask = opening ? (messages.length ? OPENING_AGAIN : OPENING_FIRST) : "Escreva a próxima mensagem.";
+    return `${lines}${ask} (lembre a linha ##meta no final).`;
+  }
+
+  function parseAiReply(raw) {
+    const text = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
+    const meta = { status: "", email: "", next: "" };
+    const lines = text.split("\n");
+    const metaIndex = lines.findIndex((line) => /^\s*#{1,3}\s*meta\b/i.test(line));
+    let body = text;
+    if (metaIndex >= 0) {
+      const metaLine = lines.slice(metaIndex).join(" ");
+      body = lines.slice(0, metaIndex).join("\n").trim();
+      const field = (name) => metaLine.match(new RegExp(`${name}\\s*[=:]\\s*([^;\\n]*)`, "i"))?.[1]?.trim() || "";
+      const status = field("status").toLowerCase().replace(/[^a-z_]/g, "");
+      // A IA só define as situações do roteiro; "contatado" e "sem resposta" vêm dos envios reais.
+      meta.status = AI_STATUSES.includes(status) ? status : "";
+      const email = field("email").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+      meta.email = email ? email[0].toLowerCase() : "";
+      meta.next = field("proximo") || field("próximo");
+    }
+    body = body.replace(/^["“]|["”]$/g, "").replace(/\*\*(.+?)\*\*/g, "$1").trim();
+    const bubbles = body.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+    const merged = bubbles.length > 3 ? [...bubbles.slice(0, 2), bubbles.slice(2).join("\n")] : bubbles;
+    return { bubbles: merged, text: merged.join("\n\n"), ...meta };
+  }
+
+  function inHours(now, hours) {
+    const h = new Date(now).getHours();
+    return h >= hours.start && h < hours.end;
+  }
+
+  // Quando o auto-envio pode mandar a sugestão sozinho. Primeira mensagem nunca é automática.
+  function canAutoSend({ settings, contact, sentLog = [], now = Date.now() }) {
+    if (!settings.autoSend) return { ok: false, reason: "Auto-envio desligado" };
+    if (contact.auto === false) return { ok: false, reason: "Auto-envio pausado neste contato" };
+    if (contact.optOut || contact.status === "nao_quer") return { ok: false, reason: "Contato pediu para não receber mensagens" };
+    if (contact.status === "humano") return { ok: false, reason: "Conversa aguardando você" };
+    if (!awaitingReply(contact)) return { ok: false, reason: "Só responde quando o contato escreveu por último" };
+    if (!inHours(now, settings.hours)) return { ok: false, reason: `Fora do horário (${settings.hours.start}h–${settings.hours.end}h)` };
+    const hourAgo = now - 3600e3;
+    const dayAgo = now - 86400e3;
+    const contactHour = sentLog.filter((e) => e.phone === contact.phone && e.at > hourAgo).length;
+    if (contactHour >= settings.limits.perContactPerHour) return { ok: false, reason: "Limite por contato nesta hora" };
+    if (sentLog.filter((e) => e.at > dayAgo).length >= settings.limits.perDay) return { ok: false, reason: "Limite diário de envios" };
+    return { ok: true, reason: "" };
+  }
+
+  // Pausa de leitura + digitação, para o ritmo de uma pessoa (4 s a 45 s por balão).
+  function humanDelayMs(incoming, reply, random = Math.random) {
+    const read = String(incoming ?? "").length * 45;
+    const type = String(reply ?? "").length * 120;
+    const jitter = 0.8 + random() * 0.5;
+    return Math.round(Math.min(45000, Math.max(4000, (1500 + read + type) * jitter)));
+  }
+
+  function nextFollowUpAt(contact, settings, now = Date.now()) {
+    const days = settings.limits.followUpDays || [];
+    const count = contact.followUps || 0;
+    if (count >= days.length) return null;
+    return now + days[count] * 86400e3;
+  }
+
+  // Lista "Próximos contatos": responder primeiro, depois retornos vencidos, depois prospects novos.
+  function suggestNextContacts(contacts, settings, now = Date.now()) {
+    const list = Object.values(contacts || {});
+    const items = [];
+    for (const c of list) {
+      if (c.optOut || c.status === "nao_quer" || c.status === "assinou") continue;
+      if (c.status === "humano") items.push({ phone: c.phone, priority: 0, reason: "Precisa de você" });
+      else if (awaitingReply(c)) items.push({ phone: c.phone, priority: 1, reason: "Aguardando resposta" });
+      else if (c.nextFollowUpAt && c.nextFollowUpAt <= now && !CLOSED.has(c.status)) items.push({ phone: c.phone, priority: 2, reason: "Retorno agendado" });
+    }
+    const contactedToday = list.filter((c) => c.firstContactAt && c.firstContactAt > now - 86400e3).length;
+    const room = Math.max(0, settings.limits.newPerDay - contactedToday);
+    list
+      .filter((c) => c.status === "prospect" && !c.messages?.length && !c.optOut)
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || String(a.org || a.name).localeCompare(String(b.org || b.name)))
+      .slice(0, room)
+      .forEach((c) => items.push({ phone: c.phone, priority: 3, reason: "Novo prospect" }));
+    return items.sort((a, b) => a.priority - b.priority);
+  }
+
+  const CSV_FIELDS = ["phone", "name", "org", "segment", "city", "uf", "site", "source", "status", "email", "notes", "score"];
+  function toCsv(contacts) {
+    const esc = (v) => {
+      const s = String(v ?? "");
+      return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = Object.values(contacts || {}).map((c) => CSV_FIELDS.map((f) => esc(c[f])).join(";"));
+    return [CSV_FIELDS.join(";"), ...rows].join("\n");
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    const src = String(text ?? "").replace(/^﻿/, "");
+    const sep = (src.split("\n")[0].match(/;/g) || []).length >= (src.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (quoted) {
+        if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cell += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === sep) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && src[i + 1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    const [header = [], ...data] = rows.filter((r) => r.some((c) => c.trim()));
+    const keys = header.map((h) => h.trim().toLowerCase());
+    return data.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
+  }
+
+  // Junta prospects importados sem apagar histórico de quem já existe.
+  function importProspects(contacts, rows) {
+    const next = { ...contacts };
+    let added = 0, updated = 0, skipped = 0;
+    for (const row of rows) {
+      const phone = normalizePhone(row.phone || row.telefone || row.whatsapp);
+      if (!phone) { skipped++; continue; }
+      const current = next[phone];
+      const fields = Object.fromEntries(CSV_FIELDS.filter((f) => f !== "phone" && f !== "status" && row[f]).map((f) => [f, f === "score" ? Number(row[f]) || 0 : row[f]]));
+      if (current) { next[phone] = { ...current, ...fields, phone }; updated++; }
+      else { next[phone] = { phone, status: STATUS_KEYS.includes(row.status) ? row.status : "prospect", messages: [], auto: true, createdAt: Date.now(), ...fields }; added++; }
+    }
+    return { contacts: next, added, updated, skipped };
+  }
+
+  const api = {
+    STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
+    normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
+    buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
+    toCsv, parseCsv, importProspects, inHours,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.MACore = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
