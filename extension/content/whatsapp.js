@@ -22,7 +22,7 @@
     }
     const header = main.querySelector("header");
     const name = (header?.querySelector("span[dir='auto'][title]")?.getAttribute("title") || header?.querySelector("span[dir='auto']")?.innerText || "").trim();
-    if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : "");
+    if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : name ? `name:${name}` : "");
     return { phone, name: name && !C.normalizePhone(name) ? name : "", messages };
   }
 

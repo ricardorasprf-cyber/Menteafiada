@@ -145,6 +145,9 @@ async function trackCurrent(number) {
 
 // Na atualização, apaga conversas guardadas que não são do catálogo nem foram adicionadas por você.
 chrome.runtime.onInstalled.addListener(() => {
+  // Reconecta as abas do WhatsApp Web já abertas, sem precisar atualizar a página.
+  chrome.tabs.query({ url: "https://web.whatsapp.com/*" }).then((tabs) => Promise.all(tabs.map((tab) =>
+    chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["lib/core.js", "content/whatsapp.js"] }).catch(() => {})))).catch(() => {});
   update((state) => {
     const { contacts, removed } = C.pruneUntracked(state.contacts);
     state.contacts = contacts;
