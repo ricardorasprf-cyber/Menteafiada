@@ -20,6 +20,7 @@ import { saveCourseProgress } from "@/lib/courseProgressApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCourseTranslations } from "@/lib/useCourseTranslations";
+import LessonText from "@/app/components/LessonText";
 
 const PLAYER_THEMES = {
   "theme-classic": {
@@ -379,11 +380,7 @@ export default function CourseClassroomPage() {
                     </span>
                   </div>
                   <h2 className="text-xl font-black">{lessonTitle(activeLesson)}</h2>
-                  {summary && (
-                    <p className="text-xs md:text-sm opacity-80 leading-relaxed">
-                      {summary}
-                    </p>
-                  )}
+                  {summary && <LessonText text={summary} />}
                 </div>
 
                 {/* Bloco de Download de E-book / Apostila PDF */}

@@ -4,7 +4,28 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, etapa 4: home e SEO (Claude Code)
+### Passagem mais recente — 07/12/2026, cursos reais (Claude Code)
+
+**Estado.** `main` em `ce40af0` (PR #49, etapa 4, publicado; Lighthouse em produção: desempenho 63→71, acessibilidade 95→100, boas práticas 93→100, SEO 100). O Search Console foi verificado pelo usuário; falta enviar o `sitemap.xml`. Branch `feat/cursos-reais` com a mudança dos cursos.
+
+**Pedido do usuário.** Retirar os 4 cursos fictícios de "Cursos e materiais" ou, de preferência, criar conteúdo de verdade. Escopo autorizado: passos 1 e 2, começando por um curso completo para revisão.
+
+**Entregas**
+- O catálogo (`src/app/dashboard/courses/page.js`) mostra só cursos publicados no banco e, quando não há nenhum, o aviso "Novos cursos em breve". `src/lib/demoCourses.js` continua no código só para a rota de progresso. Em produção há 5 matrículas e 11 aulas marcadas nos cursos fictícios; nada foi apagado.
+- Texto das aulas com marcação simples (`src/lib/lessonText.js` e `src/app/components/LessonText.js`): subtítulos, listas, dica, negrito e "Ver resposta" escondida. Textos antigos continuam aparecendo como parágrafo.
+- Primeiro curso: `content/courses/matematica-basica.mjs`, com 8 aulas em texto e 33 exercícios com resposta. É gratuito e de criação da plataforma (`creator_clerk_id` nulo; o dono edita pelo Estúdio).
+- `scripts/publish-course.mjs`: idempotente, nunca apaga, recusa a produção sem `--prod`.
+
+**Validação.** 85 testes unitários (4 novos), build OK, lint sem erro. Curso publicado no Supabase de QA. `%TEMP%/devdb/courses_qa.mjs` aprovado: catálogo sem fictícios, aula formatada, respostas fechadas que abrem, 8 aulas concluídas e certificado.
+
+**Pendências**
+- Revisão do curso pelo usuário.
+- Aprovação específica para publicar em produção: `node scripts/publish-course.mjs <env de produção> content/courses/matematica-basica.mjs --prod`.
+- Merge com aprovação.
+- Escrever os outros cursos (Ciências, Redação, Estudo Ativo).
+- Proposta de divulgação (pedido novo do usuário): pesquisa feita sobre WhatsApp oficial, WhatsApp Web, LGPD e o que o código oferece; proposta entregue no chat e aguardando decisão.
+
+### Passagem anterior — 07/12/2026, etapa 4: home e SEO (Claude Code)
 
 **Estado do Git.** Cópia principal, sem worktrees. `main` em `5a9020b` (PR #48 publicado: login volta ao início, rádios com CSP, YouTube no intervalo, até 3 salas no Explorador). Branch `feat/home-seo` com a etapa 4, aguardando aprovação de merge e deploy. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 

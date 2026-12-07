@@ -1,4 +1,5 @@
-// Cursos demonstrativos do catálogo (não ficam no banco). Usados pela tela e pela rota de progresso.
+// Cursos demonstrativos antigos (não ficam no banco). Saíram do catálogo em 07/12/2026 por não terem conteúdo;
+// continuam aqui só para a rota de progresso reconhecer as aulas já marcadas por alunos (os dados não foram apagados).
 export const DEFAULT_CATALOG = [
   {
     id: "mat-fundamental",
