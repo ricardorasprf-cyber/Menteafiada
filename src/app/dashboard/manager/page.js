@@ -107,7 +107,7 @@ export default async function ManagerDashboard({ searchParams }) {
   }
 
   const [access, seats] = await Promise.all([
-    database.from("pix_charges").select("access_until, billing_cycle")
+    database.from("pix_charges").select("access_until, billing_cycle, source")
       .eq("organization_id", organization.id).eq("clerk_id", user.id)
       .gt("access_until", new Date().toISOString())
       .order("access_until", { ascending: false }).limit(1).maybeSingle(),
@@ -137,7 +137,7 @@ export default async function ManagerDashboard({ searchParams }) {
     <ManagerPanel view="manager" actions={actions} message={message} school={organization.name}
       accessUntil={access.data?.access_until ?? null}
       daysLeft={daysUntil(access.data?.access_until)}
-      billingCycle={access.data?.billing_cycle ?? null}
+      billingCycle={access.data?.source === "owner_grant" ? "granted" : access.data?.billing_cycle ?? null}
       managerName={user.fullName ?? user.primaryEmailAddress?.emailAddress ?? ""} seats={seatList} />
   );
 }

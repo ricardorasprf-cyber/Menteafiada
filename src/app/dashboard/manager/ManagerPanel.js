@@ -113,7 +113,7 @@ export default function ManagerPanel({
           </div>
           <div className={`rounded-2xl px-5 py-4 backdrop-blur ${accessUntil ? "bg-white/15" : "bg-rose-500/80"}`}>
             <p className="text-xs font-bold uppercase tracking-wide text-white/80">
-              {t(billingCycle === "monthly" ? "manager_plan_monthly" : "manager_plan_annual")}
+              {t(billingCycle === "granted" ? "manager_plan_granted" : billingCycle === "monthly" ? "manager_plan_monthly" : "manager_plan_annual")}
             </p>
             <p className="mt-1 text-lg font-extrabold">
               {accessUntil ? t("manager_valid_until", { date: expiry }) : t("manager_plan_inactive")}
