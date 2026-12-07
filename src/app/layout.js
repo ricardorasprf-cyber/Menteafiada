@@ -54,7 +54,7 @@ export default function RootLayout({ children }) {
                 proxyUrl={clerkProxyUrl}
                 signInUrl="/sign-in"
                 signUpUrl="/sign-up"
-                signInFallbackRedirectUrl="/dashboard"
+                signInFallbackRedirectUrl="/"
                 signUpFallbackRedirectUrl="/completar-perfil"
               >
                 <VisitTracker />

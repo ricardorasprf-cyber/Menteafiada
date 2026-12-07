@@ -247,6 +247,20 @@ function HostGameContent() {
 
   // Estados para Novo Quiz com a Mesma Turma
   const [showNewQuizModal, setShowNewQuizModal] = useState(false);
+  // Salas criadas e limite do plano (Explorador: 3 no total). null = sem limite ou ainda carregando.
+  const [roomQuota, setRoomQuota] = useState(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    liveApi("room_quota")
+      .then((quota) => {
+        if (!cancelled) setRoomQuota(quota?.max ? quota : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   const [nextQuizId, setNextQuizId] = useState("");
   const [resetScores, setResetScores] = useState(false);
 
@@ -375,7 +389,9 @@ function HostGameContent() {
       error = createError;
     }
 
-    if (error) {
+    if (error?.code === "room_limit") {
+      setRoomQuota({ used: error.used, max: error.max, reached: true });
+    } else if (error) {
       alert(
         `${t("alert_room_error") || "Erro ao criar sala: "}${error.code}`
       );
@@ -389,6 +405,7 @@ function HostGameContent() {
       setWordCloudReports([]);
       setQuickPulseReports([]);
       subscribeToRealtime(sessionData.id);
+      setRoomQuota((quota) => (quota ? { ...quota, used: quota.used + 1, reached: quota.used + 1 >= quota.max } : quota));
     }
     setLoading(false);
   };
@@ -1464,10 +1481,24 @@ function HostGameContent() {
                 </label>
               </div>
 
+              {roomQuota && !roomQuota.reached && (
+                <p className="text-xs font-semibold opacity-75 text-center" data-testid="room-quota">
+                  {t("host_room_quota", { used: roomQuota.used, max: roomQuota.max })}
+                </p>
+              )}
+              {roomQuota?.reached && (
+                <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-300 space-y-2 text-center">
+                  <p>{t("host_room_limit", { max: roomQuota.max })}</p>
+                  <Link href="/planos" className="inline-block rounded-lg bg-amber-500 px-3 py-1.5 font-bold text-slate-950 hover:bg-amber-400">
+                    💎 {t("host_room_limit_cta")}
+                  </Link>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleCreateSession}
-                disabled={loading || !selectedQuizId}
+                disabled={loading || !selectedQuizId || Boolean(roomQuota?.reached)}
                 className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-600/20 transition cursor-pointer mt-2 disabled:opacity-50"
               >
                 {loading

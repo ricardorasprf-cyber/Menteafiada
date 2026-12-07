@@ -4,7 +4,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { getServiceDatabase } from "@/lib/serverPlan";
+import { getRequesterWithPlan, getServiceDatabase } from "@/lib/serverPlan";
 import { LIVE_DEMO_QUESTION, gradeAnswer, livePoints } from "@/lib/liveGrading";
 
 export const dynamic = "force-dynamic";
@@ -64,9 +64,24 @@ async function validQuizId(db, quizId) {
 
 const initialTime = (value) => (isInt(Number(value), 1, 3600) ? Number(value) : 15);
 
+// Salas já criadas pela conta e o limite do plano (Explorador: 3 no total; dono da plataforma sem limite).
+// Se a consulta do plano falhou, não limita: melhor deixar criar do que bloquear quem pagou.
+async function roomQuota(db, userId) {
+  const requester = await getRequesterWithPlan();
+  const limit = requester?.isOwner || requester?.plan?.lookupFailed ? Infinity : requester?.plan?.maxLiveRooms ?? Infinity;
+  if (limit === Infinity) return { used: null, max: null, reached: false };
+  const { count, error } = await db.from("game_sessions").select("id", { count: "exact", head: true }).eq("host_id", userId);
+  if (error) throw error;
+  return { used: count ?? 0, max: limit, reached: (count ?? 0) >= limit, plan: requester.plan.label };
+}
+
 async function handleHost(action, body, userId, db) {
   switch (action) {
+    case "room_quota":
+      return reply(await roomQuota(db, userId));
     case "create_session": {
+      const quota = await roomQuota(db, userId);
+      if (quota.reached) return reply({ error: "room_limit", max: quota.max, used: quota.used, plan: quota.plan }, 403);
       const { quizId, error } = await validQuizId(db, body.quizId);
       if (error) return error;
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -75,7 +90,17 @@ async function handleHost(action, body, userId, db) {
           pin, quiz_id: quizId, host_id: userId, status: "AGUARDANDO",
           time_left: initialTime(body.timeLeft), time_state: "PAUSADO", is_public: Boolean(body.isPublic),
         }).select().single();
-        if (!insertError) return reply({ session: data });
+        if (!insertError) {
+          // Pedidos simultâneos passam juntos pela contagem: reconta e desfaz a sala que excedeu o limite.
+          if (quota.max) {
+            const after = await roomQuota(db, userId);
+            if (after.max && after.used > after.max) {
+              await db.from("game_sessions").delete().eq("id", data.id);
+              return reply({ error: "room_limit", max: after.max, used: after.max, plan: after.plan }, 403);
+            }
+          }
+          return reply({ session: data });
+        }
         if (insertError.code !== "23505") throw insertError;
       }
       return fail("pin_unavailable", 503);

@@ -68,10 +68,12 @@ function createDatabase() {
       if (op === 'delete') tables[table] = tables[table].filter((row) => !match(row));
       if (table === 'questions') hits = [...hits].sort((a, b) => a.question_order - b.question_order);
       if (range) hits = hits.slice(range[0], range[1] + 1);
+      if (countOnly) return { data: null, count: hits.length, error: null };
       return { data: hits.map((row) => ({ ...row })), error: null };
     };
+    let countOnly = false;
     const builder = {
-      select() { return builder; },
+      select(_columns, options) { if (op === 'select' && options?.head && options?.count) countOnly = true; return builder; },
       upsert(rows) { op = 'upsert'; payload = Array.isArray(rows) ? rows : [rows]; return builder; },
       insert(rows) { op = 'insert'; payload = Array.isArray(rows) ? rows : [rows]; return builder; },
       update(patch) { op = 'update'; payload = patch; return builder; },
@@ -92,7 +94,7 @@ function createDatabase() {
   return { from, rpc, tables, rpcCalls };
 }
 
-async function setup({ userId = null, role = '' } = {}) {
+async function setup({ userId = null, role = '', plan = { label: 'Pago', maxLiveRooms: Infinity } } = {}) {
   const context = createContext({ console: { error: () => {}, warn: () => {} }, process: { env: { SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY } }, Buffer });
   const db = createDatabase();
   const stubs = {
@@ -102,7 +104,10 @@ async function setup({ userId = null, role = '' } = {}) {
       auth: async () => ({ userId }),
       currentUser: async () => (userId ? { id: userId, publicMetadata: { role } } : null),
     },
-    '@/lib/serverPlan': { getServiceDatabase: () => db },
+    '@/lib/serverPlan': {
+      getServiceDatabase: () => db,
+      getRequesterWithPlan: async () => (userId ? { userId, isOwner: role === 'owner' || role === 'admin', plan } : null),
+    },
   };
   const modules = {
     ...Object.fromEntries(Object.entries(stubs).map(([name, exports]) => [name, new SyntheticModule(Object.keys(exports), function () {
@@ -220,4 +225,44 @@ test('as ações de sala do painel exigem o proprietário da plataforma', async 
   assert.equal(db.tables.game_sessions.find((s) => s.id === SESSION).status, 'FINALIZADO');
   assert.equal((await post({ action: 'admin_delete_session', sessionId: OTHER_SESSION })).status, 200);
   assert.ok(!db.tables.game_sessions.some((s) => s.id === OTHER_SESSION));
+});
+
+test('Explorador cria até 3 salas no total; plano pago e dono sem limite', async () => {
+  const free = { label: 'Explorador (Grátis)', maxLiveRooms: 3 };
+  const { post, db } = await setup({ userId: 'host-free', plan: free });
+  let quota = await post({ action: 'room_quota' });
+  assert.deepEqual([quota.status, quota.body.used, quota.body.max, quota.body.reached], [200, 0, 3, false]);
+  for (let i = 0; i < 3; i += 1) {
+    const created = await post({ action: 'create_session', quizId: QUIZ });
+    assert.equal(created.status, 200, `sala ${i + 1}`);
+  }
+  quota = await post({ action: 'room_quota' });
+  assert.deepEqual([quota.body.used, quota.body.reached], [3, true]);
+  const blocked = await post({ action: 'create_session', quizId: QUIZ });
+  assert.deepEqual([blocked.status, blocked.body.error, blocked.body.max, blocked.body.used], [403, 'room_limit', 3, 3]);
+  assert.equal(db.tables.game_sessions.filter((s) => s.host_id === 'host-free').length, 3);
+  // Outra conta grátis tem a própria contagem.
+  const other = await setup({ userId: 'host-free-2', plan: free });
+  assert.equal((await other.post({ action: 'create_session', quizId: QUIZ })).status, 200);
+
+  const paid = await setup({ userId: 'host-paid' });
+  assert.deepEqual((await paid.post({ action: 'room_quota' })).body, { used: null, max: null, reached: false });
+  for (let i = 0; i < 4; i += 1) assert.equal((await paid.post({ action: 'create_session', quizId: QUIZ })).status, 200);
+
+  const owner = await setup({ userId: 'host-owner', role: 'owner', plan: free });
+  for (let i = 0; i < 4; i += 1) assert.equal((await owner.post({ action: 'create_session', quizId: QUIZ })).status, 200);
+});
+
+test('falha na consulta do plano não bloqueia a criação de sala', async () => {
+  const { post, db } = await setup({ userId: 'host-instavel', plan: { label: 'Explorador (Grátis)', maxLiveRooms: 3, lookupFailed: true } });
+  for (let i = 0; i < 4; i += 1) assert.equal((await post({ action: 'create_session', quizId: QUIZ })).status, 200);
+  assert.equal(db.tables.game_sessions.filter((s) => s.host_id === 'host-instavel').length, 4);
+});
+
+test('pedidos simultâneos não passam do limite de salas', async () => {
+  const { post, db } = await setup({ userId: 'host-pressa', plan: { label: 'Explorador (Grátis)', maxLiveRooms: 3 } });
+  db.tables.game_sessions.push({ id: 'x1', host_id: 'host-pressa' }, { id: 'x2', host_id: 'host-pressa' });
+  const results = await Promise.all(Array.from({ length: 5 }, () => post({ action: 'create_session', quizId: QUIZ })));
+  assert.ok(results.some((r) => r.status === 403 && r.body.error === 'room_limit'));
+  assert.ok(db.tables.game_sessions.filter((s) => s.host_id === 'host-pressa').length <= 3);
 });
