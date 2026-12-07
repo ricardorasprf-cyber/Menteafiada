@@ -25,6 +25,10 @@ const isPublicRoute = createRouteMatcher([
   "/api/webhooks/clerk(.*)",
   "/api/analytics/visits(.*)",
   "/api/cron/(.*)",
+  // Arquivos para buscadores e redes sociais (sem isso o Clerk manda o robô para o login).
+  "/robots.txt",
+  "/sitemap.xml",
+  "/opengraph-image(.*)",
 ]);
 
 // Quem não está logado vai para o /sign-in do próprio site. Sem isso, o Clerk usa o portal
