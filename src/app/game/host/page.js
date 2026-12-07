@@ -17,7 +17,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
@@ -181,6 +181,12 @@ function HostGameContent() {
     "free";
   const userPlan = usePixPlan(user?.id, userRole, planTier);
   const maxRoomPlayers = userPlan.maxPlayersPerRoom;
+  // Os callbacks do tempo real são criados uma vez por sala; o limite atual do plano
+  // (que pode carregar depois do Pix) é lido por ref para não expulsar alunos válidos.
+  const maxRoomPlayersRef = useRef(maxRoomPlayers);
+  useEffect(() => {
+    maxRoomPlayersRef.current = maxRoomPlayers;
+  }, [maxRoomPlayers]);
   const planName = t(HOST_PLAN_KEYS[userPlan.key]);
   const roomLimit = maxRoomPlayers === Infinity ? t("shared_unlimited") : number(maxRoomPlayers);
   const categoryLabel = (category, fallback) =>
@@ -373,32 +379,34 @@ function HostGameContent() {
     setLoading(false);
   };
 
-  const subscribeToRealtime = (sessionId) => {
-    supabase
-      .channel(`host-players-${sessionId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "game_players",
-          filter: `session_id=eq.${sessionId}`,
-        },
-        async () => {
-          const { data } = await supabase
+  // Respostas da sala; também usada ao conectar e ao finalizar, sem depender de um evento novo.
+  const loadAnswers = async (sessionId) => {
+    const { data, error } = await supabase
+      .from("player_answers")
+      .select("*")
+      .eq("session_id", sessionId);
+    if (error) console.warn("[MenteAfiada] Falha ao carregar respostas:", error.code);
+    if (data) setAnswers(data);
+  };
+
+  // Jogadores da sala, na ordem de entrada (a coluna é joined_at; created_at não existe em game_players).
+  const loadPlayers = async (sessionId) => {
+          const { data, error } = await supabase
             .from("game_players")
             .select("*")
             .eq("session_id", sessionId)
-            .order("created_at", { ascending: true });
+            .order("joined_at", { ascending: true });
+          if (error) console.warn("[MenteAfiada] Falha ao carregar jogadores:", error.code);
 
           if (data) {
             // Verifica e aplica conformidade de capacidade máxima de jogadores do plano
+            const limit = maxRoomPlayersRef.current;
             if (
-              maxRoomPlayers !== Infinity &&
-              data.length > maxRoomPlayers
+              limit !== Infinity &&
+              data.length > limit
             ) {
-              const allowedPlayers = data.slice(0, maxRoomPlayers);
-              const overflowPlayers = data.slice(maxRoomPlayers);
+              const allowedPlayers = data.slice(0, limit);
+              const overflowPlayers = data.slice(limit);
               const overflowIds = overflowPlayers.map((op) => op.id);
 
               setRoomCapacityWarning(true);
@@ -422,9 +430,27 @@ function HostGameContent() {
               );
             }
           }
-        }
+  };
+
+  const subscribeToRealtime = (sessionId) => {
+    loadPlayers(sessionId);
+    loadAnswers(sessionId);
+    supabase
+      .channel(`host-players-${sessionId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "game_players",
+          filter: `session_id=eq.${sessionId}`,
+        },
+        () => loadPlayers(sessionId)
       )
-      .subscribe();
+      .subscribe((status) => {
+        // Quem entrou antes da conexão do canal também aparece na lista.
+        if (status === "SUBSCRIBED") loadPlayers(sessionId);
+      });
 
     supabase
       .channel(`host-answers-${sessionId}`)
@@ -436,16 +462,21 @@ function HostGameContent() {
           table: "player_answers",
           filter: `session_id=eq.${sessionId}`,
         },
-        async () => {
-          const { data } = await supabase
-            .from("player_answers")
-            .select("*")
-            .eq("session_id", sessionId);
-          if (data) setAnswers(data);
-        }
+        () => loadAnswers(sessionId)
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") loadAnswers(sessionId);
+      });
   };
+
+  // Ao finalizar, busca a pontuação final do servidor para o pódio e o relatório.
+  const finishedSessionId = session?.status === "FINALIZADO" ? session.id : null;
+  useEffect(() => {
+    if (!finishedSessionId) return;
+    loadPlayers(finishedSessionId);
+    loadAnswers(finishedSessionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishedSessionId]);
 
   const handleKickPlayer = async (playerId, playerName) => {
     if (!confirm(t("host_remove_confirm", { name: playerName })))
@@ -780,14 +811,32 @@ function HostGameContent() {
   const questionsWithAnswers = questionAnalytics.filter(
     (q) => q.totalAnswers > 0
   );
+  // Destaques coerentes: a mais desafiadora precisa ter erros, a mais fácil precisa ter acertos,
+  // e as duas não podem ser a mesma questão.
   const hardestQuestion =
-    questionsWithAnswers.length > 0
-      ? [...questionsWithAnswers].sort((a, b) => b.errorRate - a.errorRate)[0]
-      : null;
+    [...questionsWithAnswers]
+      .filter((q) => q.errorCount > 0)
+      .sort((a, b) => b.errorRate - a.errorRate || b.errorCount - a.errorCount)[0] || null;
   const easiestQuestion =
-    questionsWithAnswers.length > 0
-      ? [...questionsWithAnswers].sort((a, b) => a.errorRate - b.errorRate)[0]
-      : null;
+    [...questionsWithAnswers]
+      .filter((q) => q.correctCount > 0 && q.index !== hardestQuestion?.index)
+      .sort((a, b) => b.accuracy - a.accuracy || b.correctCount - a.correctCount)[0] || null;
+  const reviewQuestions = questionsWithAnswers.filter((q) => q.accuracy < 50);
+  const averageScore =
+    players.length > 0
+      ? Math.round(players.reduce((sum, p) => sum + (p.score || 0), 0) / players.length)
+      : 0;
+  const expectedAnswers = players.length * questions.length;
+  const participationRate =
+    expectedAnswers > 0
+      ? Math.min(100, Math.round((totalGlobalAnswers / expectedAnswers) * 100))
+      : 0;
+  const accuracyTone = (rate) =>
+    rate >= 70
+      ? { bar: "bg-emerald-500", text: "text-emerald-500", chip: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30", label: "host_level_good" }
+      : rate >= 50
+      ? { bar: "bg-amber-500", text: "text-amber-500", chip: "bg-amber-500/15 text-amber-600 border-amber-500/30", label: "host_level_attention" }
+      : { bar: "bg-rose-500", text: "text-rose-500", chip: "bg-rose-500/15 text-rose-600 border-rose-500/30", label: "host_level_review" };
 
   // Exportação CSV incluindo também Nuvem de Palavras e Termômetro
   const handleExportCSV = () => {
@@ -1796,7 +1845,7 @@ function HostGameContent() {
                 🏆 {t("final_podium_title") || "PÓDIO FINAL"} 🏆
               </h1>
 
-              <div className="flex justify-center items-end gap-2 md:gap-3 h-64 pt-6 px-2 md:px-4 border-b border-inherit pb-4 overflow-hidden">
+              <div className="flex justify-center items-end gap-2 md:gap-3 min-h-64 pt-10 px-2 md:px-4 border-b border-inherit pb-4">
                 <div
                   className={`w-1/3 flex flex-col items-center transition-all duration-700 transform ${
                     showPodium2
@@ -1804,7 +1853,7 @@ function HostGameContent() {
                       : "translate-y-full opacity-0 scale-95"
                   }`}
                 >
-                  <span className="text-xs font-bold truncate w-full mb-1">
+                  <span className="text-xs font-bold break-words w-full mb-1 leading-tight">
                     {rankedPlayers[1] ? rankedPlayers[1].player_name : "---"}
                   </span>
                   <span className="text-[10px] opacity-70 font-mono font-bold mb-2">
@@ -1825,7 +1874,7 @@ function HostGameContent() {
                   }`}
                 >
                   <span className="text-2xl mb-1 animate-bounce">👑</span>
-                  <span className="text-sm font-black truncate w-full mb-1">
+                  <span className="text-sm font-black break-words w-full mb-1 leading-tight">
                     {rankedPlayers[0] ? rankedPlayers[0].player_name : "---"}
                   </span>
                   <span className="text-xs text-amber-500 font-mono font-bold mb-2">
@@ -1845,7 +1894,7 @@ function HostGameContent() {
                       : "translate-y-full opacity-0 scale-95"
                   }`}
                 >
-                  <span className="text-xs font-bold truncate w-full mb-1">
+                  <span className="text-xs font-bold break-words w-full mb-1 leading-tight">
                     {rankedPlayers[2] ? rankedPlayers[2].player_name : "---"}
                   </span>
                   <span className="text-[10px] opacity-70 font-mono font-bold mb-2">
@@ -1860,7 +1909,7 @@ function HostGameContent() {
 
             {/* RELATÓRIO PEDAGÓGICO (INCLUINDO NUVEM DE PALAVRAS & TERMÔMETRO) */}
             <div
-              className={`border rounded-3xl p-8 space-y-8 transition-colors duration-300 print:border-none print:shadow-none print:p-0 ${styles.card}`}
+              className={`border rounded-3xl p-8 space-y-8 transition-colors duration-300 print:border-none print:shadow-none print:p-0 print:bg-white print:text-slate-900 print:**:text-slate-900 ${styles.card}`}
             >
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-inherit pb-6">
                 <div>
@@ -1895,59 +1944,163 @@ function HostGameContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div
-                  className={`p-4 border rounded-2xl space-y-1 ${styles.subBox}`}
-                >
-                  <span className="text-xs opacity-70 font-semibold">
-                    {t("host_total_accuracy")}
+              {/* Indicadores principais da turma */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className={`p-4 border rounded-2xl ${styles.subBox}`}>
+                  <span className="text-[11px] font-bold uppercase tracking-wider opacity-70 block">
+                    👩‍🎓 {t("host_kpi_students")}
                   </span>
-                  <p className="text-2xl font-black text-emerald-500 font-mono">
-                    {classAccuracyRate}%
-                  </p>
-                  <span className="text-[10px] opacity-60 block">
-                    {t("host_correct_total", {
-                      correct: number(totalGlobalCorrect), total: number(totalGlobalAnswers),
-                    })}
+                  <p className="text-3xl font-black mt-1">{number(players.length)}</p>
+                  <span className="text-[11px] opacity-70 block">
+                    {t("host_kpi_questions", { count: number(questions.length) })}
                   </span>
                 </div>
+                <div className={`p-4 border rounded-2xl ${styles.subBox}`}>
+                  <span className="text-[11px] font-bold uppercase tracking-wider opacity-70 block">
+                    🎯 {t("host_total_accuracy")}
+                  </span>
+                  <p className={`text-3xl font-black mt-1 ${accuracyTone(classAccuracyRate).text}`}>
+                    {number(classAccuracyRate)}%
+                  </p>
+                  <div className="h-2 w-full rounded-full bg-slate-500/15 overflow-hidden mt-1 [print-color-adjust:exact]" aria-hidden="true">
+                    <div className={`h-full rounded-full ${accuracyTone(classAccuracyRate).bar}`} style={{ width: `${classAccuracyRate}%` }} />
+                  </div>
+                  <span className="text-[11px] opacity-70 block mt-1">
+                    {t("host_correct_total", { correct: number(totalGlobalCorrect), total: number(totalGlobalAnswers) })}
+                  </span>
+                </div>
+                <div className={`p-4 border rounded-2xl ${styles.subBox}`}>
+                  <span className="text-[11px] font-bold uppercase tracking-wider opacity-70 block">
+                    ⭐ {t("host_kpi_avg_score")}
+                  </span>
+                  <p className="text-3xl font-black mt-1 text-amber-500">{number(averageScore)}</p>
+                  <span className="text-[11px] opacity-70 block">
+                    {rankedPlayers[0]
+                      ? t("host_kpi_top_score", { name: rankedPlayers[0].player_name, score: number(rankedPlayers[0].score || 0) })
+                      : t("host_no_data")}
+                  </span>
+                </div>
+                <div className={`p-4 border rounded-2xl ${styles.subBox}`}>
+                  <span className="text-[11px] font-bold uppercase tracking-wider opacity-70 block">
+                    🙋 {t("host_kpi_participation")}
+                  </span>
+                  <p className="text-3xl font-black mt-1 text-purple-500">{number(participationRate)}%</p>
+                  <div className="h-2 w-full rounded-full bg-slate-500/15 overflow-hidden mt-1 [print-color-adjust:exact]" aria-hidden="true">
+                    <div className="h-full rounded-full bg-purple-500" style={{ width: `${participationRate}%` }} />
+                  </div>
+                  <span className="text-[11px] opacity-70 block mt-1">
+                    {t("host_participation_detail", { answered: number(totalGlobalAnswers), expected: number(expectedAnswers) })}
+                  </span>
+                </div>
+              </div>
 
-                <div className="p-4 border border-rose-500/30 bg-rose-500/5 rounded-2xl space-y-1">
-                  <span className="text-xs text-rose-500 font-bold flex items-center gap-1">
+              {/* Destaques com o enunciado completo */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-5 border border-rose-500/30 bg-rose-500/5 rounded-2xl space-y-2">
+                  <span className="text-xs text-rose-500 font-black uppercase tracking-wider flex items-center gap-1">
                     ⚠️ {t("host_hardest")}
                   </span>
                   {hardestQuestion ? (
-                    <div>
-                      <p className="text-sm font-black line-clamp-1">
-                        {t("question")} {number(hardestQuestion.index)}: {hardestQuestion.text}
+                    <>
+                      <p className="text-sm font-bold leading-relaxed whitespace-pre-line break-words">
+                        <span className="text-rose-500">{t("question")} {number(hardestQuestion.index)}:</span>{" "}
+                        {hardestQuestion.text}
                       </p>
-                      <span className="text-[11px] text-rose-500 font-bold font-mono">
+                      <div className="h-2 w-full rounded-full bg-rose-500/15 overflow-hidden [print-color-adjust:exact]" aria-hidden="true">
+                        <div className="h-full rounded-full bg-rose-500" style={{ width: `${hardestQuestion.errorRate}%` }} />
+                      </div>
+                      <span className="text-xs text-rose-500 font-bold">
                         {t("host_rate_incorrect", { rate: number(hardestQuestion.errorRate), count: number(hardestQuestion.errorCount) })}
                       </span>
-                    </div>
+                    </>
                   ) : (
-                    <p className="text-xs opacity-50">{t("host_no_data")}</p>
+                    <p className="text-sm font-semibold opacity-80">
+                      {questionsWithAnswers.length > 0 ? `🎉 ${t("host_no_errors")}` : t("host_no_data")}
+                    </p>
                   )}
                 </div>
 
-                <div className="p-4 border border-blue-500/30 bg-blue-500/5 rounded-2xl space-y-1">
-                  <span className="text-xs text-blue-500 font-bold flex items-center gap-1">
+                <div className="p-5 border border-emerald-500/30 bg-emerald-500/5 rounded-2xl space-y-2">
+                  <span className="text-xs text-emerald-600 font-black uppercase tracking-wider flex items-center gap-1">
                     ✨ {t("host_easiest")}
                   </span>
                   {easiestQuestion ? (
-                    <div>
-                      <p className="text-sm font-black line-clamp-1">
-                        {t("question")} {number(easiestQuestion.index)}: {easiestQuestion.text}
+                    <>
+                      <p className="text-sm font-bold leading-relaxed whitespace-pre-line break-words">
+                        <span className="text-emerald-600">{t("question")} {number(easiestQuestion.index)}:</span>{" "}
+                        {easiestQuestion.text}
                       </p>
-                      <span className="text-[11px] text-blue-500 font-bold font-mono">
+                      <div className="h-2 w-full rounded-full bg-emerald-500/15 overflow-hidden [print-color-adjust:exact]" aria-hidden="true">
+                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${easiestQuestion.accuracy}%` }} />
+                      </div>
+                      <span className="text-xs text-emerald-600 font-bold">
                         {t("host_rate_correct", { rate: number(easiestQuestion.accuracy), count: number(easiestQuestion.correctCount) })}
                       </span>
-                    </div>
+                    </>
                   ) : (
-                    <p className="text-xs opacity-50">{t("host_no_data")}</p>
+                    <p className="text-sm font-semibold opacity-80">{t("host_no_data")}</p>
                   )}
                 </div>
               </div>
+
+              {/* Sugestão pedagógica */}
+              {questionsWithAnswers.length > 0 && (
+                <div className="p-4 rounded-2xl border border-purple-500/30 bg-purple-500/5 text-sm leading-relaxed">
+                  <span className="font-black text-purple-500">💡 {t("host_tip_title")} </span>
+                  {reviewQuestions.length > 0
+                    ? t("host_tip_review", { questions: reviewQuestions.map((q) => number(q.index)).join(", ") })
+                    : t("host_tip_all_good")}
+                </div>
+              )}
+
+              {/* Desempenho por questão */}
+              {questions.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-black uppercase tracking-wider">
+                    📊 {t("host_question_breakdown")}
+                  </h3>
+                  <ol className="space-y-2">
+                    {questionAnalytics.map((q) => {
+                      const tone = accuracyTone(q.accuracy);
+                      return (
+                        <li
+                          key={q.index}
+                          className={`p-3 border rounded-xl break-inside-avoid ${styles.subBox}`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
+                            <span className="shrink-0 w-8 h-8 rounded-lg bg-purple-500/15 text-purple-500 font-black text-sm flex items-center justify-center">
+                              {number(q.index)}
+                            </span>
+                            <p className="flex-1 text-sm font-semibold leading-relaxed whitespace-pre-line break-words">
+                              {q.text}
+                            </p>
+                            <div className="sm:w-48 shrink-0 space-y-1">
+                              {q.totalAnswers > 0 ? (
+                                <>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black uppercase ${tone.chip}`}>
+                                      {t(tone.label)}
+                                    </span>
+                                    <span className={`text-sm font-black ${tone.text}`}>{number(q.accuracy)}%</span>
+                                  </div>
+                                  <div className="h-2 w-full rounded-full bg-slate-500/15 overflow-hidden [print-color-adjust:exact]" aria-hidden="true">
+                                    <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${q.accuracy}%` }} />
+                                  </div>
+                                  <span className="text-[11px] opacity-70 block">
+                                    {t("host_correct_total", { correct: number(q.correctCount), total: number(q.totalAnswers) })}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-xs opacity-60 font-semibold">{t("host_no_answers")}</span>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
 
               {(wordCloudReport || quickPulseReport) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
@@ -2005,73 +2158,56 @@ function HostGameContent() {
               )}
 
               <div className="space-y-3">
-                <h3 className="text-sm font-bold uppercase tracking-wider">
-                  {t("host_individual_report")}
+                <h3 className="text-sm font-black uppercase tracking-wider">
+                  🏅 {t("host_individual_report")}
                 </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-inherit opacity-70">
-                        <th className="pb-3 font-bold">{t("arena_rank")}</th>
-                        <th className="pb-3 font-bold">{t("host_student")}</th>
-                        <th className="pb-3 font-bold">{t("arena_score")}</th>
-                        <th className="pb-3 font-bold">{t("correct_hits")}</th>
-                        <th className="pb-3 font-bold">{t("host_accuracy")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-inherit font-medium">
-                      {rankedPlayers.map((p, idx) => {
-                        const pAnswers = answers.filter(
-                          (a) => a.player_id === p.id
-                        );
-                        const pCorrect = pAnswers.filter(
-                          (a) => a.is_correct
-                        ).length;
-                        const pRate =
-                          pAnswers.length > 0
-                            ? Math.round((pCorrect / pAnswers.length) * 100)
-                            : 0;
-
-                        return (
-                          <tr
-                            key={p.id}
-                            className="hover:bg-purple-500/5 transition"
-                          >
-                            <td className="py-3 font-mono font-bold">
-                              {idx === 0
-                                ? "🥇 1º"
-                                : idx === 1
-                                ? "🥈 2º"
-                                : idx === 2
-                                ? "🥉 3º"
-                                : `#${idx + 1}`}
-                            </td>
-                            <td className="py-3 font-bold">{p.player_name}</td>
-                            <td className="py-3 font-mono font-bold text-amber-500">
-                              {p.score || 0} pts
-                            </td>
-                            <td className="py-3 font-mono">
-                              {pCorrect} / {pAnswers.length}
-                            </td>
-                            <td className="py-3">
-                              <span
-                                className={`px-2 py-0.5 rounded font-mono font-bold text-[10px] ${
-                                  pRate >= 70
-                                    ? "bg-emerald-500/20 text-emerald-500"
-                                    : pRate >= 40
-                                    ? "bg-amber-500/20 text-amber-500"
-                                    : "bg-rose-500/20 text-rose-500"
-                                }`}
-                              >
-                                {pRate}%
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                {rankedPlayers.length === 0 ? (
+                  <p className="text-sm opacity-70">{t("host_no_data")}</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-inherit text-xs uppercase tracking-wider opacity-70">
+                          <th className="pb-3 pr-3 font-bold">{t("arena_rank")}</th>
+                          <th className="pb-3 pr-3 font-bold">{t("host_student")}</th>
+                          <th className="pb-3 pr-3 font-bold">{t("arena_score")}</th>
+                          <th className="pb-3 pr-3 font-bold">{t("correct_hits")}</th>
+                          <th className="pb-3 font-bold min-w-32">{t("host_accuracy")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-inherit font-medium">
+                        {rankedPlayers.map((p, idx) => {
+                          const pAnswers = answers.filter((a) => a.player_id === p.id);
+                          const pCorrect = pAnswers.filter((a) => a.is_correct).length;
+                          const pRate = pAnswers.length > 0 ? Math.round((pCorrect / pAnswers.length) * 100) : 0;
+                          const tone = accuracyTone(pRate);
+                          return (
+                            <tr key={p.id} className="hover:bg-purple-500/5 transition break-inside-avoid">
+                              <td className="py-3 pr-3 font-black whitespace-nowrap">
+                                {idx === 0 ? "🥇 1º" : idx === 1 ? "🥈 2º" : idx === 2 ? "🥉 3º" : `${idx + 1}º`}
+                              </td>
+                              <td className="py-3 pr-3 font-bold break-words">{p.player_name}</td>
+                              <td className="py-3 pr-3 font-black text-amber-500 whitespace-nowrap">
+                                {number(p.score || 0)} pts
+                              </td>
+                              <td className="py-3 pr-3 whitespace-nowrap">
+                                {number(pCorrect)} / {number(pAnswers.length)}
+                              </td>
+                              <td className="py-3">
+                                <div className="flex items-center gap-2">
+                                  <div className="h-2 flex-1 rounded-full bg-slate-500/15 overflow-hidden [print-color-adjust:exact]" aria-hidden="true">
+                                    <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${pRate}%` }} />
+                                  </div>
+                                  <span className={`text-xs font-black w-10 text-right ${tone.text}`}>{number(pRate)}%</span>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 print:hidden">
