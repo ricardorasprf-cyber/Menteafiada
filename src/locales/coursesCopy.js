@@ -92,4 +92,8 @@ export const coursesCopy = {
   courses_syllabus: ["📋 Conteúdo Programático ({count})","📋 Syllabus ({count})","📋 Programa del curso ({count})","📋 Programme du cours ({count})"],
   courses_issue: ["🏆 Emitir Certificado Oficial","🏆 Get official certificate","🏆 Obtener certificado oficial","🏆 Obtenir le certificat officiel"],
   courses_format_default: ["Videoaulas + E-book PDF","Video lessons and PDF e-book","Clases en vídeo y libro en PDF","Cours vidéo et livre PDF"],
+  lesson_show_answer: ["Ver resposta","Show answer","Ver respuesta","Voir la réponse"],
+  courses_catalog_soon: ["Novos cursos em breve","New courses coming soon","Nuevos cursos muy pronto","De nouveaux cours arrivent bientôt"],
+  courses_catalog_soon_help: ["Estamos preparando cursos com aulas completas e exercícios com resposta. Enquanto isso, que tal jogar um quiz ao vivo ou enfrentar a Arena?","We’re preparing courses with full lessons and exercises with answers. Meanwhile, how about a live quiz or the Arena?","Estamos preparando cursos con clases completas y ejercicios con respuesta. Mientras tanto, ¿qué tal un quiz en directo o la Arena?","Nous préparons des cours avec des leçons complètes et des exercices corrigés. En attendant, pourquoi pas un quiz en direct ou l’Arène ?"],
+  courses_catalog_soon_cta: ["Ir para a Arena","Go to the Arena","Ir a la Arena","Aller à l’Arène"],
 };

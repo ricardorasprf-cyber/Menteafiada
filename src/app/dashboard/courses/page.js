@@ -18,7 +18,6 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_CATALOG } from "@/lib/demoCourses";
 import { saveCourseProgress } from "@/lib/courseProgressApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -82,7 +81,8 @@ export default function MyCoursesAndMaterialsPage() {
   const styles = COURSES_THEMES[theme] || COURSES_THEMES["theme-classic"];
 
   const [activeTab, setActiveTab] = useState("enrolled");
-  const [coursesList, setCoursesList] = useState(DEFAULT_CATALOG);
+  // Só cursos reais publicados no banco (os 4 demonstrativos sem conteúdo saíram do catálogo).
+  const [coursesList, setCoursesList] = useState([]);
   const [enrolledIds, setEnrolledIds] = useState([]);
   const [completedLessons, setCompletedLessons] = useState([]);
   const [isFetching, setLoading] = useState(true);
@@ -132,8 +132,8 @@ export default function MyCoursesAndMaterialsPage() {
 
       let realCourseIds = [];
 
-      if (dbCourses && dbCourses.length > 0) {
-        const mappedDbCourses = dbCourses.map((c) => {
+      {
+        const mappedDbCourses = (dbCourses || []).map((c) => {
           const lessonsArr = Array.isArray(c.course_lessons)
             ? c.course_lessons
             : [];
@@ -155,7 +155,7 @@ export default function MyCoursesAndMaterialsPage() {
         realCourseIds = mappedDbCourses
           .filter((c) => c.accessLevel === "free")
           .map((c) => c.id);
-        setCoursesList([...mappedDbCourses, ...DEFAULT_CATALOG]);
+        setCoursesList(mappedDbCourses);
       }
 
       // 2. Carrega aulas concluídas
@@ -193,12 +193,7 @@ export default function MyCoursesAndMaterialsPage() {
         .map((l) => String(l.course_id))
         .filter(Boolean);
 
-      const defaultFreeIds =
-        dbEnrolledIds.length === 0 &&
-        savedEnrolled.length === 0 &&
-        startedCourseIds.length === 0
-          ? ["mat-fundamental", "ciencias-natureza", ...realCourseIds]
-          : realCourseIds;
+      const defaultFreeIds = realCourseIds;
 
       const mergedEnrolled = Array.from(
         new Set([
@@ -551,6 +546,22 @@ export default function MyCoursesAndMaterialsPage() {
         )}
 
         {/* ABA 2: CATÁLOGO */}
+        {activeTab === "catalog" && !loading && coursesList.length === 0 && (
+          <section
+            data-testid="courses-soon"
+            className={`p-10 rounded-3xl border text-center space-y-4 ${styles.card}`}
+          >
+            <span className="text-4xl block" aria-hidden="true">🛠️</span>
+            <h2 className="text-lg font-black">{t("courses_catalog_soon")}</h2>
+            <p className="text-sm opacity-80 max-w-md mx-auto">{t("courses_catalog_soon_help")}</p>
+            <Link
+              href="/arena"
+              className={`inline-block px-6 py-3 rounded-2xl text-xs font-extrabold ${styles.btnPrimary}`}
+            >
+              {t("courses_catalog_soon_cta")}
+            </Link>
+          </section>
+        )}
         {activeTab === "catalog" && (
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {coursesList.map((course) => {
