@@ -45,7 +45,10 @@
 
   const composer = () =>
     document.querySelector("#main footer div[contenteditable='true'][role='textbox']") ||
-    document.querySelector("#main footer div[contenteditable='true']");
+    document.querySelector("#main footer div[contenteditable='true']") ||
+    document.querySelector("#main div[contenteditable='true'][data-tab='10']") ||
+    [...document.querySelectorAll("#main div[contenteditable='true'][role='textbox']")].at(-1) ||
+    null;
 
   function sendButton() {
     const footer = document.querySelector("#main footer");
@@ -62,17 +65,26 @@
     }
   }
 
+  // O campo do WhatsApp (editor Lexical) aceita colagem; se não aceitar, digita linha a linha.
   async function typeText(text) {
     const box = composer();
-    if (!box) throw new Error("Campo de mensagem não encontrado.");
+    if (!box) throw new Error("Campo de mensagem do WhatsApp não encontrado.");
     box.focus();
-    const lines = String(text).split("\n");
-    for (const [i, line] of lines.entries()) {
-      if (i > 0) pressKey(box, "Enter", true);
-      if (line) document.execCommand("insertText", false, line);
-      await sleep(60);
+    const data = new DataTransfer();
+    data.setData("text/plain", String(text));
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    await sleep(250);
+    if (!composerText()) {
+      const lines = String(text).split("\n");
+      for (const [i, line] of lines.entries()) {
+        if (i > 0) pressKey(box, "Enter", true);
+        if (line) document.execCommand("insertText", false, line);
+        await sleep(60);
+      }
+      await sleep(200);
     }
-    return box;
+    if (!composerText()) throw new Error("Não consegui escrever no campo do WhatsApp.");
+    return composer() || box;
   }
 
   // Mesma conversa: número igual, ou (sem número visível) mesmo nome no cabeçalho.
@@ -107,7 +119,12 @@
       const button = sendButton();
       if (button) button.click();
       else pressKey(box, "Enter");
-      await sleep(700);
+      await sleep(900);
+      if (composerText()) {
+        pressKey(composer() || box, "Enter");
+        await sleep(900);
+      }
+      if (composerText()) throw new Error("O WhatsApp não enviou: o texto ficou no campo. Envie com Enter.");
       chrome.runtime.sendMessage({ type: "wa-progress", phone, state: "sent", index, last: index === bubbles.length - 1, auto }).catch(() => {});
       await sleep(400 + Math.random() * 900);
     }
