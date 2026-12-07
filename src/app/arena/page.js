@@ -726,7 +726,7 @@ export default function ArenaDashboardPage() {
 
         {/* Salas públicas ao vivo criadas por professores */}
         <section aria-labelledby="arena-public-classes" className="space-y-3">
-          <h2 id="arena-public-classes" className="text-lg font-extrabold">
+          <h2 id="arena-public-classes" className="scroll-mt-24 text-lg font-extrabold">
             🧑‍🏫 {t("arena_public_classes")}
           </h2>
           {publicSessionsError ? (
@@ -837,7 +837,7 @@ export default function ArenaDashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className={`lg:col-span-5 p-6 rounded-3xl border space-y-4 ${styles.panelCard}`}>
             <div className="flex items-center justify-between border-b pb-3 border-inherit">
-              <h2 className="text-base font-extrabold flex items-center gap-2">
+              <h2 id="arena-ranking" className="scroll-mt-24 text-base font-extrabold flex items-center gap-2">
                 <span>🏆</span> {t("arena_season_top10")}
               </h2>
               <select
