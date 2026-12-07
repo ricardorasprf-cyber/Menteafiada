@@ -57,13 +57,17 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 **Catálogo, lote 1.** 50 escolas pesquisadas e validadas com `cleanProspectRow`, com o CSV fora do Git. O método, a régua, o formato e a lista de sites já catalogados estão em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md). Os próximos lotes podem ser feitos pelo Codex seguindo esse guia.
 
+**Implantação (07/12/2026, autorizada pelo usuário)**
+- Migração `20261213120000_outreach.sql` aplicada em produção. Conferido: RLS ligado, `anon` e `authenticated` sem acesso, `service_role` grava.
+- `OUTREACH_SYNC_TOKEN` cadastrado na Vercel (Production, sensível), pela CLI local.
+- PR #53 mesclado (`095dcf9`) e deploy da Vercel com sucesso. Ele inclui a extensão 0.3.0, com backup diário automático em `Downloads/MenteAfiada/contatos-AAAA-MM-DD.csv`.
+- Lote 1 importado em produção: 50 escolas, com 50 eventos `import`.
+- Fumaça em produção: `/api/outreach/sync` responde 401 sem token e com token errado; com o token devolve 50 itens de catálogo (3 de 4★, 41 de 3★, 6 de 2★). `/api/admin/outreach` sem login fica bloqueada.
+- QA do backup (`backup_qa.mjs`, no Edge com contatos sintéticos e a rede bloqueada): opção ligada por padrão, CSV correto (BOM, cabeçalho, ordem por estrelas), registro no painel e opção desligável. O nome final do arquivo não pôde ser conferido, porque o Playwright renomeia os downloads.
+
 **Pendências**
-- O usuário pediu que o Claude fizesse as implantações (migração em produção, token na Vercel, merge do #53 e importação do lote 1). A escrita no banco de produção foi barrada pelo classificador do modo automático do Claude Code e depende de liberação do usuário. Ordem prevista:
-  1. migração em produção;
-  2. `OUTREACH_SYNC_TOKEN` na Vercel (a CLI local está autenticada);
-  3. merge do #53 com o deploy;
-  4. importação do lote 1;
-  5. teste de fumaça do `GET /api/outreach/sync`.
+- O usuário precisa recarregar a extensão (0.3.0) em edge://extensions e colar o token em Ajustes.
+- Teste real com o WhatsApp e a conta de IA do usuário.
 - Lote 2 do catálogo, com foco em Norte, Nordeste e Centro-Oeste, escolas técnicas e candidatos a 5★.
 
 ### Passagem anterior — 07/12/2026, extensão Copiloto de Conversa, fase 1 (Claude Code)

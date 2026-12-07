@@ -68,7 +68,7 @@ console.log("válidas", ok.length, "telefones únicos", new Set(ok.map((r) => r.
 
 ## Lotes
 
-### Lote 1 — 07/12/2026 (Claude Code), 50 escolas, importação em produção pendente
+### Lote 1 — 07/12/2026 (Claude Code), 50 escolas, importado em produção (50 inseridos, 50 eventos `import`)
 
 Distribuição: 3 com 4★, 41 com 3★, 6 com 2★ e nenhuma com 5★. Estados: PR 12, SP 11, SC 10, CE 3, RS 3, GO 2, MG 2, e 1 em ES, MT, MA, DF, PE, PB e RO.
 
