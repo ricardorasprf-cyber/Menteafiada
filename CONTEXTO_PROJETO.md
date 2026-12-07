@@ -11,7 +11,21 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 2. `feat/central-jogador` (`bd6d224`): etapa 3.
 3. `feat/intervalo` (`a210fcd`, `3e30ab2`, `c9abd99` e esta passagem): Intervalo, volume, menu enxuto e login no próprio site.
 
-Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`. **Nenhum merge ou deploy foi feito.** O usuário aprova cada merge separadamente.
+Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
+
+**Publicado em 07/12/2026** com aprovação do usuário, nesta ordem e com deploy da Vercel OK em cada merge:
+- #44: `631fb2a`;
+- #45: `10606c2`;
+- #46: `6de452c`.
+
+Conferido em produção:
+- `/`, `/arena`, `/planos`, `/sign-in` e `/game/play` respondem 200;
+- `/dashboard`, `/dashboard/courses`, `/dashboard/achievements` e `/game/host` sem login vão para `https://menteafiada.net/sign-in?redirect_url=…` (antes iam para `accounts.menteafiada.net`);
+- o menu sem login mostra Arena, Entrar por PIN e Planos.
+
+A Vercel **não tem** `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL`, e não deve ter: o destino depois do login vem do fallback `/dashboard` do código, que respeita o `redirect_url`.
+
+Falta conferir logado em produção: a central, o menu com Conquistas e Aprender mais, e o Intervalo numa sala real.
 
 **Entregas (aguardando merge)**
 
@@ -42,7 +56,7 @@ Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`. **Nenhum
   - o `break_end` não saía na desmontagem;
   - erro fatal do HLS deixava "carregando" para sempre.
 
-**Antes do merge da etapa 3 (ação do usuário).** Na Vercel, `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL` deve passar a `/dashboard` sem redeploy manual; o valor entra no próximo deploy. Também é recomendável conferir `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` e `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`. O token da Vercel CLI local expirou (403).
+**Variáveis da Vercel (resolvido).** Nenhuma ação foi necessária. Nota original: Na Vercel, `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL` deve passar a `/dashboard` sem redeploy manual; o valor entra no próximo deploy. Também é recomendável conferir `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` e `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`. O token da Vercel CLI local expirou (403).
 
 **Continuação**
 - Integrar os PRs na ordem acima, com aprovação de cada merge, e conferir o deploy: `/dashboard` logado, menu, `/dashboard/courses` sem login abrindo `/sign-in` e Intervalo numa sala real.
