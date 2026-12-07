@@ -11,9 +11,65 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 2. `feat/central-jogador` (`bd6d224`): etapa 3.
 3. `feat/intervalo` (`a210fcd`, `3e30ab2`, `c9abd99` e esta passagem): Intervalo, volume, menu enxuto e login no próprio site.
 
-Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`. **Nenhum merge ou deploy foi feito.** O usuário aprova cada merge separadamente.
+Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 
-**Entregas (aguardando merge)**
+**Publicado em 07/12/2026** com aprovação do usuário, nesta ordem e com deploy da Vercel OK em cada merge:
+- #44: `631fb2a`;
+- #45: `10606c2`;
+- #46: `6de452c`.
+
+Conferido em produção:
+- `/`, `/arena`, `/planos`, `/sign-in` e `/game/play` respondem 200;
+- `/dashboard`, `/dashboard/courses`, `/dashboard/achievements` e `/game/host` sem login vão para `https://menteafiada.net/sign-in?redirect_url=…` (antes iam para `accounts.menteafiada.net`);
+- o menu sem login mostra Arena, Entrar por PIN e Planos.
+
+A Vercel **não tem** `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL`, e não deve ter: o destino depois do login vem do fallback `/dashboard` do código, que respeita o `redirect_url`.
+
+Falta conferir logado em produção: a central, o menu com Conquistas e Aprender mais, e o Intervalo numa sala real.
+
+**Correções depois da publicação (branch `fix/login-radios-youtube`, aguardando merge)**
+
+O usuário testou em produção e relatou quatro pontos. Situação de cada um:
+- **Login:** o fallback do Clerk voltou para `/` (página inicial), a pedido do usuário. O `redirect_url` continua sendo respeitado.
+- **Nenhuma rádio tocava em produção.** A CSP do `vercel.json` não tinha `media-src`, e o valor caía em `'self'`. O `next start` local não aplica o `vercel.json`, por isso o QA local passou. Correções:
+  - **CSP:**
+    - `media-src` passa a liberar só os domínios das rádios e seus redirecionamentos (`*.radiohost.de`, `*.srg-ssr.ch`), mais `blob:`;
+    - `connect-src` passa a liberar a EBC (HLS);
+    - `frame-src` passa a liberar `www.youtube-nocookie.com`.
+  - **Lista de rádios:** a do usuário, conferida no Edge; as 8 que tocaram, mais a Rádio MEC FM. Ficaram de fora a SomaFM e a ABC Jazz, que não tocaram a partir daqui. A Radio Swiss Jazz usa `…/srgssr/rsj/mp3/128`, porque o endereço original redireciona para http.
+  - **Teste unitário novo:** confere que todo host de `BREAK_STATIONS` está na CSP.
+  - **QA:** `break_qa2.mjs` injeta os cabeçalhos do `vercel.json` nas páginas e falha se houver bloqueio de CSP.
+- **YouTube no intervalo:**
+  - Opção "Vídeo do YouTube": `parseYouTubeId` aceita `watch`, `youtu.be`, `shorts`, `live` e `embed`, só de domínios do YouTube.
+  - Player `youtube-nocookie` com `enablejsapi`. Volume e mudo vão por `postMessage`. O evento `onError` mostra um aviso, por exemplo quando a incorporação está bloqueada.
+  - O botão "Trocar som" muda de rádio, vídeo ou sem som no meio do intervalo, sem mexer na contagem.
+  - No modo vídeo, o layout cabe em 1366×900 abaixo do cabeçalho do site.
+- **Criar sala para todas as contas:**
+  - Conta do usuário: o Institucional dela tinha sido **encerrado** pelo painel do dono às 04:50 de 07/12/2026, e a conta ficou no plano básico. O limite de 3 do Explorador era de **quizzes**, não de salas, e a conta tinha 0 quizzes.
+  - Decisão do usuário: "Criar Sala Ao Vivo" aparece para toda conta logada (menu da conta e central). O Explorador fica com **até 3 salas no total** (`maxLiveRooms`).
+  - O servidor (`/api/game/live`, ações `room_quota` e `create_session`) recusa a 4ª sala com 403 `room_limit`. Depois de inserir, reconta e desfaz o excesso (pedidos simultâneos).
+  - Se a consulta do plano falhar, não limita: `resolvePlanForUser` marca o plano com `lookupFailed`.
+  - O dono e os planos pagos não têm limite.
+  - A contagem usa as linhas existentes de `game_sessions`, então salas apagadas pelo dono devolvem a cota.
+
+**Validação (local, Supabase de QA e Clerk de teste)**
+- 76 testes unitários e build OK.
+- Lint sem erro novo.
+- `break_qa2.mjs`, 30 de 30, com a CSP de produção:
+  - contador "0 de 3" e criação da sala;
+  - 11 opções de som;
+  - Coldplay & Hits, Swiss Jazz, MEC FM (HLS) e Bossa Nova tocando, com trocas chegando ao aluno;
+  - YouTube tocando, com − e silenciar agindo no `<video>` do player;
+  - layout sem rolar;
+  - limite: aviso, botão desativado e 403 no servidor.
+- `break_qa.mjs` (regressão) aprovado.
+- Revisão independente (fluxo com 3 agentes): 3 achados confirmados e corrigidos:
+  - rebaixamento do plano quando a consulta falha;
+  - corrida na criação de salas;
+  - redirecionamento http da Swiss Jazz.
+- Fora do escopo e já existente em produção: a CSP bloqueia as sondagens de rede do Clerk em portas não padrão (`*.client.protect.clerk.com:8443` etc.).
+
+**Entregas publicadas em 07/12/2026**
 
 | Branch | Conteúdo |
 |---|---|
@@ -42,7 +98,7 @@ Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`. **Nenhum
   - o `break_end` não saía na desmontagem;
   - erro fatal do HLS deixava "carregando" para sempre.
 
-**Antes do merge da etapa 3 (ação do usuário).** Na Vercel, `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL` deve passar a `/dashboard` sem redeploy manual; o valor entra no próximo deploy. Também é recomendável conferir `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` e `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`. O token da Vercel CLI local expirou (403).
+**Variáveis da Vercel (resolvido).** Nenhuma ação foi necessária. Nota original: Na Vercel, `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL` deve passar a `/dashboard` sem redeploy manual; o valor entra no próximo deploy. Também é recomendável conferir `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` e `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`. O token da Vercel CLI local expirou (403).
 
 **Continuação**
 - Integrar os PRs na ordem acima, com aprovação de cada merge, e conferir o deploy: `/dashboard` logado, menu, `/dashboard/courses` sem login abrindo `/sign-in` e Intervalo numa sala real.

@@ -265,16 +265,14 @@ export default function PlayerHub() {
           </section>
         </div>
 
-        <div className={`grid grid-cols-1 ${isEducator ? "md:grid-cols-2" : ""} gap-6`}>
-          {isEducator && (
-            <section aria-labelledby="hub-teacher" className={`rounded-2xl border p-5 ${styles.card}`}>
-              <h2 id="hub-teacher" className="text-base font-extrabold">🧑‍🏫 {t("hub_teacher_title")}</h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/game/host" className={`rounded-xl px-4 py-2 text-sm font-bold ${styles.primary}`}>🎮 {t("create_live_room")}</Link>
-                <Link href="/dashboard/quizzes" className={`rounded-xl border px-4 py-2 text-sm font-bold ${styles.secondary}`}>📝 {t("manage_quizzes")}</Link>
-              </div>
-            </section>
-          )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <section aria-labelledby="hub-teacher" className={`rounded-2xl border p-5 ${styles.card}`}>
+            <h2 id="hub-teacher" className="text-base font-extrabold">🧑‍🏫 {t("hub_teacher_title")}</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/game/host" className={`rounded-xl px-4 py-2 text-sm font-bold ${styles.primary}`}>🎮 {t("create_live_room")}</Link>
+              <Link href="/dashboard/quizzes" className={`rounded-xl border px-4 py-2 text-sm font-bold ${styles.secondary}`}>📝 {t("manage_quizzes")}</Link>
+            </div>
+          </section>
           <section aria-labelledby="hub-learn" className={`rounded-2xl border p-5 ${styles.card}`}>
             <h2 id="hub-learn" className="text-base font-extrabold">🎓 {t("hub_learn_title")}</h2>
             <p className={`mt-1 text-sm ${styles.muted}`}>{t("hub_learn_text")}</p>

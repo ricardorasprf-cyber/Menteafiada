@@ -46,3 +46,48 @@ test("volume da rádio entre 0 e 100%", async () => {
   assert.equal(breakVolumeIcon(0), "🔇");
   assert.equal(breakVolumeIcon(0.8, true), "🔇");
 });
+
+test("links do YouTube viram o código do vídeo", async () => {
+  const { parseYouTubeId, youTubeEmbedUrl } = await import("../../src/lib/breakStations.js");
+  const id = "dQw4w9WgXcQ";
+  for (const link of [
+    `https://www.youtube.com/watch?v=${id}`,
+    `https://www.youtube.com/watch?v=${id}&t=42s&list=PL123`,
+    `https://youtu.be/${id}?si=abc`,
+    `youtu.be/${id}`,
+    `https://m.youtube.com/watch?v=${id}`,
+    `https://www.youtube.com/shorts/${id}`,
+    `https://www.youtube.com/live/${id}?feature=share`,
+    `https://www.youtube.com/embed/${id}`,
+    `https://music.youtube.com/watch?v=${id}`,
+    id,
+  ]) assert.equal(parseYouTubeId(link), id, link);
+  for (const bad of ["", "   ", "https://vimeo.com/123", "https://evil.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=curto", "javascript:alert(1)", "https://www.youtube.com/channel/UC123"]) {
+    assert.equal(parseYouTubeId(bad), null, bad);
+  }
+  const url = new URL(youTubeEmbedUrl(id, "https://menteafiada.net"));
+  assert.equal(url.origin, "https://www.youtube-nocookie.com");
+  assert.equal(url.pathname, `/embed/${id}`);
+  assert.equal(url.searchParams.get("enablejsapi"), "1");
+  assert.equal(url.searchParams.get("origin"), "https://menteafiada.net");
+});
+
+test("toda rádio tem domínio liberado na política de segurança", async () => {
+  const fs = await import("node:fs");
+  const vercel = JSON.parse(fs.readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
+  const csp = vercel.headers.flatMap((h) => h.headers).find((h) => h.key === "Content-Security-Policy").value;
+  const directive = (name) => (csp.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) || "").split(/\s+/).slice(1);
+  const media = directive("media-src");
+  const allowed = (host, list) => list.some((src) => {
+    const h = src.replace(/^https:\/\//, "");
+    return h === host || (h.startsWith("*.") && host.endsWith(h.slice(1)));
+  });
+  for (const station of BREAK_STATIONS) {
+    const host = new URL(station.url).hostname;
+    assert.ok(allowed(host, media), `media-src sem ${host}`);
+    if (station.type === "hls") assert.ok(allowed(host, directive("connect-src")), `connect-src sem ${host}`);
+  }
+  for (const redirect of ["ilm.stream18.radiohost.de", "livestreaming-node-3.srg-ssr.ch"]) assert.ok(allowed(redirect, media), redirect);
+  assert.ok(media.includes("blob:"), "media-src sem blob: (hls.js)");
+  assert.ok(directive("frame-src").includes("https://www.youtube-nocookie.com"), "frame-src sem youtube-nocookie");
+});

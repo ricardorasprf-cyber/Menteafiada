@@ -28,6 +28,8 @@ export async function resolvePlanForUser(user) {
     }
   } catch (error) {
     console.error("[Plano] Falha ao consultar o plano vigente:", error?.message);
+    // Marca a consulta incompleta: quem limita recursos (ex.: salas do Explorador) não deve bloquear quem pode ter pago.
+    return { ...plan, lookupFailed: true };
   }
   return plan;
 }
