@@ -260,6 +260,8 @@ export default function PlansPage() {
   const [pix, setPix] = useState(null);
   const [pixBusy, setPixBusy] = useState(false);
   const [pixError, setPixError] = useState("");
+  const [pixConflict, setPixConflict] = useState("");
+  const [pixNotice, setPixNotice] = useState("");
 
   useEffect(() => {
     if (!user?.id) return;
@@ -298,6 +300,8 @@ export default function PlansPage() {
   async function submitPix() {
     setPixBusy(true);
     setPixError("");
+    setPixConflict("");
+    setPixNotice("");
     try {
       const response = await fetch("/api/payments/pix", {
         method: "POST",
@@ -317,6 +321,7 @@ export default function PlansPage() {
           pending_other_purchase: "plans_pix_pending_other",
         };
         setPixError(t(errors[reason] ?? "plans_pix_price_changed"));
+        setPixConflict(reason ?? "");
         return;
       }
       if (!response.ok) throw new Error();
@@ -328,6 +333,58 @@ export default function PlansPage() {
       }
     } catch {
       setPixError(t("plans_pix_error"));
+    } finally {
+      setPixBusy(false);
+    }
+  }
+
+  function closeCheckout() {
+    setSelectedPlan(null);
+    setPixError("");
+    setPixConflict("");
+    setPixNotice("");
+  }
+
+  async function cancelPix() {
+    if (!window.confirm(t("plans_pix_cancel_confirm"))) return;
+    setPixBusy(true);
+    setPixError("");
+    setPixNotice("");
+    try {
+      const response = await fetch("/api/payments/pix", { method: "DELETE" });
+      if (response.status === 409) {
+        setPixError(t("plans_pix_cancel_unavailable"));
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      setPixConflict("");
+      if (result.status === "paid") {
+        setSummaryRevision((revision) => revision + 1);
+        window.dispatchEvent(new Event(pixAccessChangedEvent));
+        if (result.planId === selectedPlan?.id && result.billingCycle === billingCycle) {
+          setPix(result);
+        } else {
+          // O Pix pendente era de outro plano e já tinha sido pago: avisa qual plano ficou ativo.
+          setPix(null);
+          setPixNotice(t("plans_pix_cancel_already_paid", {
+            plan: t(planNames[result.planId] ?? "plans_my_plan"),
+            date: new Date(result.accessUntil).toLocaleDateString(locale),
+          }));
+        }
+        return;
+      }
+      setPix(null);
+      if (result.status === "none") {
+        // Sem Pix pendente: o pagamento pode ter acabado de ser confirmado pelo Mercado Pago.
+        setSummaryRevision((revision) => revision + 1);
+        window.dispatchEvent(new Event(pixAccessChangedEvent));
+        setPixNotice(t("plans_pix_cancel_none"));
+        return;
+      }
+      setPixNotice(t("plans_pix_canceled"));
+    } catch {
+      setPixError(t("plans_pix_cancel_error"));
     } finally {
       setPixBusy(false);
     }
@@ -748,7 +805,7 @@ export default function PlansPage() {
 
               <button
                 type="button"
-                onClick={() => setSelectedPlan(null)}
+                onClick={closeCheckout}
                 className="text-sm font-black opacity-60 hover:opacity-100 cursor-pointer"
               >
                 ✕
@@ -811,6 +868,13 @@ export default function PlansPage() {
               </div>
             )}
             {pixError && <p role="alert" className="text-sm">{pixError}</p>}
+            {pixNotice && <p role="status" className="text-sm">{pixNotice}</p>}
+            {(pix?.status === "pending" || pixConflict === "pending_other_purchase") && (
+              <button type="button" onClick={cancelPix} disabled={pixBusy}
+                className="text-sm underline cursor-pointer disabled:opacity-50">
+                {t("plans_pix_cancel")}
+              </button>
+            )}
             {pix?.status === "pending" && (
               <div className="space-y-2 text-sm">
                 <p role="status">{t("plans_pix_waiting", { amount: formatBRL(pix.amount) })}</p>
@@ -847,7 +911,7 @@ export default function PlansPage() {
             <div className="flex gap-2.5">
               <button
                 type="button"
-                onClick={() => setSelectedPlan(null)}
+                onClick={closeCheckout}
                 className={`flex-1 py-3 rounded-xl text-xs font-bold cursor-pointer ${styles.btnSecondary}`}
               >
                 {t("plans_back")}

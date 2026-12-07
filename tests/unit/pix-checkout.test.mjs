@@ -110,3 +110,31 @@ test("a confirmação só envia à RPC uma ordem Pix creditada com valores coere
   assert.deepEqual(profiles[0], [{ clerk_id: "user_buyer", name: "Buyer", email: "buyer@example.test", role: "participant" }, { onConflict: "clerk_id", ignoreDuplicates: true }]);
   assert.deepEqual(profiles[1], profiles[0]);
 });
+
+test("o cancelamento chama a rota de cancelamento e, em 409, devolve o estado atual da ordem", async () => {
+  const requests = [];
+  let cancelStatus = 200;
+  const order = { id: "ORDTEST", external_reference: reference, total_amount: "1.00" };
+  const api = await load({
+    env: { MERCADO_PAGO_ACCESS_TOKEN: "synthetic" },
+    fetch: async (url, options = {}) => {
+      requests.push([url, options.method ?? "GET", options.headers?.["X-Idempotency-Key"]]);
+      if (url.endsWith("/cancel")) {
+        return { ok: cancelStatus === 200, status: cancelStatus, json: async () => ({ ...order, status: "canceled" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ...order, status: "processed" }) };
+    },
+  });
+  const charge = { reference, amount: "1.00", order_id: "ORDTEST" };
+  assert.equal((await api.cancelPixOrder(charge)).status, "canceled");
+  assert.deepEqual(requests[0], ["https://api.mercadopago.com/v1/orders/ORDTEST/cancel", "POST", `cancel-${reference}`]);
+  cancelStatus = 409;
+  assert.equal((await api.cancelPixOrder(charge)).status, "processed");
+  assert.deepEqual(requests.slice(1).map(([url, method]) => [url, method]), [
+    ["https://api.mercadopago.com/v1/orders/ORDTEST/cancel", "POST"],
+    ["https://api.mercadopago.com/v1/orders/ORDTEST", "GET"],
+  ]);
+  cancelStatus = 500;
+  await assert.rejects(api.cancelPixOrder(charge));
+  await assert.rejects(api.cancelPixOrder({ reference, amount: "1.00" }));
+});

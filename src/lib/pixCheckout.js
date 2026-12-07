@@ -152,6 +152,33 @@ export async function settlePixOrder(order) {
   return data;
 }
 
+// Cancela no Mercado Pago a ordem de um Pix pendente. Só ordens à espera do pagamento
+// podem ser canceladas; se a ordem já mudou de estado (paga, expirada), devolve a ordem
+// atual para quem chamou decidir: confirmar o pagamento ou só encerrar a cobrança.
+export async function cancelPixOrder(charge) {
+  if (!/^ORD[A-Z0-9]{1,77}$/i.test(charge?.order_id ?? "")) throw new Error("Cobrança sem ordem Pix.");
+  if (isPixSimulationEnabled()) {
+    return {
+      id: charge.order_id, status: "canceled", status_detail: "canceled",
+      external_reference: charge.reference, total_amount: Number(charge.amount).toFixed(2),
+    };
+  }
+  const token = process.env.MERCADO_PAGO_ACCESS_TOKEN?.trim();
+  if (!token) throw new Error("Credencial do Pix indisponível.");
+  const response = await fetch(`${ordersUrl}/${encodeURIComponent(charge.order_id)}/cancel`, {
+    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+    headers: { Authorization: `Bearer ${token}`, "X-Idempotency-Key": `cancel-${charge.reference}` },
+  });
+  // 409: a ordem já foi cancelada ou não pode mais ser cancelada; vale o estado atual dela.
+  if (response.status === 409) return requestPixOrder(charge);
+  if (!response.ok) throw new Error("Falha ao cancelar a ordem Pix.");
+  const order = await response.json();
+  if (order?.id !== charge.order_id || order.external_reference !== charge.reference) {
+    throw new Error("Ordem Pix incompatível com a cobrança.");
+  }
+  return order;
+}
+
 export async function requestPixOrder(charge, deviceId) {
   if (isPixSimulationEnabled()) {
     const amount = Number(charge.amount).toFixed(2);
