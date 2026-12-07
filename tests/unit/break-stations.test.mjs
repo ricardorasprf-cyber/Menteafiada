@@ -28,3 +28,21 @@ test("busca rádio pelo id", () => {
   assert.equal(findBreakStation("mec-fm")?.name, "Rádio MEC FM");
   assert.equal(findBreakStation("nenhuma"), null);
 });
+
+test("volume da rádio entre 0 e 100%", async () => {
+  const { clampBreakVolume, stepBreakVolume, breakVolumeIcon, BREAK_VOLUME_STEP } = await import("../../src/lib/breakStations.js");
+  assert.equal(clampBreakVolume(0.5), 0.5);
+  assert.equal(clampBreakVolume(1.7), 1);
+  assert.equal(clampBreakVolume(-1), 0);
+  assert.equal(clampBreakVolume("x"), 0.8);
+  assert.equal(clampBreakVolume(0.33), 0.35);
+  assert.equal(stepBreakVolume(0.8, BREAK_VOLUME_STEP), 0.9);
+  assert.equal(stepBreakVolume(0.95, BREAK_VOLUME_STEP), 1);
+  assert.equal(stepBreakVolume(0.05, -BREAK_VOLUME_STEP), 0);
+  assert.equal(stepBreakVolume(0.7, -BREAK_VOLUME_STEP), 0.6);
+  assert.equal(breakVolumeIcon(0.8), "🔊");
+  assert.equal(breakVolumeIcon(0.5), "🔉");
+  assert.equal(breakVolumeIcon(0.2), "🔈");
+  assert.equal(breakVolumeIcon(0), "🔇");
+  assert.equal(breakVolumeIcon(0.8, true), "🔇");
+});

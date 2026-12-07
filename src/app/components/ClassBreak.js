@@ -11,31 +11,108 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/lib/supabase";
 import {
+  BREAK_DEFAULT_VOLUME,
   BREAK_MAX_MINUTES,
   BREAK_MINUTE_PRESETS,
   BREAK_STATIONS,
+  BREAK_VOLUME_STEP,
+  breakVolumeIcon,
   clampBreakMinutes,
+  clampBreakVolume,
   findBreakStation,
   formatBreakClock,
+  stepBreakVolume,
 } from "@/lib/breakStations";
 
 const SYNC_INTERVAL_MS = 10_000;
 const NO_SOUND = "none";
+const VOLUME_STORAGE_KEY = "menteafiada:break-volume";
+
+function readSavedVolume() {
+  try {
+    const saved = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    return saved === null ? BREAK_DEFAULT_VOLUME : clampBreakVolume(saved);
+  } catch {
+    return BREAK_DEFAULT_VOLUME;
+  }
+}
+
+// Controle do volume da rádio: silenciar, −, faixa com porcentagem e +.
+function RadioVolume({ t, volume, muted, onVolume, onToggleMute, dark = false }) {
+  const percent = Math.round(volume * 100);
+  const button = dark
+    ? "border-white/25 hover:bg-white/10"
+    : "border-[var(--card-border)] hover:border-sky-500";
+  return (
+    <div className="flex w-full flex-wrap items-center justify-center gap-2" role="group" aria-label={t("break_volume")}>
+      <button
+        type="button"
+        onClick={onToggleMute}
+        aria-pressed={muted}
+        title={muted ? t("break_unmute") : t("break_mute")}
+        className={`min-w-[2.75rem] rounded-xl border px-3 py-2 text-lg leading-none ${button}`}
+      >
+        <span aria-hidden="true">{breakVolumeIcon(volume, muted)}</span>
+        <span className="sr-only">{muted ? t("break_unmute") : t("break_mute")}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onVolume(stepBreakVolume(volume, -BREAK_VOLUME_STEP))}
+        disabled={volume <= 0}
+        aria-label={t("break_volume_down")}
+        title={t("break_volume_down")}
+        className={`h-10 w-10 rounded-xl border text-xl font-black leading-none disabled:opacity-40 ${button}`}
+      >
+        −
+      </button>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={volume}
+        onChange={(event) => onVolume(clampBreakVolume(event.target.value))}
+        aria-label={t("break_volume")}
+        aria-valuetext={`${percent}%`}
+        className={`h-2 w-40 cursor-pointer sm:w-56 ${dark ? "accent-emerald-400" : "accent-sky-500"}`}
+      />
+      <button
+        type="button"
+        onClick={() => onVolume(stepBreakVolume(volume, BREAK_VOLUME_STEP))}
+        disabled={volume >= 1}
+        aria-label={t("break_volume_up")}
+        title={t("break_volume_up")}
+        className={`h-10 w-10 rounded-xl border text-xl font-black leading-none disabled:opacity-40 ${button}`}
+      >
+        +
+      </button>
+      <span className={`w-12 text-right text-sm font-bold tabular-nums ${muted ? "line-through opacity-50" : ""}`} aria-hidden="true">
+        {percent}%
+      </span>
+    </div>
+  );
+}
 
 // Toca a rádio num elemento <audio>; playlists HLS usam hls.js quando o navegador não toca sozinho.
-async function startRadio(audio, station) {
+// isCurrent() diz se este intervalo ainda vale (encerrar ou sair da tela no meio do carregamento descarta o resto);
+// register() entrega o hls.js para ser destruído depois; onFatal() avisa quando a transmissão cai.
+async function startRadio(audio, station, { isCurrent, register, onFatal }) {
   if (station.type === "hls" && !audio.canPlayType("application/vnd.apple.mpegurl")) {
     const { default: Hls } = await import("hls.js");
+    if (!isCurrent()) return;
     if (!Hls.isSupported()) throw new Error("hls_unsupported");
     const hls = new Hls({ lowLatencyMode: false });
+    register(hls);
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (data?.fatal) onFatal();
+    });
     hls.loadSource(station.url);
     hls.attachMedia(audio);
     await audio.play();
-    return hls;
+    return;
   }
   audio.src = station.url;
   await audio.play();
-  return null;
 }
 
 function stopRadio(audio, hls) {
@@ -56,7 +133,8 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(0.8);
+  // Último volume usado neste navegador. O volume só aparece com o popup ou a contagem abertos, nunca na primeira renderização.
+  const [volume, setVolume] = useState(() => (typeof window === "undefined" ? BREAK_DEFAULT_VOLUME : readSavedVolume()));
   const [radioError, setRadioError] = useState(false);
   const [radioLoading, setRadioLoading] = useState(false);
 
@@ -64,14 +142,19 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
   const audioRef = useRef(null);
   const hlsRef = useRef(null);
   const activeRef = useRef(null);
+  // Elemento que está tocando (o ref do React já vem vazio na limpeza da desmontagem) e rodada da rádio.
+  const playingAudioRef = useRef(null);
+  const radioRunRef = useRef(0);
 
   const send = useCallback((event, payload = {}) => {
     channelRef.current?.send({ type: "broadcast", event, payload }).catch(() => {});
   }, []);
 
   const silence = useCallback(() => {
-    stopRadio(audioRef.current, hlsRef.current);
+    radioRunRef.current += 1;
+    stopRadio(playingAudioRef.current ?? audioRef.current, hlsRef.current);
     hlsRef.current = null;
+    playingAudioRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -92,6 +175,10 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
     channel.subscribe();
     channelRef.current = channel;
     return () => {
+      // Professor saindo da tela no meio do intervalo: avisa os alunos antes de fechar o canal.
+      if (isHost && activeRef.current) {
+        channel.send({ type: "broadcast", event: "break_end", payload: {} }).catch(() => {});
+      }
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -131,18 +218,54 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
     return () => clearInterval(timer);
   }, [isHost, activeBreak, send]);
 
+  const volumeRef = useRef(volume);
   useEffect(() => {
+    volumeRef.current = volume;
     if (audioRef.current) {
       audioRef.current.volume = volume;
       audioRef.current.muted = muted;
     }
   }, [volume, muted]);
 
-  // Sair da tela do professor encerra o som e avisa os alunos.
-  useEffect(() => () => {
-    if (isHost && activeRef.current) send("break_end");
-    stopRadio(audioRef.current, hlsRef.current);
-  }, [isHost, send]);
+  const changeVolume = useCallback((value) => {
+    const next = clampBreakVolume(value);
+    setVolume(next);
+    if (next > 0) setMuted(false);
+    try {
+      window.localStorage.setItem(VOLUME_STORAGE_KEY, String(next));
+    } catch {}
+  }, []);
+
+  const toggleMute = useCallback(() => setMuted((value) => !value), []);
+
+  // Atalhos na contagem do professor: ↑/↓ ajustam o volume, M silencia.
+  const hasRadio = Boolean(isHost && activeBreak?.stationName);
+  useEffect(() => {
+    if (!hasRadio) return;
+    const onKey = (event) => {
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        const next = stepBreakVolume(volumeRef.current, event.key === "ArrowUp" ? BREAK_VOLUME_STEP : -BREAK_VOLUME_STEP);
+        volumeRef.current = next;
+        setVolume(next);
+        try {
+          window.localStorage.setItem(VOLUME_STORAGE_KEY, String(next));
+        } catch {}
+        if (event.key === "ArrowUp") setMuted(false);
+      } else if (event.key === "m" || event.key === "M") {
+        event.preventDefault();
+        setMuted((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hasRadio]);
+
+  // Sair da tela do professor encerra o som (o aviso aos alunos sai na limpeza do canal).
+  useEffect(() => () => silence(), [silence]);
 
   const startBreak = async (event) => {
     event.preventDefault();
@@ -154,24 +277,42 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
     setActiveBreak(next);
     send("break_start", { remainingMs: total, stationName: next.stationName });
     if (station && audioRef.current) {
+      silence();
+      const run = radioRunRef.current;
+      const isCurrent = () => radioRunRef.current === run;
+      const audio = audioRef.current;
+      audio.volume = volume;
+      audio.muted = muted;
+      playingAudioRef.current = audio;
+      const fail = () => {
+        if (!isCurrent()) return;
+        silence();
+        setRadioError(true);
+        setRadioLoading(false);
+      };
       setRadioLoading(true);
       try {
-        hlsRef.current = await startRadio(audioRef.current, station);
+        await startRadio(audio, station, {
+          isCurrent,
+          register: (hls) => {
+            hlsRef.current = hls;
+          },
+          onFatal: fail,
+        });
+        if (isCurrent()) setRadioLoading(false);
       } catch {
-        setRadioError(true);
-      } finally {
-        setRadioLoading(false);
+        fail();
       }
     }
   };
 
   const addMinute = () => {
-    setActiveBreak((current) => {
-      if (!current) return current;
-      const next = { ...current, endsAt: Math.min(current.endsAt + 60_000, Date.now() + BREAK_MAX_MINUTES * 60_000) };
-      send("break_sync", { remainingMs: next.endsAt - Date.now(), stationName: next.stationName });
-      return next;
-    });
+    const current = activeRef.current;
+    if (!current) return;
+    const next = { ...current, endsAt: Math.min(current.endsAt + 60_000, Date.now() + BREAK_MAX_MINUTES * 60_000) };
+    activeRef.current = next;
+    setActiveBreak(next);
+    send("break_sync", { remainingMs: next.endsAt - Date.now(), stationName: next.stationName });
   };
 
   const endBreak = () => {
@@ -209,8 +350,9 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
   // Professor: contagem em tela cheia (projetor) com controles do som.
   if (activeBreak && remaining > 0) {
     return (
-      <div className="fixed inset-0 z-[998] flex items-center justify-center bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-950 p-4 text-white">
+      <>
         {audioElement}
+      <div className="fixed inset-0 z-[998] flex items-center justify-center bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-950 p-4 text-white">
         <div className="w-full max-w-2xl text-center space-y-6">
           <p className="text-6xl" aria-hidden="true">☕</p>
           <h2 className="text-3xl md:text-4xl font-black">{t("break_title")}</h2>
@@ -219,21 +361,13 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
           </p>
           <p className="text-sm text-white/70">{t("break_students_see")}</p>
           {activeBreak.stationName && (
-            <div className="mx-auto flex max-w-md flex-wrap items-center justify-center gap-3 rounded-2xl border border-white/15 bg-white/5 px-4 py-3">
-              <span className="font-bold">🎵 {activeBreak.stationName}</span>
-              {radioLoading && <span className="text-xs text-white/70">{t("break_radio_loading")}</span>}
-              <button
-                type="button"
-                onClick={() => setMuted((value) => !value)}
-                aria-pressed={muted}
-                className="rounded-lg border border-white/20 px-3 py-1 text-xs font-bold hover:bg-white/10"
-              >
-                {muted ? `🔇 ${t("break_unmute")}` : `🔊 ${t("break_mute")}`}
-              </button>
-              <label className="flex items-center gap-2 text-xs">
-                <span className="sr-only">{t("break_volume")}</span>
-                <input type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
-              </label>
+            <div className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-2xl border border-white/15 bg-white/5 px-4 py-4">
+              <p className="font-bold">
+                🎵 {activeBreak.stationName}
+                {radioLoading && <span className="ml-2 text-xs font-normal text-white/70">{t("break_radio_loading")}</span>}
+              </p>
+              <RadioVolume t={t} volume={volume} muted={muted} onVolume={changeVolume} onToggleMute={toggleMute} dark />
+              <p className="text-[11px] text-white/50">{t("break_volume_hint")}</p>
               {radioError && <p role="alert" className="w-full text-xs text-amber-300">{t("break_radio_error")}</p>}
             </div>
           )}
@@ -247,13 +381,15 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
           </div>
         </div>
       </div>
+      </>
     );
   }
 
   if (finished) {
     return (
-      <div className="fixed inset-0 z-[998] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+      <>
         {audioElement}
+      <div className="fixed inset-0 z-[998] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
         <div className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] rounded-3xl max-w-sm w-full p-8 text-center shadow-2xl space-y-4">
           <p className="text-5xl" aria-hidden="true">🔔</p>
           <h2 className="text-2xl font-black">{t("break_over")}</h2>
@@ -262,14 +398,16 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
           </button>
         </div>
       </div>
+      </>
     );
   }
 
-  if (!isOpen) return audioElement;
+  if (!isOpen) return <>{audioElement}</>;
 
   return (
-    <div className="fixed inset-0 z-[998] flex items-center justify-center bg-black/80 backdrop-blur-md p-4" role="dialog" aria-modal="true" aria-labelledby="class-break-title">
+    <>
       {audioElement}
+    <div className="fixed inset-0 z-[998] flex items-center justify-center bg-black/80 backdrop-blur-md p-4" role="dialog" aria-modal="true" aria-labelledby="class-break-title">
       <form onSubmit={startBreak} className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6">
         <div className="flex items-start justify-between gap-4 border-b border-[var(--card-border)] pb-4">
           <div>
@@ -335,10 +473,18 @@ export default function ClassBreak({ sessionId, isHost = false, isOpen = false, 
           ))}
         </fieldset>
 
+        {stationId !== NO_SOUND && (
+          <div className="space-y-2">
+            <p className="text-xs font-bold opacity-80">{t("break_volume")}</p>
+            <RadioVolume t={t} volume={volume} muted={muted} onVolume={changeVolume} onToggleMute={toggleMute} />
+          </div>
+        )}
+
         <button type="submit" className="w-full rounded-xl bg-sky-500 px-5 py-3 font-black text-white hover:bg-sky-400">
           ☕ {t("break_start", { minutes: clampBreakMinutes(minutes) })}
         </button>
       </form>
     </div>
+    </>
   );
 }

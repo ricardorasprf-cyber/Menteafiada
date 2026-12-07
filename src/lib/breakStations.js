@@ -53,3 +53,25 @@ export function formatBreakClock(ms) {
   const seconds = String(total % 60).padStart(2, "0");
   return `${String(minutes).padStart(2, "0")}:${seconds}`;
 }
+
+// Volume da rádio: de 0 a 1, em passos de 5%.
+export const BREAK_VOLUME_STEP = 0.1;
+export const BREAK_DEFAULT_VOLUME = 0.8;
+
+export function clampBreakVolume(value) {
+  const volume = Number(value);
+  if (!Number.isFinite(volume)) return BREAK_DEFAULT_VOLUME;
+  return Math.round(Math.min(1, Math.max(0, volume)) * 20) / 20;
+}
+
+export function stepBreakVolume(volume, delta) {
+  return clampBreakVolume(clampBreakVolume(volume) + delta);
+}
+
+// Ícone conforme o nível (ou mudo).
+export function breakVolumeIcon(volume, muted = false) {
+  if (muted || volume <= 0) return "🔇";
+  if (volume < 0.35) return "🔈";
+  if (volume < 0.7) return "🔉";
+  return "🔊";
+}
