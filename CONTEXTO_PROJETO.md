@@ -4,7 +4,32 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, cursos reais (Claude Code)
+### Passagem mais recente — 07/12/2026, cursos completos (Claude Code)
+
+**Estado.** `main` em `a253f1f` (PR #50 publicado; o curso de Matemática está em produção, com 8 aulas). Branch `feat/cursos-completos`, na cópia principal e sem worktrees. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
+
+**Pedido do usuário ("faça todos").** Escrever os outros três cursos.
+
+**Entregas**
+- `content/courses/ciencias-natureza.mjs`, `redacao-dissertativa.mjs` e `estudo-ativo.mjs`. Cada curso tem 8 aulas em texto, com 4 ou 5 exercícios com resposta por aula, e é gratuito.
+- O curso de Redação usa o modelo do ENEM (5 competências, proposta de intervenção) e não promete nota máxima.
+- `tests/unit/lesson-text.test.mjs` valida os 4 cursos e confere que títulos e slugs são únicos.
+
+**Validação**
+- 89 testes unitários (`node --experimental-vm-modules --test tests/unit/`); lint sem erro nos arquivos alterados.
+- Os 3 cursos foram publicados no Supabase de QA com `scripts/publish-course.mjs`.
+- `%TEMP%/devdb/courses_all_qa.mjs` aprovado. Ele conferiu:
+  - catálogo com 4 cursos;
+  - aula 1 de cada curso novo formatada, com 4 respostas fechadas que abrem;
+  - 8 aulas de Ciências concluídas e certificado emitido;
+  - nenhum erro de página.
+
+**Pendências**
+- Aprovação para publicar os 3 cursos em produção, com o SQL idempotente gerado por `%TEMP%/course_sql.mjs` e executado por `supabase db query --remote=icstsnwdxvkcftiqhhai`.
+- Aprovação para o merge.
+- Divulgação: o usuário recusou a API oficial em fases e pediu algo simples, uma extensão de navegador que ajude no diálogo do WhatsApp Web, lendo e respondendo mensagens. Proposta de copiloto com humano no controle entregue no chat, aguardando aprovação.
+
+### Passagem anterior — 07/12/2026, cursos reais (Claude Code)
 
 **Estado.** `main` em `ce40af0` (PR #49, etapa 4, publicado; Lighthouse em produção: desempenho 63→71, acessibilidade 95→100, boas práticas 93→100, SEO 100). O Search Console foi verificado pelo usuário; falta enviar o `sitemap.xml`. Branch `feat/cursos-reais` com a mudança dos cursos.
 
@@ -25,7 +50,7 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 - Escrever os outros cursos (Ciências, Redação, Estudo Ativo).
 - Proposta de divulgação (pedido novo do usuário): pesquisa feita sobre WhatsApp oficial, WhatsApp Web, LGPD e o que o código oferece; proposta entregue no chat e aguardando decisão.
 
-### Passagem anterior — 07/12/2026, etapa 4: home e SEO (Claude Code)
+### Passagem mais antiga — 07/12/2026, etapa 4: home e SEO (Claude Code)
 
 **Estado do Git.** Cópia principal, sem worktrees. `main` em `5a9020b` (PR #48 publicado: login volta ao início, rádios com CSP, YouTube no intervalo, até 3 salas no Explorador). Branch `feat/home-seo` com a etapa 4, aguardando aprovação de merge e deploy. Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`.
 
