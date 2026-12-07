@@ -240,7 +240,10 @@ export default function PlatformHeader() {
 
   // Menu principal: jogos em primeiro plano; cursos e estúdio ficam em "Aprender mais".
   const mainNav = [
-    { key: 'play', href: '/arena#arena-public-classes', label: 'nav_play', icon: '🎮' },
+    // Logado, "Jogar" leva à central do jogador; sem login, às salas públicas abertas.
+    showAuthenticatedMenu
+      ? { key: 'play', href: '/dashboard', label: 'nav_play', icon: '🎮', active: pathname === '/dashboard' }
+      : { key: 'play', href: '/arena#arena-public-classes', label: 'nav_play', icon: '🎮' },
     { key: 'arena', href: '/arena', label: 'nav_arena', icon: '⚔️', active: pathname === '/arena' || pathname?.startsWith('/arena/') },
     { key: 'pin', href: '/game/play', label: 'join_pin', icon: '🔢', active: pathname?.startsWith('/game/play') },
     { key: 'ranking', href: '/arena#arena-ranking', label: 'nav_ranking', icon: '🏆' },
@@ -274,7 +277,7 @@ export default function PlatformHeader() {
             <span className="text-lg">🧠</span>
           </div>
         </div>
-        <span className={`text-xl font-extrabold tracking-tight ${t.logoText}`}>
+        <span className={`text-lg sm:text-xl font-extrabold tracking-tight ${t.logoText}`}>
           Mente<span className={t.logoAccent}>Afiada</span>
         </span>
       </div>
@@ -445,7 +448,7 @@ export default function PlatformHeader() {
             </span>
             <span className="hidden md:inline">{activeLangObj.label}</span>
             <svg
-              className={`w-3.5 h-3.5 opacity-70 transition-transform ${
+              className={`hidden sm:block w-3.5 h-3.5 opacity-70 transition-transform ${
                 langMenuOpen ? 'rotate-180' : ''
               }`}
               fill="none"
@@ -520,14 +523,14 @@ export default function PlatformHeader() {
             <button
               type="button"
               onClick={() => setUserMenuOpen((prev) => !prev)}
-              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full border text-sm font-semibold whitespace-nowrap shadow-sm transition-all cursor-pointer ${t.pillButton}`}
+              className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full border text-sm font-semibold whitespace-nowrap shadow-sm transition-all cursor-pointer ${t.pillButton}`}
             >
               <span className="sm:hidden" aria-hidden="true">👤</span>
               <span className="sr-only sm:not-sr-only truncate max-w-[180px]">
                 {translate('hello')}, {userName}
               </span>
               <svg
-                className={`w-4 h-4 opacity-70 shrink-0 transition-transform duration-200 ${
+                className={`hidden sm:block w-4 h-4 opacity-70 shrink-0 transition-transform duration-200 ${
                   userMenuOpen ? 'rotate-180' : ''
                 }`}
                 fill="none"
