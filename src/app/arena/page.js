@@ -147,6 +147,8 @@ export default function ArenaDashboardPage() {
   }, [selectedSeason]);
   const [loading, setLoading] = useState(true);
 
+  const [publicSessions, setPublicSessions] = useState([]);
+  const [publicSessionsError, setPublicSessionsError] = useState(false);
   const [activeRooms, setActiveRooms] = useState([]);
   const [upcomingSchedule, setUpcomingSchedule] = useState([]);
   const [ensuringPreOpen, setEnsuringPreOpen] = useState(false);
@@ -433,6 +435,44 @@ export default function ArenaDashboardPage() {
     };
   }, [carregarDadosCompletosArena]);
 
+  // Salas ao vivo que os professores marcaram como "Listar na Arena Pública".
+  // Salas abandonadas (abertas há mais de 12 horas) ficam fora da lista.
+  useEffect(() => {
+    let active = true;
+    let latestRequest = 0;
+
+    const loadPublicSessions = async () => {
+      const request = ++latestRequest;
+      const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await supabase
+        .from("game_sessions")
+        .select("id, pin, status, created_at, quizzes(title, category), game_players(count)")
+        .eq("is_public", true)
+        .in("status", ["AGUARDANDO", "EM_ANDAMENTO"])
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (!active || request !== latestRequest) return;
+      setPublicSessionsError(Boolean(error));
+      setPublicSessions((data ?? []).map((s) => ({ ...s, players: s.game_players?.[0]?.count ?? 0 })));
+    };
+
+    const initialLoad = setTimeout(loadPublicSessions, 0);
+    const refresh = setInterval(loadPublicSessions, 15000);
+    const channel = supabase
+      .channel("arena-public-teacher-sessions")
+      .on("postgres_changes", { event: "*", schema: "public", table: "game_sessions" }, loadPublicSessions)
+      .subscribe();
+
+    return () => {
+      active = false;
+      clearTimeout(initialLoad);
+      clearInterval(refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
   const calcularLiga = (pontos) => {
     if (pontos >= 6000)
       return {
@@ -683,6 +723,47 @@ export default function ArenaDashboardPage() {
             })}
           </div>
         </div>
+
+        {/* Salas públicas ao vivo criadas por professores */}
+        <section aria-labelledby="arena-public-classes" className="space-y-3">
+          <h2 id="arena-public-classes" className="text-lg font-extrabold">
+            🧑‍🏫 {t("arena_public_classes")}
+          </h2>
+          {publicSessionsError ? (
+            <p role="status" className="text-sm">{t("arena_public_classes_error")}</p>
+          ) : publicSessions.length ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {publicSessions.map(({ id, pin, status, quizzes, players }) => (
+                <li key={id}>
+                  <Link
+                    href={`/game/play?pin=${encodeURIComponent(pin)}`}
+                    className={`flex h-full flex-col gap-2 rounded-2xl border p-4 transition hover:shadow-md focus-visible:outline-2 ${styles.metricCard}`}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                          status === "AGUARDANDO" ? "bg-emerald-500/15 text-emerald-500" : "bg-amber-500/15 text-amber-500"
+                        }`}
+                      >
+                        {t(status === "AGUARDANDO" ? "arena_public_waiting" : "arena_public_running")}
+                      </span>
+                      <span className="font-mono text-sm font-bold">PIN {pin}</span>
+                    </span>
+                    <span className="font-bold leading-snug break-words">
+                      {quizzes?.title || t("arena_public_class")}
+                    </span>
+                    <span className="text-xs opacity-70">
+                      {[quizzes?.category, t("arena_public_players", { count: players })].filter(Boolean).join(" • ")}
+                    </span>
+                    <span className="mt-auto text-sm font-extrabold text-purple-500">{t("arena_public_join")} →</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm opacity-75">{t("arena_public_classes_empty")}</p>
+          )}
+        </section>
 
         {/* Grade de Métricas Pessoais do Competidor */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

@@ -129,6 +129,10 @@ function GamePlayContent() {
   const [questions, setQuestions] = useState([]);
   const [selectedOption, setSelectedOption] = useState(null);
   const [hasAnswered, setHasAnswered] = useState(false);
+  // Índice da questão cujas alternativas o professor já liberou (Play), como na tela do professor.
+  const [releasedQuestion, setReleasedQuestion] = useState(null);
+  const quizIdRef = useRef(null);
+  const statusRef = useRef(null);
   const [alreadyLockedOnRejoin, setAlreadyLockedOnRejoin] = useState(false);
   const [checkingExistingAnswer, setCheckingExistingAnswer] = useState(false);
   const [scoreGained, setScoreGained] = useState(0);
@@ -319,7 +323,9 @@ function GamePlayContent() {
     }
 
     setSession(sessionData);
-    setTimeLeft(sessionData.time_left || 15);
+    quizIdRef.current = sessionData.quiz_id ?? null;
+    statusRef.current = sessionData.status;
+    setTimeLeft(sessionData.time_left ?? 15);
 
     if (sessionData.quiz_id) {
       const loadedQuestions = await fetchSessionQuestions(sessionData.quiz_id);
@@ -408,20 +414,28 @@ function GamePlayContent() {
             loadFinalLeaderboard(sessionId);
           }
 
-          if (
-            updatedSession.quiz_id &&
-            updatedSession.quiz_id !== session?.quiz_id
-          ) {
-            const freshQuestions = await fetchSessionQuestions(
-              updatedSession.quiz_id
-            );
-            setQuestions(freshQuestions);
+          // Quiz e status anteriores ficam em refs: o callback é criado uma vez por sala e o
+          // `session` da closure seria sempre o inicial (recarregava as questões a cada UPDATE).
+          const quizChanged =
+            Boolean(updatedSession.quiz_id) && updatedSession.quiz_id !== quizIdRef.current;
+          const restarted =
+            statusRef.current === "FINALIZADO" && updatedSession.status === "EM_ANDAMENTO";
+          quizIdRef.current = updatedSession.quiz_id ?? quizIdRef.current;
+          statusRef.current = updatedSession.status;
 
+          if (quizChanged || restarted) {
             setShowPodium1(false);
             setShowPodium2(false);
             setShowPodium3(false);
             setStreak(0);
             setStreakBonus(0);
+          }
+          if (quizChanged) {
+            const requestedQuiz = updatedSession.quiz_id;
+            fetchSessionQuestions(requestedQuiz).then((freshQuestions) => {
+              // Descarta a resposta se o professor trocou de quiz de novo enquanto carregava.
+              if (quizIdRef.current === requestedQuiz) setQuestions(freshQuestions);
+            });
           }
 
           setSession((prevSession) => {
@@ -440,7 +454,7 @@ function GamePlayContent() {
             return updatedSession;
           });
 
-          setTimeLeft(updatedSession.time_left || 15);
+          setTimeLeft(updatedSession.time_left ?? 15);
         }
       )
       .subscribe();
@@ -483,6 +497,32 @@ function GamePlayContent() {
       )
       .subscribe();
   };
+
+  // Chave da questão atual: quiz + índice. Ao finalizar (ou trocar de quiz com a turma), zera.
+  const currentQuestionKey = `${session?.quiz_id ?? "demo"}:${session?.current_question_index || 0}`;
+  const currentFullTime = questions[session?.current_question_index || 0]?.time_seconds || 15;
+  // Já liberada: o tempo está correndo, ou o tempo restante gravado é menor que o total
+  // (o professor deu Play e pausou ou o tempo acabou) — vale para quem entra ou recarrega na pausa.
+  const startedOnServer =
+    session?.status === "EM_ANDAMENTO" &&
+    (session?.time_state === "RODANDO" ||
+      (session?.time_left != null && session.time_left < currentFullTime));
+  // Questão reiniciada pelo professor (pausada com o tempo cheio): volta a ocultar.
+  const resetOnServer =
+    session?.status === "EM_ANDAMENTO" &&
+    session?.time_state === "PAUSADO" &&
+    (session?.time_left ?? currentFullTime) >= currentFullTime;
+  if (startedOnServer && releasedQuestion !== currentQuestionKey) {
+    setReleasedQuestion(currentQuestionKey);
+  } else if (
+    session &&
+    releasedQuestion !== null &&
+    (session.status !== "EM_ANDAMENTO" || (resetOnServer && releasedQuestion === currentQuestionKey))
+  ) {
+    setReleasedQuestion(null);
+  }
+  // As alternativas só aparecem depois do primeiro Play da questão (ou se já respondeu).
+  const optionsVisible = hasAnswered || releasedQuestion === currentQuestionKey;
 
   useEffect(() => {
     let interval = null;
@@ -849,7 +889,23 @@ function GamePlayContent() {
                   </div>
                 )}
 
-                {session.time_state === "PAUSADO" && !hasAnswered && (
+                {!optionsVisible && (
+                  <div className="space-y-4">
+                    <h2 className="text-lg font-bold text-center leading-snug whitespace-pre-line break-words">
+                      {currentQuestion.question_text}
+                    </h2>
+                    <div
+                      className={`p-6 rounded-2xl border border-dashed text-center space-y-2 shadow-sm ${styles.subBox}`}
+                    >
+                      <p className="text-xs font-extrabold text-amber-500 uppercase tracking-wider">
+                        🔒 {t("host_options_hidden")}
+                      </p>
+                      <p className="text-xs opacity-70">{t("play_options_hidden_help")}</p>
+                    </div>
+                  </div>
+                )}
+
+                {optionsVisible && session.time_state === "PAUSADO" && !hasAnswered && (
                   <div
                     className={`p-4 border text-center rounded-2xl shadow-sm ${styles.subBox}`}
                   >
@@ -865,7 +921,7 @@ function GamePlayContent() {
                 )}
 
                 {/* RENDERIZAÇÃO POR FORMATO DE QUESTÃO */}
-                {currentQuestionType === "fill_blanks" && (
+                {optionsVisible && currentQuestionType === "fill_blanks" && (
                   <FillBlanksPlayer
                     questionText={currentQuestion.question_text}
                     bankWords={currentOptionsData?.bank || []}
@@ -878,7 +934,7 @@ function GamePlayContent() {
                   />
                 )}
 
-                {currentQuestionType === "sequence_order" && (
+                {optionsVisible && currentQuestionType === "sequence_order" && (
                   <SequenceOrderingPlayer
                     questionText={currentQuestion.question_text}
                     items={currentOptionsData?.correctOrder || []}
@@ -891,7 +947,7 @@ function GamePlayContent() {
                   />
                 )}
 
-                {currentQuestionType === "true_false" && (
+                {optionsVisible && currentQuestionType === "true_false" && (
                   <>
                     <h2 className="text-lg font-bold text-center min-h-[44px] flex items-center justify-center leading-snug">
                       {currentQuestion.question_text}
@@ -944,7 +1000,7 @@ function GamePlayContent() {
                   </>
                 )}
 
-                {currentQuestionType === "multiple_choice" && (
+                {optionsVisible && currentQuestionType === "multiple_choice" && (
                   <>
                     <h2 className="text-lg font-bold text-center min-h-[44px] flex items-center justify-center leading-snug">
                       {currentQuestion.question_text}

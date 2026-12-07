@@ -38,6 +38,8 @@ export function LiveWordCloud({
   const [promptDraft, setPromptQuestion] = useState(null);
   const promptQuestion = promptDraft ?? t("cloud_default");
   const [activePrompt, setActivePrompt] = useState(null);
+  // Rodada atual: cada lançamento é uma nuvem própria no relatório do professor.
+  const [round, setRound] = useState(null);
   const [wordsList, setWordsList] = useState([]);
   const [studentInput, setStudentInput] = useState("");
   const [submittedCount, setSubmittedCount] = useState(0);
@@ -55,6 +57,7 @@ export function LiveWordCloud({
     channel
       .on("broadcast", { event: "wc_start" }, ({ payload }) => {
         setActivePrompt(payload.prompt);
+        setRound({ id: String(payload.roundId ?? Date.now()), prompt: payload.prompt });
         setWordsList([]);
         setSubmittedCount(0);
       })
@@ -92,7 +95,7 @@ export function LiveWordCloud({
     await channelRef.current.send({
       type: "broadcast",
       event: "wc_start",
-      payload: { prompt: promptQuestion.trim() },
+      payload: { prompt: promptQuestion.trim(), roundId: String(Date.now()) },
     });
   };
 
@@ -143,12 +146,13 @@ export function LiveWordCloud({
   useEffect(() => {
     if (isHost && typeof onWordsUpdate === "function" && aggregatedWords.length > 0) {
       onWordsUpdate({
-        prompt: activePrompt || promptQuestion,
+        roundId: round?.id ?? "unico",
+        prompt: round?.prompt || activePrompt || promptQuestion,
         words: aggregatedWords,
         totalSubmissions: wordsList.length,
       });
     }
-  }, [aggregatedWords, activePrompt, promptQuestion, wordsList.length, isHost, onWordsUpdate]);
+  }, [aggregatedWords, activePrompt, promptQuestion, round, wordsList.length, isHost, onWordsUpdate]);
 
   const maxFrequency =
     aggregatedWords.length > 0 ? aggregatedWords[0].count : 1;

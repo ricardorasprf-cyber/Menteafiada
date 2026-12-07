@@ -36,6 +36,15 @@ import { useSoundPreference } from "@/lib/useSoundPreference";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { liveApi, updateLiveSession } from "@/lib/liveApi";
 
+// Atualiza a rodada (nuvem ou termômetro) pelo roundId ou acrescenta uma nova, mantendo a ordem.
+function upsertRound(rounds, report) {
+  const idx = rounds.findIndex((r) => r.roundId === report.roundId);
+  if (idx === -1) return [...rounds, report];
+  const next = [...rounds];
+  next[idx] = report;
+  return next;
+}
+
 const HOST_PLAN_KEYS = {
   free: "role_explorer", student_pro: "role_student_pro", creator_pro: "role_educator_pro",
   institutional: "owner_institutional", owner: "owner_master",
@@ -228,8 +237,11 @@ function HostGameContent() {
   const [soundEnabled, setSoundEnabled] = useSoundPreference();
 
   // Dados consolidados das interações ao vivo para o Relatório Final (PDF/CSV)
-  const [wordCloudReport, setWordCloudReport] = useState(null);
-  const [quickPulseReport, setQuickPulseReport] = useState(null);
+  // Todas as rodadas de nuvem de palavras e de termômetro da partida, na ordem de lançamento.
+  const [wordCloudReports, setWordCloudReports] = useState([]);
+  const [quickPulseReports, setQuickPulseReports] = useState([]);
+  const handleWordsUpdate = useCallback((report) => setWordCloudReports((prev) => upsertRound(prev, report)), []);
+  const handlePulseUpdate = useCallback((report) => setQuickPulseReports((prev) => upsertRound(prev, report)), []);
 
   // Estados para Novo Quiz com a Mesma Turma
   const [showNewQuizModal, setShowNewQuizModal] = useState(false);
@@ -372,8 +384,8 @@ function HostGameContent() {
       setRevealCorrectAnswer(false);
       setIsDrawerOpen(false);
       setRoomCapacityWarning(false);
-      setWordCloudReport(null);
-      setQuickPulseReport(null);
+      setWordCloudReports([]);
+      setQuickPulseReports([]);
       subscribeToRealtime(sessionData.id);
     }
     setLoading(false);
@@ -525,7 +537,13 @@ function HostGameContent() {
 
     if (timeState === "RODANDO") {
       setTimeState("PAUSADO");
-      await updateLiveSession(session.id, { time_state: "PAUSADO" });
+      // Grava o tempo restante: o aluno sincroniza o cronômetro e sabe que a questão já foi liberada
+      // (tempo restante menor que o total), mesmo se entrar ou recarregar durante a pausa.
+      const fullTime = questions[currentQuestionIndex]?.time_seconds || 15;
+      await updateLiveSession(session.id, {
+        time_state: "PAUSADO",
+        time_left: Math.max(0, Math.min(timer, fullTime - 1)),
+      });
       return;
     }
 
@@ -533,7 +551,7 @@ function HostGameContent() {
       setRevealCorrectAnswer((prev) => !prev);
       sounds.playCorrect();
     }
-  }, [session, hasStartedQuestion, timeState]);
+  }, [session, hasStartedQuestion, timeState, timer, questions, currentQuestionIndex]);
 
   useEffect(() => {
     let interval = null;
@@ -550,7 +568,7 @@ function HostGameContent() {
     } else if (timer === 0 && timeState === "RODANDO") {
       setTimeState("PAUSADO");
       if (session?.id) {
-        updateLiveSession(session.id, { time_state: "PAUSADO" });
+        updateLiveSession(session.id, { time_state: "PAUSADO", time_left: 0 });
       }
     }
     return () => clearInterval(interval);
@@ -714,6 +732,9 @@ function HostGameContent() {
     if (!error && updatedSession) {
       setSession(updatedSession);
       setAnswers([]);
+      // O relatório vale por quiz: nuvens e termômetros do quiz anterior saem.
+      setWordCloudReports([]);
+      setQuickPulseReports([]);
       setCurrentQuestionIndex(0);
       setTimer(initialTime);
       setTimeState("PAUSADO");
@@ -840,45 +861,45 @@ function HostGameContent() {
 
   // Exportação CSV incluindo também Nuvem de Palavras e Termômetro
   const handleExportCSV = () => {
-    if (players.length === 0 && !wordCloudReport && !quickPulseReport) {
+    if (players.length === 0 && wordCloudReports.length === 0 && quickPulseReports.length === 0) {
       return alert(t("host_export_empty"));
     }
 
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += ["arena_rank", "host_student", "arena_score", "correct_hits", "host_answered_total", "host_accuracy"]
-      .map((key) => t(key)).join(";") + "\n";
+    // Cada célula entre aspas (aspas internas dobradas): textos com ";", "#" ou quebras de linha
+    // digitados por alunos ou professores não quebram as colunas nem cortam o arquivo.
+    const cell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const rows = [];
+    const row = (...values) => rows.push(values.map(cell).join(";"));
 
+    row(...["arena_rank", "host_student", "arena_score", "correct_hits", "host_answered_total", "host_accuracy"].map((key) => t(key)));
     rankedPlayers.forEach((p, idx) => {
       const pAnswers = answers.filter((a) => a.player_id === p.id);
       const pCorrect = pAnswers.filter((a) => a.is_correct).length;
-      const pRate =
-        pAnswers.length > 0
-          ? Math.round((pCorrect / pAnswers.length) * 100)
-          : 0;
-      csvContent += `${idx + 1};${p.player_name};${p.score || 0};${pCorrect};${
-        pAnswers.length
-      };${pRate}%\n`;
+      const pRate = pAnswers.length > 0 ? Math.round((pCorrect / pAnswers.length) * 100) : 0;
+      row(idx + 1, p.player_name, p.score || 0, pCorrect, pAnswers.length, `${pRate}%`);
     });
 
-    if (wordCloudReport?.words?.length > 0) {
-      csvContent += `\n${t("host_cloud")};${t("host_topic")} ${wordCloudReport.prompt}\n`;
-      csvContent += `${t("host_word")};${t("host_occurrences")}\n`;
-      wordCloudReport.words.forEach((w) => {
-        csvContent += `${w.word};${w.count}\n`;
-      });
-    }
+    wordCloudReports.forEach((cloud, roundIdx) => {
+      if (!cloud?.words?.length) return;
+      rows.push("");
+      row(`${t("host_cloud")} ${roundIdx + 1}`, `${t("host_topic")} ${cloud.prompt}`);
+      row(t("host_word"), t("host_occurrences"));
+      cloud.words.forEach((w) => row(w.word, w.count));
+    });
 
-    if (quickPulseReport?.stats?.length > 0) {
-      csvContent += `\n${t("host_pulse")};${t("host_prompt")} ${quickPulseReport.question}\n`;
-      csvContent += `${t("option_prefix")};${t("host_votes")};${t("host_percentage")}\n`;
-      quickPulseReport.stats.forEach((s) => {
-        csvContent += `${t(s.label)};${s.count};${s.percent}%\n`;
-      });
-    }
+    quickPulseReports.forEach((pulse, roundIdx) => {
+      if (!pulse?.stats?.length) return;
+      rows.push("");
+      row(`${t("host_pulse")} ${roundIdx + 1}`, `${t("host_prompt")} ${pulse.question}`);
+      row(t("option_prefix"), t("host_votes"), t("host_percentage"));
+      pulse.stats.forEach((st) => row(t(st.label), st.count, `${st.percent}%`));
+    });
 
-    const encodedUri = encodeURI(csvContent);
+    // BOM para o Excel reconhecer acentos; Blob evita o limite e os cortes de uma URL data:.
+    const blob = new Blob(["\uFEFF" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute(
       "download",
       `MenteAfiada_Relatorio_PIN_${session?.pin || "sessao"}.csv`
@@ -886,6 +907,7 @@ function HostGameContent() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handlePrintPDF = () => {
@@ -2102,58 +2124,67 @@ function HostGameContent() {
                 </div>
               )}
 
-              {(wordCloudReport || quickPulseReport) && (
+              {/* Todas as nuvens de palavras e termômetros da partida, na ordem de lançamento */}
+              {(wordCloudReports.length > 0 || quickPulseReports.length > 0) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  {wordCloudReport && (
-                    <div
-                      className={`p-5 border rounded-2xl space-y-3 ${styles.subBox}`}
-                    >
-                      <span className="text-xs font-black uppercase tracking-wider text-cyan-500 block">
-                        ☁️ {t("host_cloud")} • {t("host_submissions", { count: number(wordCloudReport.totalSubmissions) })}
-                      </span>
-                      <p className="text-xs font-bold opacity-80">
-                        {t("host_topic")} &ldquo;{wordCloudReport.prompt}&rdquo;
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {wordCloudReport.words.slice(0, 12).map((w) => (
-                          <span
-                            key={w.word}
-                            className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-500 text-xs font-extrabold"
-                          >
-                            {w.word} ({number(w.count)}×)
-                          </span>
-                        ))}
+                  {wordCloudReports.map((cloud, roundIdx) => {
+                    const top = cloud.words[0]?.count || 1;
+                    return (
+                      <div
+                        key={`cloud-${cloud.roundId}`}
+                        className={`p-5 border rounded-2xl space-y-3 break-inside-avoid ${styles.subBox}`}
+                      >
+                        <span className="text-xs font-black uppercase tracking-wider text-cyan-500 block">
+                          ☁️ {t("host_cloud")} {number(roundIdx + 1)} • {t("host_submissions", { count: number(cloud.totalSubmissions) })}
+                        </span>
+                        <p className="text-sm font-bold leading-relaxed break-words">
+                          {t("host_topic")} &ldquo;{cloud.prompt}&rdquo;
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {cloud.words.slice(0, 20).map((w) => (
+                            <span
+                              key={w.word}
+                              className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-600 font-extrabold break-words"
+                              style={{ fontSize: `${0.75 + (w.count / top) * 0.5}rem` }}
+                            >
+                              {w.word} ({number(w.count)}×)
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })}
 
-                  {quickPulseReport && (
+                  {quickPulseReports.map((pulse, roundIdx) => (
                     <div
-                      className={`p-5 border rounded-2xl space-y-3 ${styles.subBox}`}
+                      key={`pulse-${pulse.roundId}`}
+                      className={`p-5 border rounded-2xl space-y-3 break-inside-avoid ${styles.subBox}`}
                     >
                       <span className="text-xs font-black uppercase tracking-wider text-amber-500 block">
-                        🌡️ {t("host_pulse")} • {t("host_votes_total", { count: number(quickPulseReport.totalResponses) })}
+                        🌡️ {t("host_pulse")} {number(roundIdx + 1)} • {t("host_votes_total", { count: number(pulse.totalResponses) })}
                       </span>
-                      <p className="text-xs font-bold opacity-80">
-                        {t("host_prompt")} &ldquo;{quickPulseReport.question}&rdquo;
+                      <p className="text-sm font-bold leading-relaxed break-words">
+                        {t("host_prompt")} &ldquo;{pulse.question}&rdquo;
                       </p>
                       <div className="space-y-2">
-                        {quickPulseReport.stats.map((s) => (
-                          <div
-                            key={s.id}
-                            className="flex justify-between text-xs font-bold"
-                          >
-                            <span>
-                              {s.icon} {t(s.label)}
-                            </span>
-                            <span className="font-mono">
-                              {s.percent}% ({s.count})
-                            </span>
+                        {pulse.stats.map((st) => (
+                          <div key={st.id} className="space-y-1">
+                            <div className="flex justify-between gap-2 text-xs font-bold">
+                              <span>
+                                {st.icon} {t(st.label)}
+                              </span>
+                              <span>
+                                {number(st.percent)}% ({number(st.count)})
+                              </span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-slate-500/15 overflow-hidden [print-color-adjust:exact]" aria-hidden="true">
+                              <div className="h-full rounded-full bg-amber-500" style={{ width: `${st.percent}%` }} />
+                            </div>
                           </div>
                         ))}
                       </div>
                     </div>
-                  )}
+                  ))}
                 </div>
               )}
 
@@ -2430,14 +2461,14 @@ function HostGameContent() {
               isHost={true}
               isOpen={showWordCloudModal}
               onClose={() => setShowWordCloudModal(false)}
-              onWordsUpdate={setWordCloudReport}
+              onWordsUpdate={handleWordsUpdate}
             />
             <QuickPulseOverlay
               sessionId={session.id}
               isHost={true}
               isOpen={showQuickPulseModal}
               onClose={() => setShowQuickPulseModal(false)}
-              onPulseUpdate={setQuickPulseReport}
+              onPulseUpdate={handlePulseUpdate}
             />
             <ArenaChat
               sessionId={session.id}

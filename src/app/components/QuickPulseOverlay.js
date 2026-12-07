@@ -54,6 +54,8 @@ export function QuickPulseOverlay({
   const [pulseDraft, setPulseQuestion] = useState(null);
   const pulseQuestion = pulseDraft ?? t("pulse_default");
   const [activeQuestion, setActiveQuestion] = useState(null);
+  // Rodada atual: cada lançamento é um termômetro próprio no relatório do professor.
+  const [round, setRound] = useState(null);
   const [votesMap, setVotesMap] = useState({});
   const [myVote, setMyVote] = useState(null);
   const [channelRef, setChannelRef] = useState(null);
@@ -70,6 +72,7 @@ export function QuickPulseOverlay({
     channel
       .on("broadcast", { event: "pulse_start" }, ({ payload }) => {
         setActiveQuestion(payload.question);
+        setRound({ id: String(payload.roundId ?? Date.now()), question: payload.question });
         setVotesMap({});
         setMyVote(null);
       })
@@ -100,7 +103,7 @@ export function QuickPulseOverlay({
     await channelRef.send({
       type: "broadcast",
       event: "pulse_start",
-      payload: { question: pulseQuestion.trim() },
+      payload: { question: pulseQuestion.trim(), roundId: String(Date.now()) },
     });
   };
 
@@ -145,12 +148,13 @@ export function QuickPulseOverlay({
   useEffect(() => {
     if (isHost && typeof onPulseUpdate === "function" && totalResponses > 0) {
       onPulseUpdate({
-        question: activeQuestion || pulseQuestion,
+        roundId: round?.id ?? "unico",
+        question: round?.question || activeQuestion || pulseQuestion,
         stats,
         totalResponses,
       });
     }
-  }, [stats, totalResponses, activeQuestion, pulseQuestion, isHost, onPulseUpdate]);
+  }, [stats, totalResponses, activeQuestion, pulseQuestion, round, isHost, onPulseUpdate]);
 
   if (!isHost && !activeQuestion) return null;
   if (isHost && !isOpen && !activeQuestion) return null;
