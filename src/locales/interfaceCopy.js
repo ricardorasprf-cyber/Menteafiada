@@ -41,6 +41,8 @@ export const interfaceCopy = {
   nav_arena: ["Arena", "Arena", "Arena", "Arène"],
   nav_ranking: ["Ranking", "Leaderboard", "Ranking", "Classement"],
   nav_profile: ["Meu Perfil", "My Profile", "Mi perfil", "Mon profil"],
+  nav_achievements: ["Conquistas", "Achievements", "Logros", "Succès"],
+  nav_player_hub: ["Minha central", "My hub", "Mi central", "Mon espace"],
   nav_learn_more: ["Aprender mais", "Learn more", "Aprender más", "En savoir plus"],
   nav_courses: ["Cursos e materiais", "Courses and materials", "Cursos y materiales", "Cours et ressources"],
   nav_open_menu: ["Abrir menu", "Open menu", "Abrir menú", "Ouvrir le menu"],

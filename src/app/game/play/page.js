@@ -28,6 +28,7 @@ import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import LiveWordCloud from "@/app/components/LiveWordCloud";
 import QuickPulseOverlay from "@/app/components/QuickPulseOverlay";
+import ClassBreak from "@/app/components/ClassBreak";
 import FillBlanksPlayer from "@/app/components/FillBlanksPlayer";
 import SequenceOrderingPlayer from "@/app/components/SequenceOrderingPlayer";
 import { sounds } from "@/lib/soundEffects";
@@ -1179,6 +1180,7 @@ function GamePlayContent() {
           isHost={false}
           playerId={player.id}
         />
+        <ClassBreak sessionId={session.id} isHost={false} />
         <ArenaChat
           sessionId={session.id}
           playerName={player.player_name}

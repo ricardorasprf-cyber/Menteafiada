@@ -29,6 +29,7 @@ import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import LiveWordCloud from "@/app/components/LiveWordCloud";
 import QuickPulseOverlay from "@/app/components/QuickPulseOverlay";
+import ClassBreak from "@/app/components/ClassBreak";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 import { sounds } from "@/lib/soundEffects";
 import { useRoomPresence } from "@/lib/useRoomPresence";
@@ -229,6 +230,7 @@ function HostGameContent() {
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [showWordCloudModal, setShowWordCloudModal] = useState(false);
   const [showQuickPulseModal, setShowQuickPulseModal] = useState(false);
+  const [showBreakModal, setShowBreakModal] = useState(false);
   const [showRoulette, setShowRoulette] = useState(false);
   const [rouletteWinner, setRouletteWinner] = useState(null);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -646,6 +648,7 @@ function HostGameContent() {
       if (
         showWordCloudModal ||
         showQuickPulseModal ||
+        showBreakModal ||
         showRoulette ||
         showNewQuizModal
       ) {
@@ -685,6 +688,7 @@ function HostGameContent() {
     showEntryModal,
     showWordCloudModal,
     showQuickPulseModal,
+    showBreakModal,
     showRoulette,
     showNewQuizModal,
     handlePrimaryAction,
@@ -1515,6 +1519,14 @@ function HostGameContent() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setShowBreakModal(true)}
+                  className="px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold rounded-xl shadow transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <span>☕</span>
+                  <span>{t("break_button")}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowEntryModal(true)}
                   className={`px-4 py-3 border text-xs font-bold rounded-xl shadow transition cursor-pointer flex items-center gap-1.5 ${styles.neutralBtn}`}
                 >
@@ -1666,6 +1678,16 @@ function HostGameContent() {
                 >
                   <span>🌡️</span>
                   <span>{t("host_pulse_short")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBreakModal(true)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer flex items-center gap-1 shadow-sm"
+                  title={t("break_title")}
+                >
+                  <span>☕</span>
+                  <span>{t("break_button")}</span>
                 </button>
 
                 <button
@@ -2254,6 +2276,14 @@ function HostGameContent() {
                   <span>🔁</span> {t("host_replay_group")}
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowBreakModal(true)}
+                  className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3 px-8 rounded-xl transition shadow-lg text-xs cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>☕</span> {t("break_button")}
+                </button>
+
                 <Link
                   href="/"
                   className="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 px-8 rounded-xl transition shadow-md text-xs cursor-pointer text-center"
@@ -2470,6 +2500,12 @@ function HostGameContent() {
               isOpen={showQuickPulseModal}
               onClose={() => setShowQuickPulseModal(false)}
               onPulseUpdate={handlePulseUpdate}
+            />
+            <ClassBreak
+              sessionId={session.id}
+              isHost={true}
+              isOpen={showBreakModal}
+              onClose={() => setShowBreakModal(false)}
             />
             <ArenaChat
               sessionId={session.id}

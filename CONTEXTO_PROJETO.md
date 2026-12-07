@@ -4,7 +4,52 @@ Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026 (Claude Code)
+### Passagem mais recente — 07/12/2026, continuação (Claude Code)
+
+**Estado do Git.** Cópia principal `C:\Users\santos.ricardo_prf\menteafiada`, sem worktrees. A `main` continua em `95a58fb` (PR #43). Há três PRs abertos, um sobre o outro, todos com base na `main`. Devem ser integrados nesta ordem, porque cada um contém os commits do anterior:
+1. `docs/passagem-20261207` (PR #44): passagem anterior.
+2. `feat/central-jogador` (`bd6d224`): etapa 3.
+3. `feat/intervalo` (`a210fcd`, `3e30ab2`, `c9abd99` e esta passagem): Intervalo, volume, menu enxuto e login no próprio site.
+
+Não rastreados a preservar: `.vscode/launch.json` e `supabase/.temp/`. **Nenhum merge ou deploy foi feito.** O usuário aprova cada merge separadamente.
+
+**Entregas (aguardando merge)**
+
+| Branch | Conteúdo |
+|---|---|
+| `feat/central-jogador` | Etapa 3. Central do jogador em `/dashboard`: `src/app/dashboard/PlayerHub.js` e `page.js`, `/api/player/summary` e `src/lib/playerHub.js`. Mostra a posição no ranking mensal da Arena, batalhas e pódios, a próxima batalha (14/16/18/20 h de Brasília), salas públicas, partidas ao vivo, conquistas recentes, bloco do professor e entrada por PIN. Fallback do login do Clerk em `/dashboard` (`layout.js`). Cabeçalho ajustado no celular. Painel do professor: o "Questão X de Y" fica sempre acima dos botões, inclusive depois de liberar as respostas. |
+| `feat/intervalo` | **Intervalo da turma.** Componente `src/app/components/ClassBreak.js`; rádios em `src/lib/breakStations.js`; dependência `hls.js` 1.7.4. O botão ☕ aparece na sala de espera, nos controles do jogo e na tela final, entre "Jogar Novo Quiz" e "Voltar ao Menu Principal". O professor escolhe de 1 a 60 minutos e uma rádio (MEC FM e Nacional FM da EBC, Radio Paradise Mellow ou Radio Paradise) ou "Sem som". A rádio toca só na tela do professor. Os alunos veem a contagem pelo canal `class-break-<sessão>` (eventos `break_start`, `break_sync` a cada 10 s e `break_end`). Há volume (silenciar, −/+, faixa, ↑/↓/M, último valor guardado no navegador), +1 minuto e Encerrar. No fim automático, o som para. A SomaFM ficou de fora porque bloqueia acesso de outros sites. **Menu:** Arena, Entrar por PIN, Conquistas (só logado), Aprender mais (só logado) e Planos. "Jogar" e "Ranking" saíram a pedido do usuário; "Minha central" foi para o menu da conta. **Login:** `clerkMiddleware(..., { signInUrl: "/sign-in", signUpUrl: "/sign-up" })`. Em produção, as páginas protegidas mandavam quem não estava logado para `accounts.menteafiada.net`, que não existe (DNS_PROBE_FINISHED_NXDOMAIN). |
+
+**Decisões do usuário (07/12/2026)**
+- Intervalo: a contagem aparece para o professor e para os alunos, e a rádio toca só no professor. As rádios foram pesquisadas e propostas pelo Claude e mostradas ao usuário.
+- Menu: retirar "Jogar" e "Ranking", trocar "Meu Perfil" por "Conquistas" e esconder "Aprender mais" sem login.
+
+**Validação por ambiente (local, Supabase de QA e Clerk de teste)**
+- Testes e build:
+  - 71 testes unitários passaram;
+  - build de produção OK;
+  - lint comparado à `main` sem erro novo em todos os arquivos alterados desde a `main`.
+- Correção do método de lint: o formatador `unix` saiu do ESLint, e as comparações antigas feitas com ele saíam vazias. Use `-f json`.
+- Central: QA com contas sintéticas aprovado, incluindo posição exata no ranking, batalhas, sala pública, partida ao vivo, desktop e celular.
+- Intervalo e menu: QA com professor e aluno sintéticos no Edge (`%TEMP%/devdb/break_qa.mjs`), 35 de 35:
+  - menu com e sem login e `/sign-in` do site;
+  - as três rádios testadas tocando, volume pelo popup, botões e atalhos;
+  - +1 minuto chegando ao aluno, encerrar, fim automático, tela final;
+  - professor saindo da tela no meio do intervalo.
+- Revisão independente (fluxo com 3 agentes): 4 defeitos do Intervalo confirmados e corrigidos em `3e30ab2`:
+  - o `<audio>` era recriado e ignorava o volume;
+  - o hls.js vazava ao encerrar durante o carregamento;
+  - o `break_end` não saía na desmontagem;
+  - erro fatal do HLS deixava "carregando" para sempre.
+
+**Antes do merge da etapa 3 (ação do usuário).** Na Vercel, `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL` deve passar a `/dashboard` sem redeploy manual; o valor entra no próximo deploy. Também é recomendável conferir `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` e `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`. O token da Vercel CLI local expirou (403).
+
+**Continuação**
+- Integrar os PRs na ordem acima, com aprovação de cada merge, e conferir o deploy: `/dashboard` logado, menu, `/dashboard/courses` sem login abrindo `/sign-in` e Intervalo numa sala real.
+- Etapas seguintes sem mudança: 4) home e SEO; 5) Meu Perfil v1; 6) Planos; 7) cursos restritos (migração, QA primeiro); 8) Perfil v2. Continuam pendentes os testes de quizzes e a troca de plano com plano pago ativo.
+- Riscos: as rádios são de terceiros e podem mudar de endereço, mas falhas aparecem como aviso e a contagem segue. A rede da escola pode bloquear streaming.
+
+### Passagem anterior — 07/12/2026, etapas 1 e 2 (Claude Code)
 
 **Sessão.** Claude Code, 06 a 07/12/2026. Objetivo: testes de salas e quizzes pedidos pelo usuário e início do reposicionamento da plataforma (foco em jogos). O usuário encerrou a sessão pedindo a documentação completa e continuará depois.
 

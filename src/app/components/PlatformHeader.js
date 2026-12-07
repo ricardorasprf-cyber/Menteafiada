@@ -238,24 +238,20 @@ export default function PlatformHeader() {
   const isHomePage = pathname === '/';
   const showAuthenticatedMenu = Boolean(isLoaded && isSignedIn);
 
-  // Menu principal: jogos em primeiro plano; cursos e estúdio ficam em "Aprender mais".
+  // Menu principal: Arena e PIN para todos; Conquistas e "Aprender mais" só para quem está logado
+  // (são páginas da conta). A central do jogador fica no menu do usuário.
   const mainNav = [
-    // Logado, "Jogar" leva à central do jogador; sem login, às salas públicas abertas.
-    showAuthenticatedMenu
-      ? { key: 'play', href: '/dashboard', label: 'nav_play', icon: '🎮', active: pathname === '/dashboard' }
-      : { key: 'play', href: '/arena#arena-public-classes', label: 'nav_play', icon: '🎮' },
     { key: 'arena', href: '/arena', label: 'nav_arena', icon: '⚔️', active: pathname === '/arena' || pathname?.startsWith('/arena/') },
     { key: 'pin', href: '/game/play', label: 'join_pin', icon: '🔢', active: pathname?.startsWith('/game/play') },
-    { key: 'ranking', href: '/arena#arena-ranking', label: 'nav_ranking', icon: '🏆' },
     ...(showAuthenticatedMenu ? [{
-      key: 'profile', href: '/dashboard/achievements', label: 'nav_profile', icon: '👤',
+      key: 'achievements', href: '/dashboard/achievements', label: 'nav_achievements', icon: '🏅',
       active: pathname?.startsWith('/dashboard/achievements') || pathname?.startsWith('/dashboard/participant'),
     }] : []),
   ];
-  const learnNav = [
+  const learnNav = showAuthenticatedMenu ? [
     { key: 'courses', href: '/dashboard/courses', label: 'nav_courses', icon: '🎓' },
     ...(isEducator ? [{ key: 'studio', href: '/dashboard/creator', label: 'creator_studio', icon: '🎬' }] : []),
-  ];
+  ] : [];
   const learnActive = learnNav.some((item) => pathname?.startsWith(item.href));
   const plansActive = pathname?.startsWith('/planos');
   const closeMenus = () => {
@@ -295,6 +291,7 @@ export default function PlatformHeader() {
           </Link>
         ))}
 
+        {learnNav.length > 0 && (
         <div className="relative" ref={learnMenuRef}>
           <button
             type="button"
@@ -324,6 +321,7 @@ export default function PlatformHeader() {
             </div>
           )}
         </div>
+        )}
 
         <Link
           href="/planos"
@@ -403,6 +401,8 @@ export default function PlatformHeader() {
                   </>
                 )}
               </div>
+              {learnNav.length > 0 && (
+              <>
               <p className={`mt-3 border-t pt-3 px-3 text-[10px] font-bold uppercase tracking-widest opacity-60 ${t.dropdownDivider}`}>
                 {translate('nav_learn_more')}
               </p>
@@ -419,6 +419,8 @@ export default function PlatformHeader() {
                   </Link>
                 ))}
               </div>
+              </>
+              )}
             </nav>
           )}
         </div>
@@ -632,6 +634,15 @@ export default function PlatformHeader() {
                       <span>{translate('home_nav')}</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('/dashboard')}
+                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
+                  >
+                    <span className="w-5 text-center shrink-0">🎮</span>
+                    <span>{translate('nav_player_hub')}</span>
+                  </button>
 
                   <button
                     type="button"
