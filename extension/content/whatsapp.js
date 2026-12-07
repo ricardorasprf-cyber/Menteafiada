@@ -7,23 +7,53 @@
   let cancelled = false;
   let lastSignature = "";
 
+  // Direção quando o identificador não diz: classe do balão, remetente no horário ou ícone de entregue/lido (só nas enviadas).
+  function directionOf(row, chatName) {
+    if (row.closest(".message-out") || row.querySelector(".message-out")) return true;
+    if (row.closest(".message-in") || row.querySelector(".message-in")) return false;
+    const pre = row.querySelector("[data-pre-plain-text]")?.getAttribute("data-pre-plain-text") || "";
+    const sender = pre.replace(/^\[[^\]]*\]\s*/, "").replace(/:\s*$/, "").trim();
+    if (sender && chatName && sender === chatName) return false;
+    const status = row.querySelector("span[data-icon^='msg-'], span[data-icon*='check'], span[data-icon='msg-time'], [aria-label='Lida'], [aria-label='Entregue'], [aria-label='Enviada'], [aria-label=' Lida '], [aria-label='Read'], [aria-label='Delivered'], [aria-label='Sent']");
+    return !!status;
+  }
+
   function readChat() {
     const main = document.querySelector("#main");
     if (!main) return null;
+    const header = main.querySelector("header");
+    const name = (header?.querySelector("span[dir='auto'][title]")?.getAttribute("title") || header?.querySelector("span[dir='auto']")?.innerText || "").trim();
     const messages = [];
     let jid = "", phone = "";
-    for (const row of main.querySelectorAll("[data-id]")) {
+    const rows = [...main.querySelectorAll("[data-id]")];
+    const textOf = (row) => {
+      const copy = row.querySelector(".copyable-text");
+      const direct = (row.querySelector("span.selectable-text")?.innerText || copy?.innerText || "").trim();
+      // Sem as classes conhecidas: texto visível do balão, sem o horário no fim.
+      const text = direct || (row.innerText || "").trim().replace(/\s*\d{1,2}:\d{2}(\s*[AaPp]\.?[Mm]\.?)?\s*$/, "").trim();
+      return { text, at: (copy?.getAttribute("data-pre-plain-text") || "").match(/\[([^\]]+)\]/)?.[1] || null };
+    };
+    for (const row of rows) {
       const info = C.parseMessageId(row.getAttribute("data-id"));
       if (!info) continue;
       jid ||= info.jid;
       phone ||= info.phone;
-      const copy = row.querySelector(".copyable-text");
-      const text = (row.querySelector("span.selectable-text")?.innerText || copy?.innerText || "").trim();
-      const meta = copy?.getAttribute("data-pre-plain-text") || "";
-      messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at: meta.match(/\[([^\]]+)\]/)?.[1] || null });
+      const { text, at } = textOf(row);
+      messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at });
     }
-    const header = main.querySelector("header");
-    const name = (header?.querySelector("span[dir='auto'][title]")?.getAttribute("title") || header?.querySelector("span[dir='auto']")?.innerText || "").trim();
+    // Formato de identificador diferente do conhecido: leitura tolerante (direção pelo prefixo ou pela classe do balão).
+    if (!messages.length) {
+      for (const row of rows) {
+        if (rows.some((other) => other !== row && row.contains(other))) continue;
+        const outHint = directionOf(row, name);
+        const info = C.parseMessageIdLoose(row.getAttribute("data-id"), outHint);
+        if (!info) continue;
+        jid ||= info.jid;
+        phone ||= info.phone;
+        const { text, at } = textOf(row);
+        messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at });
+      }
+    }
     if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : name ? `name:${name}` : "");
     return { phone, name: name && !C.normalizePhone(name) ? name : "", messages };
   }

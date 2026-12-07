@@ -167,3 +167,10 @@ test("acompanhamento: só catálogo ou contato adicionado; adicionado começa se
   const cat = C.mergeCatalog({}, [{ phone: "5521977776666", org: "Escola Nova", stars: 4 }]).contacts;
   assert.equal(cat["5521977776666"].tracked, true);
 });
+
+test("identificador novo do WhatsApp (só a chave): direção pela pista do balão", () => {
+  assert.deepEqual(C.parseMessageIdLoose("3EB0AAAA1111BBBB2222", true), { fromMe: true, phone: "", jid: "", key: "3EB0AAAA1111BBBB2222" });
+  assert.equal(C.parseMessageIdLoose("3A9C0000C1111E2EC333", false).fromMe, false);
+  assert.equal(C.parseMessageIdLoose("3A9C0000C1111E2EC333", null), null, "sem pista, descarta");
+  assert.equal(C.parseMessageIdLoose("false_5527900000000@c.us_ABC", true).fromMe, false, "formato antigo continua valendo");
+});

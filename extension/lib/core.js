@@ -74,6 +74,19 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { fromMe: match[1] === "true", phone: match[3] === "lid" ? "" : match[2], jid: match[2], key: match[4] };
   }
 
+  // Tolerante a mudanças do WhatsApp: direção pelo prefixo true_/false_ ou pela classe do balão.
+  function parseMessageIdLoose(dataId, outHint = null) {
+    const id = String(dataId ?? "");
+    if (!id) return null;
+    const strict = parseMessageId(id);
+    if (strict) return strict;
+    const prefix = id.match(/(?:^|[^a-z])(true|false)_/);
+    const fromMe = prefix ? prefix[1] === "true" : outHint;
+    if (fromMe === null || fromMe === undefined) return null;
+    const j = id.match(/(\d{6,})@(c\.us|s\.whatsapp\.net|lid)/);
+    return { fromMe, phone: j && j[2] !== "lid" ? j[1] : "", jid: j ? j[1] : "", key: id };
+  }
+
   function mergeMessages(stored = [], scraped = []) {
     const seen = new Set(stored.map((m) => m.id));
     const added = [];
@@ -342,7 +355,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
   }
 
   const api = {
-    mergeCatalog, isTracked, pruneUntracked, trackContact,
+    mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
     buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
