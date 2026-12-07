@@ -71,8 +71,12 @@ function renderChat() {
   if (editingSuggestionFor !== phone || !$("suggestion").value) $("suggestion").value = pending?.text || "";
   $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}` : "";
   const busy = state.busy?.phone === phone;
-  $("ask").disabled = busy || !!contact.optOut;
-  $("ask").textContent = busy ? "Pensando…" : contact.messages?.length ? "Pedir resposta" : "Gerar 1ª mensagem";
+  const fresh = !contact.messages?.length;
+  $("ask").disabled = busy || !!contact.optOut || fresh;
+  $("ask").textContent = busy ? "Pensando…" : "Pedir resposta";
+  $("opening").disabled = busy || !!contact.optOut;
+  $("opening").textContent = busy ? "Pensando…" : fresh ? "💬 Abertura" : "💬 Retomar conversa";
+  $("openingHint").hidden = !fresh || !!pending || busy;
   $("insert").disabled = !$("suggestion").value.trim();
   $("send").disabled = !$("suggestion").value.trim() || !!contact.optOut;
 
@@ -184,6 +188,10 @@ function init() {
   $("suggestion").addEventListener("input", () => {
     editingSuggestionFor = state.current?.phone;
     $("insert").disabled = $("send").disabled = !$("suggestion").value.trim();
+  });
+  $("opening").addEventListener("click", () => {
+    editingSuggestionFor = null;
+    send({ type: "ask", phone: state.current.phone, purpose: "opening" });
   });
   $("ask").addEventListener("click", () => {
     editingSuggestionFor = null;

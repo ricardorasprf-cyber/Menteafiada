@@ -73,13 +73,19 @@
     return box;
   }
 
-  const currentPhone = () => readChat()?.phone || "";
+  // Mesma conversa: número igual, ou (sem número visível) mesmo nome no cabeçalho.
+  function sameChat(phone, name) {
+    const chat = readChat();
+    if (!chat) return false;
+    if (chat.phone === phone) return true;
+    return !!name && chat.name === name && !/^\d+$/.test(chat.phone);
+  }
   const composerText = () => (composer()?.innerText || "").trim();
 
-  async function sendBubbles({ phone, bubbles, delays, auto }) {
+  async function sendBubbles({ phone, name, bubbles, delays, auto }) {
     cancelled = false;
     for (const [index, bubble] of bubbles.entries()) {
-      if (currentPhone() !== phone) throw new Error("Outra conversa foi aberta.");
+      if (!sameChat(phone, name)) throw new Error("Outra conversa foi aberta.");
       if (index === 0 && composerText()) throw new Error("Há texto digitado no campo; não sobrescrevi.");
       const wait = delays[index] || 4000;
       // Pausa de leitura antes de digitar; o texto entra no campo e o contato vê "digitando…".
@@ -95,7 +101,7 @@
         document.execCommand("delete");
         throw new Error("Cancelado.");
       }
-      if (currentPhone() !== phone) throw new Error("Outra conversa foi aberta.");
+      if (!sameChat(phone, name)) throw new Error("Outra conversa foi aberta.");
       const button = sendButton();
       if (button) button.click();
       else pressKey(box, "Enter");
@@ -112,7 +118,7 @@
       });
       reply({ ok: true });
     } else if (message.type === "wa-insert") {
-      if (message.phone && currentPhone() !== message.phone) reply({ ok: false, error: "Abra a conversa deste contato." });
+      if (message.phone && !sameChat(message.phone, message.name)) reply({ ok: false, error: "Abra a conversa deste contato." });
       else typeText(message.text).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
       return true;
     } else if (message.type === "wa-cancel") {

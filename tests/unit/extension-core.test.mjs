@@ -55,6 +55,7 @@ test("resposta da IA: balões e linha ##meta", () => {
   const loose = C.parseAiReply("a\n\nb\n\nc\n\nd\n## meta status=inventado; email=");
   assert.equal(loose.bubbles.length, 3);
   assert.equal(loose.status, "");
+  assert.equal(C.parseAiReply("Oi\n##meta status=contatado").status, "", "contatado vem do envio real");
   assert.equal(C.parseAiReply("Só texto").bubbles[0], "Só texto");
 });
 
@@ -114,4 +115,19 @@ test("CSV: importa sem apagar histórico e exporta de volta", () => {
   assert.match(csv, /^phone;name;org/);
   assert.equal(C.parseCsv(csv)[0].org, 'Escola "Beta" EAD');
   assert.equal(C.parseCsv("phone,org\n11988887777,X")[0].org, "X");
+});
+
+test("abertura: conversa nova pede 1ª mensagem; conversa antiga pede retomada", () => {
+  const s = settings();
+  const novo = { phone: "p", org: "Colégio Beta Online", city: "Rio de Janeiro", uf: "RJ", messages: [] };
+  const first = C.buildPrompt({ settings: s, contact: novo, opening: true });
+  assert.match(first, /Mente Afiada/);
+  assert.match(first, /Colégio Beta Online/);
+  assert.match(first, /Rio de Janeiro\/RJ/);
+  assert.match(first, /primeira mensagem/);
+  const antigo = { phone: "p", messages: [{ id: "1", dir: "out", text: "Oi" }, { id: "2", dir: "in", text: "Depois vejo" }] };
+  assert.match(C.buildPrompt({ settings: s, contact: antigo, opening: true }), /Depois vejo[\s\S]*retomada/);
+  const mesmaConversa = C.buildPrompt({ settings: s, contact: antigo, sinceIndex: 2, opening: true });
+  assert.doesNotMatch(mesmaConversa, /O que o Mente Afiada oferece/);
+  assert.match(mesmaConversa, /^Escreva uma mensagem de retomada/);
 });

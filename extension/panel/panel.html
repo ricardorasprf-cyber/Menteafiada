@@ -41,7 +41,9 @@
       <div id="alert" class="alert" hidden></div>
       <label class="label" for="suggestion">Sugestão da IA <span id="sProvider" class="muted"></span></label>
       <textarea id="suggestion" rows="6" placeholder="Clique em “Pedir resposta” ou aguarde: com o auto-envio ligado, a IA responde quando o contato escrever."></textarea>
+      <div id="openingHint" class="hint" hidden>Conversa nova: use <strong>Abertura</strong> para a IA escrever a primeira mensagem. Você revisa e envia.</div>
       <div class="buttons">
+        <button id="opening" class="opening" title="A IA escreve uma mensagem de abertura (ou de retomada, se a conversa estiver parada). Nunca é enviada sozinha.">💬 Abertura</button>
         <button id="ask" class="primary">Pedir resposta</button>
         <button id="insert">Inserir no campo</button>
         <button id="send">Enviar agora</button>

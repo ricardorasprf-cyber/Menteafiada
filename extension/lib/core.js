@@ -13,6 +13,7 @@
     { key: "nao_quer", label: "Não quer contato" },
   ];
   const STATUS_KEYS = STATUSES.map((s) => s.key);
+  const AI_STATUSES = ["conversando", "interessado", "teste", "assinou", "nao_quer", "humano"];
   const CLOSED = new Set(["assinou", "nao_quer", "sem_resposta"]);
 
   const DEFAULT_SCRIPT = `Você vai me ajudar a conversar pelo WhatsApp com escolas e professores sobre o Mente Afiada (https://menteafiada.net), uma plataforma brasileira de aprendizagem gamificada.
@@ -92,7 +93,11 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
   const transcript = (messages, attendant) =>
     messages.map((m) => `${m.dir === "in" ? "Contato" : attendant || "Nós"}: ${m.text}`).join("\n");
 
-  function buildPrompt({ settings, contact, sinceIndex = 0 }) {
+  const OPENING_FIRST = "Ainda não conversamos. Escreva a primeira mensagem de abordagem: curta, pessoal, sem parecer propaganda, citando a instituição se souber o nome, e terminando com uma pergunta simples.";
+  const OPENING_AGAIN = "Escreva uma mensagem de retomada para reabrir esta conversa: curta, natural, lembrando de onde paramos, sem repetir a apresentação, terminando com uma pergunta simples.";
+
+  // opening: true pede abertura (conversa nova) ou retomada (conversa antiga parada).
+  function buildPrompt({ settings, contact, sinceIndex = 0, opening = false }) {
     const messages = contact.messages || [];
     const fresh = messages.slice(sinceIndex);
     const attendant = settings.attendant || "a equipe";
@@ -101,17 +106,19 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
         contact.name && `Nome no WhatsApp: ${contact.name}`,
         contact.org && `Instituição: ${contact.org}`,
         contact.segment && `Segmento: ${contact.segment}`,
-        contact.city && `Cidade: ${contact.city}`,
+        contact.city && `Cidade: ${contact.city}${contact.uf ? "/" + contact.uf : ""}`,
+        contact.site && `Site: ${contact.site}`,
         contact.notes && `Observações: ${contact.notes}`,
       ].filter(Boolean).join("\n");
       const script = String(settings.script || DEFAULT_SCRIPT).replaceAll("{atendente}", attendant);
-      const body = messages.length
-        ? `Conversa até agora:\n${transcript(messages, "Nós")}\n\nEscreva a próxima mensagem.`
-        : "Ainda não conversamos. Escreva a primeira mensagem de abordagem: curta, pessoal, sem parecer propaganda, terminando com uma pergunta simples.";
+      const body = !messages.length
+        ? OPENING_FIRST
+        : `Conversa até agora:\n${transcript(messages, "Nós")}\n\n${opening ? OPENING_AGAIN : "Escreva a próxima mensagem."}`;
       return `${script}\n\nContato:\n${who || "(sem dados)"}\n\n${body}`;
     }
-    const lines = transcript(fresh, "Nós");
-    return `${lines}\n\nEscreva a próxima mensagem (lembre a linha ##meta no final).`;
+    const lines = fresh.length ? `${transcript(fresh, "Nós")}\n\n` : "";
+    const ask = opening ? (messages.length ? OPENING_AGAIN : OPENING_FIRST) : "Escreva a próxima mensagem.";
+    return `${lines}${ask} (lembre a linha ##meta no final).`;
   }
 
   function parseAiReply(raw) {
@@ -125,7 +132,8 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
       body = lines.slice(0, metaIndex).join("\n").trim();
       const field = (name) => metaLine.match(new RegExp(`${name}\\s*[=:]\\s*([^;\\n]*)`, "i"))?.[1]?.trim() || "";
       const status = field("status").toLowerCase().replace(/[^a-z_]/g, "");
-      meta.status = STATUS_KEYS.includes(status) ? status : "";
+      // A IA só define as situações do roteiro; "contatado" e "sem resposta" vêm dos envios reais.
+      meta.status = AI_STATUSES.includes(status) ? status : "";
       const email = field("email").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
       meta.email = email ? email[0].toLowerCase() : "";
       meta.next = field("proximo") || field("próximo");

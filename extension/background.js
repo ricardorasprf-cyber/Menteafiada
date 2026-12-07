@@ -42,14 +42,31 @@ const addLog = (state, phone, text) => state.log.push({ at: Date.now(), phone, t
 let waTabId = null;
 const debounce = new Map();
 
+// O WhatsApp nem sempre mostra o número: conversa vazia de contato salvo, ou identificador oculto "lid".
+// Nesses casos usa o número que o painel mandou abrir (mesmo nome no cabeçalho) e guarda o apelido lid → número.
+async function resolvePhone(raw, name) {
+  if (/^\d+$/.test(raw)) return raw;
+  const { aliases = {} } = await chrome.storage.local.get("aliases");
+  if (raw && aliases[raw]) return aliases[raw];
+  const { opening } = await chrome.storage.session.get("opening");
+  if (name && opening && Date.now() - opening.at < 30 * 60e3 && (!opening.name || opening.name === name)) {
+    if (!opening.name) await chrome.storage.session.set({ opening: { ...opening, name } });
+    if (raw) await chrome.storage.local.set({ aliases: { ...aliases, [raw]: opening.phone } });
+    return opening.phone;
+  }
+  return raw;
+}
+
 async function onChat(message, tabId) {
   waTabId = tabId;
-  const { phone, name, messages } = message;
-  await chrome.storage.session.set({ current: phone ? { phone, name } : null });
+  const { name, messages } = message;
+  const raw = message.phone || "";
+  const phone = await resolvePhone(raw, name);
+  await chrome.storage.session.set({ current: phone ? { phone, name, raw } : null });
   if (!phone) return;
   const askNow = await update((state) => {
     const now = Date.now();
-    const contact = state.contacts[phone] || { phone, status: "conversando", messages: [], auto: true, createdAt: now };
+    const contact = state.contacts[phone] || { phone, status: messages.length ? "conversando" : "prospect", messages: [], auto: true, createdAt: now };
     if (name && !contact.name) contact.name = name;
     const { messages: merged, added } = C.mergeMessages(contact.messages, messages);
     contact.messages = merged.slice(-400);
@@ -85,7 +102,13 @@ async function onChat(message, tabId) {
 async function sendToWhatsApp(phone, bubbles, incomingText, auto) {
   if (!waTabId) throw new Error("Abra o WhatsApp Web.");
   const delays = bubbles.map((b, i) => C.humanDelayMs(i === 0 ? incomingText : "", b));
-  await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, bubbles, delays, auto });
+  await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, name: await chatName(phone), bubbles, delays, auto });
+}
+
+// Nome no cabeçalho da conversa aberta, para conferir a conversa quando o WhatsApp não mostra o número.
+async function chatName(phone) {
+  const { current } = await chrome.storage.session.get("current");
+  return current?.phone === phone ? current.name || "" : "";
 }
 
 // ---------- IA ----------
@@ -135,7 +158,9 @@ async function askAi(phone, purpose) {
   const sentCount = thread ? contact.aiSent?.[providerKey] || 0 : 0;
   const messages = contact.messages || [];
   let prompt;
-  if (thread && sentCount >= messages.length) {
+  if (purpose === "opening") {
+    prompt = C.buildPrompt({ settings, contact, sinceIndex: sentCount, opening: true });
+  } else if (thread && sentCount >= messages.length) {
     prompt = purpose === "followup" || C.lastMessage(contact)?.dir === "out"
       ? "O contato ainda não respondeu. Escreva um retorno curto e gentil, sem repetir a apresentação (lembre a linha ##meta)."
       : "Reescreva a última sugestão de outro jeito, mais natural (lembre a linha ##meta).";
@@ -239,7 +264,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       }
       case "insert-pending": {
         if (!waTabId) return { ok: false, error: "Abra o WhatsApp Web." };
-        await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, text: message.text });
+        await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, name: await chatName(message.phone), text: message.text });
         return { ok: true };
       }
       case "cancel-send":
@@ -249,6 +274,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
         const target = waTabId ?? tabs[0]?.id;
         const url = `https://web.whatsapp.com/send?phone=${encodeURIComponent(message.phone)}`;
+        await chrome.storage.session.set({ opening: { phone: message.phone, at: Date.now() } });
         if (target) await chrome.tabs.update(target, { url, active: true });
         else await chrome.tabs.create({ url });
         return { ok: true };

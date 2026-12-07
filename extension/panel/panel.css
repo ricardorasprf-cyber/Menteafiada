@@ -53,3 +53,5 @@ button:disabled { opacity: .5; cursor: default; }
 details { margin-top: 10px; }
 summary { cursor: pointer; font-weight: 600; }
 .toast { padding: 8px 12px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.opening { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
+.hint { background: var(--brand-soft); color: var(--brand); padding: 8px; border-radius: 8px; margin: 8px 0; }
