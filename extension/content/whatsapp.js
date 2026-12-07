@@ -121,6 +121,8 @@
       if (message.phone && !sameChat(message.phone, message.name)) reply({ ok: false, error: "Abra a conversa deste contato." });
       else typeText(message.text).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
       return true;
+    } else if (message.type === "wa-read") {
+      reply(readChat());
     } else if (message.type === "wa-cancel") {
       cancelled = true;
       reply({ ok: true });

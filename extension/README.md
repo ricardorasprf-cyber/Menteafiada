@@ -13,6 +13,7 @@ Depois de atualizar os arquivos, clique em **Recarregar** na página de extensõ
 
 ## Como funciona
 
+- **Só contatos acompanhados.** A extensão lê, guarda e sincroniza apenas as conversas de escolas do catálogo e de contatos que você adicionar. Qualquer outra conversa aberta no WhatsApp Web, como as pessoais, é ignorada: nada é guardado, nada vai para o site e a IA não é acionada. Para incluir uma conversa, abra-a e clique em **Acompanhar este contato** na aba Conversa. Se o WhatsApp não mostrar o número, informe-o com DDD. Contatos adicionados começam com o auto-envio desligado. Na atualização para a 0.4.0, as conversas guardadas que não são do catálogo nem foram adicionadas são apagadas da extensão.
 - **Conversa.** Mostra o contato aberto no WhatsApp. **Pedir resposta** abre a IA numa janela separada e cola o roteiro com o histórico. A resposta volta sozinha para o painel. Cada número ganha uma conversa própria na IA, retomada nas próximas mensagens só com as novidades.
 - **Auto-envio.** A chave no topo liga o envio automático.
   - Quando o contato escreve, a extensão espera alguns segundos, pede a resposta à IA e envia em até 3 balões.

@@ -298,11 +298,11 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
       };
       const current = next[phone];
       if (!current) {
-        next[phone] = { phone, name: item.name || "", status: STATUS_KEYS.includes(item.status) ? item.status : "prospect", messages: [], auto: true, createdAt: now, notes: item.notes || "", ...fields };
+        next[phone] = { phone, name: item.name || "", status: STATUS_KEYS.includes(item.status) ? item.status : "prospect", messages: [], auto: true, tracked: true, createdAt: now, notes: item.notes || "", ...fields };
         added++;
         continue;
       }
-      const merged = { ...current, ...fields, name: current.name || item.name || "" };
+      const merged = { ...current, ...fields, tracked: true, name: current.name || item.name || "" };
       if (item.status === "nao_quer") Object.assign(merged, { status: "nao_quer", optOut: true, auto: false });
       else if (current.status === "prospect" && STATUS_KEYS.includes(item.status)) merged.status = item.status;
       next[phone] = merged;
@@ -310,8 +310,39 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { contacts: next, added };
   }
 
+  // Só contatos do catálogo ou adicionados por você são lidos, guardados e sincronizados.
+  function isTracked(contact) {
+    return !!contact && (contact.tracked === true || !!contact.org);
+  }
+
+  function pruneUntracked(contacts) {
+    const next = {};
+    const removed = [];
+    for (const [phone, c] of Object.entries(contacts || {})) {
+      if (isTracked(c)) next[phone] = c;
+      else removed.push(phone);
+    }
+    return { contacts: next, removed };
+  }
+
+  // Contato adicionado à mão: começa com o auto-envio desligado.
+  function trackContact(contacts, { phone, name, messages }, now = Date.now()) {
+    const current = contacts[phone];
+    if (isTracked(current)) return current;
+    const merged = mergeMessages(current?.messages || [], messages || []).messages.slice(-400);
+    const contact = {
+      phone, name: name || current?.name || "", messages: merged,
+      status: merged.length ? (merged.at(-1).dir === "in" ? "conversando" : "contatado") : "prospect",
+      auto: false, tracked: true, manual: true, createdAt: current?.createdAt || now,
+    };
+    if (merged.some((m) => m.dir === "out")) contact.firstContactAt = now;
+    if (merged.some((m) => m.dir === "in")) contact.lastIncomingAt = now - (merged.at(-1).dir === "in" ? 0 : 1);
+    if (merged.some((m) => m.dir === "out")) contact.lastOutgoingAt = now - (merged.at(-1).dir === "out" ? 0 : 1);
+    return contact;
+  }
+
   const api = {
-    mergeCatalog,
+    mergeCatalog, isTracked, pruneUntracked, trackContact,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
     buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,

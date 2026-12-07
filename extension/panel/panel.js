@@ -52,10 +52,19 @@ async function saveSettings(patch) {
 // ---------- Conversa ----------
 function renderChat() {
   const phone = state.current?.phone;
-  const contact = phone && state.contacts[phone];
-  $("noChat").hidden = !!contact;
+  const contact = phone && C.isTracked(state.contacts[phone]) ? state.contacts[phone] : null;
+  $("noChat").hidden = !!state.current;
+  $("untracked").hidden = !state.current || !!contact;
   $("chat").hidden = !contact;
-  if (!contact) return;
+  if (!contact) {
+    if (state.current) {
+      const hidden = /^\d+$/.test(phone);
+      $("uName").textContent = state.current.name || (hidden ? fmtPhone(phone) : "Conversa aberta");
+      $("trackNumber").hidden = hidden;
+      $("trackNumberLabel").hidden = hidden;
+    }
+    return;
+  }
   $("cName").textContent = contact.name || contact.org || "Contato";
   $("cPhone").textContent = [fmtPhone(phone), contact.org].filter(Boolean).join(" · ");
   $("cStatus").value = contact.status || "conversando";
@@ -203,6 +212,11 @@ function init() {
   $("cStatus").addEventListener("change", (e) => {
     const status = e.target.value;
     saveContact(state.current.phone, { status, ...(status === "nao_quer" ? { optOut: true, auto: false } : {}) });
+  });
+  $("trackBtn").addEventListener("click", async () => {
+    const r = await send({ type: "track-current", number: $("trackNumber").value });
+    if (!r?.ok) alertMsg(r?.error || "Não foi possível adicionar o contato.");
+    else $("trackNumber").value = "";
   });
   $("cAuto").addEventListener("change", (e) => saveContact(state.current.phone, { auto: e.target.checked }));
   $("cNotes").addEventListener("change", (e) => saveContact(state.current.phone, { notes: e.target.value }));

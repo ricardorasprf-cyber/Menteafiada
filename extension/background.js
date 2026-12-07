@@ -73,11 +73,19 @@ async function onChat(message, tabId) {
   const { name, messages } = message;
   const raw = message.phone || "";
   const phone = await resolvePhone(raw, name);
-  await chrome.storage.session.set({ current: phone ? { phone, name, raw } : null });
-  if (!phone) return;
+  if (!phone) {
+    await chrome.storage.session.set({ current: null });
+    return;
+  }
+  // Conversa fora do catálogo e não adicionada por você: não lê, não guarda e não sincroniza.
+  const { contacts = {} } = await chrome.storage.local.get("contacts");
+  const tracked = C.isTracked(contacts[phone]);
+  await chrome.storage.session.set({ current: { phone, name, raw, tracked } });
+  if (!tracked) return;
   const askNow = await update((state) => {
     const now = Date.now();
-    const contact = state.contacts[phone] || { phone, status: messages.length ? "conversando" : "prospect", messages: [], auto: true, createdAt: now };
+    const contact = state.contacts[phone];
+    if (!C.isTracked(contact)) return false;
     if (name && !contact.name) contact.name = name;
     const { messages: merged, added } = C.mergeMessages(contact.messages, messages);
     contact.messages = merged.slice(-400);
@@ -113,6 +121,37 @@ async function onChat(message, tabId) {
     debounce.set(phone, setTimeout(() => enqueue(phone, "reply"), 6000));
   }
 }
+
+// "Acompanhar este contato": passa a ler, guardar e sincronizar a conversa aberta.
+async function trackCurrent(number) {
+  const { current } = await chrome.storage.session.get("current");
+  if (!current) throw new Error("Abra uma conversa no WhatsApp Web.");
+  let phone = /^\d+$/.test(current.phone) ? current.phone : C.normalizePhone(number);
+  if (!phone) throw new Error("Informe o número com DDD: o WhatsApp não mostra o número desta conversa.");
+  if (current.raw && current.raw !== phone) {
+    const { aliases = {} } = await chrome.storage.local.get("aliases");
+    await chrome.storage.local.set({ aliases: { ...aliases, [current.raw]: phone } });
+  }
+  const chat = waTabId ? await chrome.tabs.sendMessage(waTabId, { type: "wa-read" }).catch(() => null) : null;
+  await update((state) => {
+    const contact = C.trackContact(state.contacts, { phone, name: current.name, messages: chat?.messages || [] });
+    state.contacts[phone] = contact;
+    touch(contact);
+    addLog(state, phone, "Contato adicionado ao acompanhamento (auto-envio desligado).", "note");
+  });
+  await chrome.storage.session.set({ current: { ...current, phone, tracked: true } });
+  return { ok: true, phone };
+}
+
+// Na atualização, apaga conversas guardadas que não são do catálogo nem foram adicionadas por você.
+chrome.runtime.onInstalled.addListener(() => {
+  update((state) => {
+    const { contacts, removed } = C.pruneUntracked(state.contacts);
+    state.contacts = contacts;
+    for (const phone of removed) delete state.pending[phone];
+    state.log = state.log.filter((e) => !removed.includes(e.phone));
+  }).catch(() => {});
+});
 
 async function sendToWhatsApp(phone, bubbles, incomingText, auto) {
   if (!waTabId) throw new Error("Abra o WhatsApp Web.");
@@ -292,6 +331,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "cancel-send":
         if (waTabId) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
         return { ok: true };
+      case "track-current":
+        return await trackCurrent(message.number);
       case "open-chat": {
         const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
         const target = waTabId ?? tabs[0]?.id;

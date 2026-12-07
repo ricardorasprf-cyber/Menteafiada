@@ -146,3 +146,24 @@ test("backup diário: CSV completo, ordenado por estrelas e protegido contra fó
   assert.match(C.localDay(new Date(2026, 0, 5, 10).getTime()), /^2026-01-05$/);
   assert.equal(C.DEFAULT_SETTINGS.dailyBackup, true);
 });
+
+test("acompanhamento: só catálogo ou contato adicionado; adicionado começa sem auto-envio", () => {
+  assert.equal(C.isTracked({ phone: "5521900000001", org: "Escola" }), true, "catálogo antigo (com org)");
+  assert.equal(C.isTracked({ phone: "5521900000002", tracked: true }), true);
+  assert.equal(C.isTracked({ phone: "5521900000003", name: "Pessoal" }), false);
+  assert.equal(C.isTracked(undefined), false);
+  const { contacts, removed } = C.pruneUntracked({
+    a: { phone: "a", org: "Escola" }, b: { phone: "b", name: "Mãe" }, c: { phone: "c", tracked: true },
+  });
+  assert.deepEqual(Object.keys(contacts).sort(), ["a", "c"]);
+  assert.deepEqual(removed, ["b"]);
+  const t = C.trackContact({}, { phone: "5521911112222", name: "Teste", messages: [{ id: "1", dir: "out", text: "Oi" }, { id: "2", dir: "in", text: "Olá" }] }, 1000);
+  assert.equal(t.auto, false);
+  assert.equal(t.tracked, true);
+  assert.equal(t.status, "conversando");
+  assert.equal(t.messages.length, 2);
+  assert.equal(t.lastIncomingAt > t.lastOutgoingAt, true, "quem falou por último é o contato");
+  assert.equal(C.trackContact({}, { phone: "5521911113333", messages: [] }).status, "prospect");
+  const cat = C.mergeCatalog({}, [{ phone: "5521977776666", org: "Escola Nova", stars: 4 }]).contacts;
+  assert.equal(cat["5521977776666"].tracked, true);
+});

@@ -26,6 +26,14 @@
 
   <section id="tab-chat" class="tab">
     <div id="noChat" class="empty">Abra uma conversa no WhatsApp Web.</div>
+    <div id="untracked" class="empty" hidden>
+      <p><strong id="uName"></strong></p>
+      <p class="muted">Esta conversa não está no catálogo. A extensão não lê, não guarda e não envia nada dela ao site.</p>
+      <label class="label" for="trackNumber" id="trackNumberLabel" hidden>Número com DDD (o WhatsApp não mostra o número desta conversa)</label>
+      <input id="trackNumber" type="tel" placeholder="(21) 99999-9999" hidden>
+      <div class="buttons"><button id="trackBtn" class="primary">Acompanhar este contato</button></div>
+      <p class="muted">Contatos adicionados começam com o auto-envio desligado.</p>
+    </div>
     <div id="chat" hidden>
       <div class="contact">
         <div>
