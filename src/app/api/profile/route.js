@@ -1,18 +1,33 @@
-import { auth } from "@clerk/nextjs/server";
-import { getProfilesDatabase, sanitizePreferences } from "@/lib/profileServer";
+import { auth, currentUser } from "@clerk/nextjs/server";
+import {
+  getProfilesDatabase, insertMissingProfiles, profileFromClerkUser, sanitizePreferences,
+} from "@/lib/profileServer";
 
 export const dynamic = "force-dynamic";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
+const readProfile = (db, userId) => db.from("profiles")
+  .select("role, game_preferences").eq("clerk_id", userId).maybeSingle();
+
 // Perfil da própria conta: papel e preferências de jogo.
+// Se a conta existe no Clerk mas ainda não tem perfil (o webhook de criação não
+// chegou), o perfil é criado aqui, no primeiro acesso, com o plano gratuito.
 export async function GET() {
   const { userId } = await auth();
   if (!userId) return new Response(null, { status: 401 });
   try {
-    const { data, error } = await getProfilesDatabase().from("profiles")
-      .select("role, game_preferences").eq("clerk_id", userId).maybeSingle();
+    const db = getProfilesDatabase();
+    let { data, error } = await readProfile(db, userId);
     if (error) throw error;
+    if (!data) {
+      const user = await currentUser();
+      if (user?.id === userId) {
+        await insertMissingProfiles(db, [profileFromClerkUser(user)]);
+        ({ data, error } = await readProfile(db, userId));
+        if (error) throw error;
+      }
+    }
     return Response.json({ role: data?.role ?? null, game_preferences: data?.game_preferences ?? null },
       { headers: noStore });
   } catch {

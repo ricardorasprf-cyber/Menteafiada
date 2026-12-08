@@ -182,10 +182,30 @@ export default function OwnerDashboard() {
   const [activeTab, setActiveTab] = useState("all");
   const [expandedEmail, setExpandedEmail] = useState(null);
   const [selectedRecordId, setSelectedRecordId] = useState("");
+  // Sincronização com o Clerk: prévia das contas sem perfil, depois confirmação.
+  const [clerkSync, setClerkSync] = useState({ status: "idle" });
 
   useEffect(() => {
     fetchInitialData();
   }, []);
+
+  const previewClerkSync = async () => {
+    setClerkSync({ status: "checking" });
+    const response = await fetch("/api/admin/profiles/sync", { cache: "no-store" }).catch(() => null);
+    if (!response?.ok) return setClerkSync({ status: "error" });
+    const { missing } = await response.json();
+    setClerkSync(missing.length ? { status: "preview", missing } : { status: "none" });
+  };
+
+  const runClerkSync = async () => {
+    setClerkSync((current) => ({ ...current, status: "syncing" }));
+    const response = await fetch("/api/admin/profiles/sync", { method: "POST" }).catch(() => null);
+    if (!response?.ok) return setClerkSync({ status: "error" });
+    const result = await response.json();
+    setClerkSync({ status: "done", created: result.created, failed: result.failed });
+    const usersResponse = await fetch("/api/admin/profiles", { cache: "no-store" }).catch(() => null);
+    if (usersResponse?.ok) setUsers((await usersResponse.json()).profiles);
+  };
 
   const fetchInitialData = async () => {
     setLoading(true);
@@ -1026,6 +1046,62 @@ export default function OwnerDashboard() {
           /* MÓDULO: GESTÃO DE PERFIS & PLANOS DE USUÁRIOS                     */
           /* ================================================================= */
           <>
+            <div className="mb-4 flex flex-col gap-3" data-testid="clerk-sync">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={previewClerkSync}
+                  disabled={clerkSync.status === "checking" || clerkSync.status === "syncing"}
+                  className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait ${styles.tabInactive}`}
+                >
+                  🔄 {clerkSync.status === "checking" ? t("owner_sync_checking") : t("owner_sync_button")}
+                </button>
+                {clerkSync.status === "none" && (
+                  <span className="text-xs font-medium opacity-80">{t("owner_sync_none")}</span>
+                )}
+                {clerkSync.status === "error" && (
+                  <span className="text-xs font-medium text-rose-500">{t("owner_sync_error")}</span>
+                )}
+                {clerkSync.status === "done" && (
+                  <span className="text-xs font-medium text-emerald-500">
+                    {t("owner_sync_done", { count: clerkSync.created })}
+                    {clerkSync.failed?.length > 0 &&
+                      ` ${t("owner_sync_failed", { list: clerkSync.failed.map((row) => row.email).join(", ") })}`}
+                  </span>
+                )}
+              </div>
+              {(clerkSync.status === "preview" || clerkSync.status === "syncing") && (
+                <div className="rounded-2xl border border-purple-500/40 bg-purple-500/10 p-4 text-sm">
+                  <p className="font-bold mb-2">{t("owner_sync_found", { count: clerkSync.missing.length })}</p>
+                  <ul className="mb-3 space-y-1 text-xs opacity-90">
+                    {clerkSync.missing.map((row) => (
+                      <li key={row.clerk_id} className="break-all">
+                        {row.name} · {row.email}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={runClerkSync}
+                      disabled={clerkSync.status === "syncing"}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 text-white hover:bg-purple-500 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                    >
+                      {t("owner_sync_confirm", { count: clerkSync.missing.length })}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setClerkSync({ status: "idle" })}
+                      disabled={clerkSync.status === "syncing"}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${styles.tabInactive}`}
+                    >
+                      {t("owner_sync_cancel")}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap gap-2 mb-6">
               {tabs.map((tab) => {
                 const isActive = activeTab === tab.id;
