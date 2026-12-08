@@ -52,6 +52,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     siteUrl: "https://menteafiada.net",
     syncToken: "",
     dailyBackup: true,
+    autoSuggest: true,
   };
 
   const PROVIDERS = {

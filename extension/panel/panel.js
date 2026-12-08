@@ -80,7 +80,7 @@ function renderChat() {
 
   const pending = state.pending[phone];
   if (editingSuggestionFor !== phone || !$("suggestion").value) $("suggestion").value = pending?.text || "";
-  $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}` : "";
+  $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}${pending.blocked ? ` · não enviada sozinha: ${pending.blocked}` : ""}` : "";
   const busy = state.busy?.phone === phone;
   const fresh = !contact.messages?.length;
   $("ask").disabled = busy || !!contact.optOut || fresh;
@@ -170,6 +170,7 @@ function renderSettings() {
   $("siteUrl").value = s.siteUrl || "";
   $("syncToken").value = s.syncToken || "";
   $("dailyBackup").checked = s.dailyBackup !== false;
+  $("autoSuggest").checked = s.autoSuggest !== false;
   $("provider").value = s.provider;
   $("attendant").value = s.attendant;
   $("perContactPerHour").value = s.limits.perContactPerHour;
@@ -268,6 +269,7 @@ function init() {
     const r = await send({ type: "backup-now" });
     if (!r?.ok) alertMsg(r?.error || "Falha no backup.");
   });
+  $("autoSuggest").addEventListener("change", () => saveSettings({ autoSuggest: $("autoSuggest").checked }));
   $("dailyBackup").addEventListener("change", () => saveSettings({ dailyBackup: $("dailyBackup").checked }));
 
   $("resetScript").addEventListener("click", () => { $("script").value = C.DEFAULT_SCRIPT; });

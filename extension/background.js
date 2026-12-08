@@ -113,7 +113,10 @@ async function onChat(message, tabId) {
       contact.nextFollowUpAt = C.nextFollowUpAt(contact, state.settings, now);
     }
     state.contacts[phone] = contact;
-    return incoming.length > 0 && state.settings.autoSend && contact.auto !== false && !contact.optOut;
+    // Contato respondeu: pede a sugestão sozinho (o auto-envio decide depois se ela sai sozinha).
+    const last = C.lastMessage(contact);
+    const wants = state.settings.autoSuggest !== false || (state.settings.autoSend && contact.auto !== false);
+    return incoming.length > 0 && wants && !contact.optOut && C.awaitingReply(contact) && state.pending[phone]?.forMsg !== last?.id;
   });
   if (askNow) {
     // Espera alguns segundos: a pessoa costuma mandar várias mensagens seguidas.
@@ -271,10 +274,11 @@ async function askAi(phone, purpose) {
       touch(c);
       if (parsed.status === "humano") addLog(state, phone, "A IA pediu sua decisão nesta conversa.", "handoff");
       else addLog(state, phone, `Sugestão da IA (${provider.label}): ${parsed.text.slice(0, 300)}`, "ai_suggestion");
-      state.pending[phone] = { ...parsed, at: Date.now(), provider: provider.label };
       const check = C.canAutoSend({ settings: state.settings, contact: c, sentLog: state.sentLog });
       // Se a IA marcou "não quer", manda só a despedida, nada além.
       const goodbye = parsed.status === "nao_quer" && state.settings.autoSend && C.awaitingReply(c);
+      const blocked = purpose === "reply" && !(check.ok || goodbye) ? check.reason : "";
+      state.pending[phone] = { ...parsed, at: Date.now(), provider: provider.label, forMsg: C.lastMessage(c)?.id || null, blocked };
       return { auto: check.ok || goodbye, reason: check.reason, incoming: C.lastMessage(c)?.text || "" };
     });
     if (outcome?.auto && purpose === "reply") await sendToWhatsApp(phone, parsed.bubbles, outcome.incoming, true);

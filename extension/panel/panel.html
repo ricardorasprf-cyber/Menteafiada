@@ -48,7 +48,7 @@
       </div>
       <div id="alert" class="alert" hidden></div>
       <label class="label" for="suggestion">Sugestão da IA <span id="sProvider" class="muted"></span></label>
-      <textarea id="suggestion" rows="6" placeholder="Clique em “Pedir resposta” ou aguarde: com o auto-envio ligado, a IA responde quando o contato escrever."></textarea>
+      <textarea id="suggestion" rows="6" placeholder="Quando o contato responder, a sugestão da IA aparece aqui sozinha. Com o auto-envio ligado, ela também é enviada."></textarea>
       <div id="openingHint" class="hint" hidden>Conversa nova: use <strong>Abertura</strong> para a IA escrever a primeira mensagem. Você revisa e envia.</div>
       <div class="buttons">
         <button id="opening" class="opening" title="A IA escreve uma mensagem de abertura (ou de retomada, se a conversa estiver parada). Nunca é enviada sozinha.">💬 Abertura</button>
@@ -98,6 +98,7 @@
     <input id="syncToken" type="password" autocomplete="off" placeholder="OUTREACH_SYNC_TOKEN">
     <div class="buttons"><button id="syncNow">Sincronizar agora</button></div>
     <p id="syncInfo" class="muted" role="status"></p>
+    <label class="check"><input id="autoSuggest" type="checkbox"> Pedir resposta à IA automaticamente quando o contato responder</label>
     <label class="check"><input id="dailyBackup" type="checkbox"> Backup diário automático (CSV em Downloads/MenteAfiada)</label>
     <div class="buttons"><button id="backupNow">Salvar backup agora</button></div>
     <p id="backupInfo" class="muted" role="status"></p>
