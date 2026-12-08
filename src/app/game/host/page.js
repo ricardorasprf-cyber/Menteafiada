@@ -1753,6 +1753,10 @@ function HostGameContent() {
               </div>
             </div>
 
+            <h2 className="text-2xl md:text-3xl font-extrabold leading-snug">
+              {activeQuestionObj.question_text}
+            </h2>
+
             {activeQuestionObj.image_url && (
               <div
                 className={`w-full flex justify-center p-4 rounded-2xl border ${styles.imageWrapper}`}
@@ -1775,10 +1779,6 @@ function HostGameContent() {
                 />
               </div>
             )}
-
-            <h2 className="text-2xl md:text-3xl font-extrabold leading-snug">
-              {activeQuestionObj.question_text}
-            </h2>
 
             {/* Estado 1: Antes do Play -> Opções ocultas */}
             {!hasStartedQuestion ? (

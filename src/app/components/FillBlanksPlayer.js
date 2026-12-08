@@ -14,6 +14,7 @@ import React, { useState, useEffect, useMemo } from "react";
 
 export default function FillBlanksPlayer({
   questionText = "",
+  image = null,
   bankWords = [],
   disabled = false,
   onSubmitSequence,
@@ -108,6 +109,9 @@ export default function FillBlanksPlayer({
           </React.Fragment>
         ))}
       </div>
+
+      {/* Imagem da questão, logo abaixo do enunciado */}
+      {image}
 
       {/* Banco de Palavras Sugeridas */}
       <div className="space-y-2">
