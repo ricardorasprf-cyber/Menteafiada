@@ -16,7 +16,8 @@
   const AI_STATUSES = ["conversando", "interessado", "teste", "assinou", "nao_quer", "humano"];
   const CLOSED = new Set(["assinou", "nao_quer", "sem_resposta"]);
 
-  const DEFAULT_SCRIPT = `Você vai me ajudar a conversar pelo WhatsApp com escolas e professores sobre o Mente Afiada (https://menteafiada.net), uma plataforma brasileira de aprendizagem gamificada.
+  // Roteiro da versão 0.4.5 (teste de 1 mês). O atual troca só o prazo do teste.
+  const SCRIPT_045 = `Você vai me ajudar a conversar pelo WhatsApp com escolas e professores sobre o Mente Afiada (https://menteafiada.net), uma plataforma brasileira de aprendizagem gamificada.
 
 O que o Mente Afiada oferece:
 - quizzes ao vivo em sala (o professor projeta, os alunos entram por PIN no celular);
@@ -44,9 +45,14 @@ Como escrever:
 Formato da sua resposta: escreva só o texto da mensagem para o WhatsApp. Na última linha, sempre, acrescente:
 ##meta status=<conversando|interessado|teste|assinou|nao_quer|humano>; email=<e-mail ou vazio>; proximo=<próximo passo em poucas palavras>
 Use status=humano quando a conversa exigir uma decisão minha (negociação, reclamação, parceria, dúvida técnica que você não sabe).`;
+  const DEFAULT_SCRIPT = SCRIPT_045.replace(
+    "Não ofereça o teste de 1 mês logo de início.",
+    "Não ofereça o teste gratuito de 15 dias do plano Educador Pro logo de início.",
+  );
 
-  // Roteiro padrão anterior (oferecia o teste de 1 mês logo de início). Cópia salva igual a ele é atualizada.
-  const LEGACY_SCRIPTS = [DEFAULT_SCRIPT.replace("Objetivo: despertar o interesse da pessoa em conhecer o Mente Afiada, sem pressa de vender.\n- Comece convidando a pessoa a conhecer a plataforma e entender a rotina dela: se dá aula, em que nível, presencial ou EAD.\n- Pergunte se ela já usa alguma plataforma gamificada ou de quiz nas aulas (como Kahoot, Quizizz, Wordwall ou Google Forms) e o que acha dela.\n- Mostre, a partir do que ela contar, como o Mente Afiada pode ajudar (engajamento, revisão, avaliação rápida), sugerindo que ela entre em https://menteafiada.net e experimente o plano gratuito.\n- Não ofereça o teste de 1 mês logo de início. Só ofereça quando a pessoa demonstrar interesse claro (pedir para testar, perguntar preço ou como usar com as turmas). Então peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.", "Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.")];
+  // Roteiros padrão anteriores (0.4.5 com teste de 1 mês; antes, oferta do teste logo de início).
+  // Cópia salva igual a um deles é atualizada; roteiro editado é mantido.
+  const LEGACY_SCRIPTS = [SCRIPT_045, SCRIPT_045.replace("Objetivo: despertar o interesse da pessoa em conhecer o Mente Afiada, sem pressa de vender.\n- Comece convidando a pessoa a conhecer a plataforma e entender a rotina dela: se dá aula, em que nível, presencial ou EAD.\n- Pergunte se ela já usa alguma plataforma gamificada ou de quiz nas aulas (como Kahoot, Quizizz, Wordwall ou Google Forms) e o que acha dela.\n- Mostre, a partir do que ela contar, como o Mente Afiada pode ajudar (engajamento, revisão, avaliação rápida), sugerindo que ela entre em https://menteafiada.net e experimente o plano gratuito.\n- Não ofereça o teste de 1 mês logo de início. Só ofereça quando a pessoa demonstrar interesse claro (pedir para testar, perguntar preço ou como usar com as turmas). Então peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.", "Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.")];
   function upgradeScript(script) {
     const text = String(script ?? "").replace(/\r\n?/g, "\n").trim();
     return LEGACY_SCRIPTS.some((old) => old.trim() === text) ? DEFAULT_SCRIPT : script;

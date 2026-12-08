@@ -184,10 +184,51 @@ export default function OwnerDashboard() {
   const [selectedRecordId, setSelectedRecordId] = useState("");
   // Sincronização com o Clerk: prévia das contas sem perfil, depois confirmação.
   const [clerkSync, setClerkSync] = useState({ status: "idle" });
+  // Testes de 15 dias: pedidos vindos da Divulgação ("Teste liberado") aguardando aprovação.
+  const [trials, setTrials] = useState({ pending: [], active: [], feedback: [] });
+  const [trialPopup, setTrialPopup] = useState(false);
+  const [trialBusy, setTrialBusy] = useState(null);
+  const [trialNotice, setTrialNotice] = useState("");
+
+  const fetchTrials = () => fetch("/api/admin/trials", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null);
+  const applyTrials = (data, openPopup = false) => {
+    if (!data) return;
+    setTrials({ pending: data.pending || [], active: data.active || [], feedback: data.feedback || [] });
+    if (openPopup && data.pending?.length) setTrialPopup(true);
+  };
+  const loadTrials = async () => applyTrials(await fetchTrials());
 
   useEffect(() => {
     fetchInitialData();
+    // Ao entrar no painel: pop-up se houver testes aguardando aprovação.
+    fetchTrials().then((data) => applyTrials(data, true));
   }, []);
+
+  const trialAction = async (body) => {
+    setTrialBusy(body.id || body.action);
+    setTrialNotice("");
+    const response = await fetch("/api/admin/trials", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    const result = response ? await response.json().catch(() => ({})) : {};
+    if (!response?.ok) {
+      setTrialNotice(t(result.error === "no_account" ? "owner_trial_no_account" : "owner_trial_error"));
+    } else if (body.action === "approve_all") {
+      setTrialNotice(t("owner_trial_all_done", { count: result.approved, missing: result.withoutAccount }));
+    } else if (body.action === "approve") {
+      setTrialNotice(t("owner_trial_done"));
+    }
+    await loadTrials();
+    setTrialBusy(null);
+  };
+
+  const approveAllTrials = () => {
+    if (window.confirm(t("owner_trial_all_confirm"))) trialAction({ action: "approve_all" });
+  };
 
   const previewClerkSync = async () => {
     setClerkSync({ status: "checking" });
@@ -455,7 +496,15 @@ export default function OwnerDashboard() {
     student_free: 5,
   };
 
-  const accessByClerkId = new Map((pixAccess ?? []).map((access) => [access.clerk_id, access]));
+  // Teste vigente conta como plano com prazo; um plano pago por Pix prevalece sobre ele.
+  const accessByClerkId = new Map([
+    ...trials.active.map((grant) => [grant.clerk_id, {
+      clerk_id: grant.clerk_id, plan_id: "creator_pro", access_until: grant.access_until, trial: true,
+    }]),
+    ...(pixAccess ?? []).map((access) => [access.clerk_id, access]),
+  ]);
+  const pendingTrialByClerkId = new Map(trials.pending.filter((grant) => grant.clerk_id).map((grant) => [grant.clerk_id, grant]));
+  const linkedPendingTrials = trials.pending.filter((grant) => grant.clerk_id).length;
   const profileIds = new Set(users.map((profile) => profile.clerk_id || profile.id));
   const visibleUsers = [
     ...users,
@@ -1056,6 +1105,29 @@ export default function OwnerDashboard() {
                 >
                   🔄 {clerkSync.status === "checking" ? t("owner_sync_checking") : t("owner_sync_button")}
                 </button>
+                {linkedPendingTrials > 0 && (
+                  <button
+                    type="button"
+                    onClick={approveAllTrials}
+                    disabled={trialBusy !== null}
+                    data-testid="trial-approve-all"
+                    className="px-4 py-2.5 rounded-2xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer disabled:opacity-50"
+                  >
+                    ✅ {t("owner_trial_approve_all", { count: linkedPendingTrials })}
+                  </button>
+                )}
+                {trials.pending.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTrialPopup(true)}
+                    className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${styles.tabInactive}`}
+                  >
+                    🧪 {t("owner_trial_review", { count: trials.pending.length })}
+                  </button>
+                )}
+                {trialNotice && (
+                  <span role="status" className="text-xs font-medium text-emerald-500">{trialNotice}</span>
+                )}
                 {clerkSync.status === "none" && (
                   <span className="text-xs font-medium opacity-80">{t("owner_sync_none")}</span>
                 )}
@@ -1070,6 +1142,20 @@ export default function OwnerDashboard() {
                   </span>
                 )}
               </div>
+              {trials.feedback.length > 0 && (
+                <details className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4 text-sm" data-testid="trial-feedback">
+                  <summary className="font-bold cursor-pointer">💬 {t("owner_trial_feedback", { count: trials.feedback.length })}</summary>
+                  <ul className="mt-3 space-y-2">
+                    {trials.feedback.map((item) => (
+                      <li key={item.id} className="text-xs">
+                        <span className="font-bold">{item.prospect?.org || item.prospect?.name || "—"}</span>
+                        <span className="opacity-60"> · {new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(item.recorded_at))}</span>
+                        <p className="mt-0.5 opacity-90 break-words">{item.body}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               {(clerkSync.status === "preview" || clerkSync.status === "syncing") && (
                 <div className="rounded-2xl border border-purple-500/40 bg-purple-500/10 p-4 text-sm">
                   <p className="font-bold mb-2">{t("owner_sync_found", { count: clerkSync.missing.length })}</p>
@@ -1188,7 +1274,9 @@ export default function OwnerDashboard() {
                         const planLabel = pixUntil
                           ? institutionalAccess?.owner_grant
                             ? t("owner_grant_until", { plan: pixPlanName, date: formattedUntil })
-                            : `${pixPlanName} • Pix • ${formattedUntil}`
+                            : access?.trial
+                              ? t("owner_trial_until", { date: formattedUntil })
+                              : `${pixPlanName} • Pix • ${formattedUntil}`
                           : pixAccess === null && ["student_free", "student_pro"].includes(planRole)
                             ? t("owner_pix_access_unavailable")
                             : planBadge.text;
@@ -1202,6 +1290,11 @@ export default function OwnerDashboard() {
                           >
                             <td className="py-4 px-5 font-semibold whitespace-nowrap">
                               {u.name || t("owner_no_name")}
+                              {pendingTrialByClerkId.has(u.clerk_id || u.id) && (
+                                <span className="ml-2 text-[10px] bg-purple-500/20 text-purple-500 px-2 py-0.5 rounded-full font-bold">
+                                  {t("owner_trial_pending_badge")}
+                                </span>
+                              )}
                               {isSelf && (
                                 <span className="ml-2 text-[10px] bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded-full font-bold">
                                   {t("owner_you")}
@@ -1353,6 +1446,30 @@ export default function OwnerDashboard() {
                                   {t(expandedEmail === key ? "owner_hide_records" : "owner_show_records")} ({formatNumber(members.length)})
                                 </button>
                               ) : null}
+                              {(() => {
+                                const pendingTrial = pendingTrialByClerkId.get(actionTarget?.clerk_id || actionTarget?.id);
+                                if (!pendingTrial) return null;
+                                return (
+                                  <span className="inline-flex gap-1.5 mr-2" data-testid="trial-actions">
+                                    <button
+                                      type="button"
+                                      disabled={trialBusy !== null}
+                                      onClick={() => trialAction({ action: "approve", id: pendingTrial.id })}
+                                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50 cursor-pointer"
+                                    >
+                                      ✅ {t("owner_trial_approve")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={trialBusy !== null}
+                                      onClick={() => trialAction({ action: "reject", id: pendingTrial.id })}
+                                      className="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-400/40 hover:opacity-75 transition disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {t("owner_trial_reject")}
+                                    </button>
+                                  </span>
+                                );
+                              })()}
                               {actionTarget && (pixAccess !== null && !targetIsSelf && !actionTarget.accessOnly && !accessByClerkId.has(actionTarget.clerk_id || actionTarget.id) ? (
                                 <button
                                   type="button"
@@ -1383,6 +1500,79 @@ export default function OwnerDashboard() {
           </>
         )}
       </main>
+
+      {trialPopup && trials.pending.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="trial-popup-title" data-testid="trial-popup">
+          <div className={`w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-3xl border p-6 shadow-2xl ${styles.tableWrapper}`}>
+            <h2 id="trial-popup-title" className="text-lg font-black mb-1">🧪 {t("owner_trial_popup_title", { count: trials.pending.length })}</h2>
+            <p className="text-xs opacity-70 mb-4">{t("owner_trial_popup_text")}</p>
+            <ul className="space-y-3 mb-5">
+              {trials.pending.map((grant) => (
+                <li key={grant.id} className="rounded-2xl border border-purple-500/30 bg-purple-500/5 p-3 text-sm">
+                  <p className="font-bold">{grant.prospect?.org || grant.prospect?.name || "—"}</p>
+                  {grant.account ? (
+                    <p className="text-xs opacity-80 break-all">{t("owner_trial_account")}: {grant.account.name || "—"} · {grant.account.email}</p>
+                  ) : (
+                    <div className="mt-1 space-y-1">
+                      <p className="text-xs text-amber-600 font-semibold">{t("owner_trial_waiting_account")}{grant.email ? ` (${grant.email})` : ""}</p>
+                      <select
+                        aria-label={t("owner_trial_link")}
+                        defaultValue=""
+                        disabled={trialBusy !== null}
+                        onChange={(event) => event.target.value && trialAction({ action: "link", id: grant.id, clerkId: event.target.value })}
+                        className="w-full rounded-xl border px-2 py-1.5 text-xs bg-transparent"
+                      >
+                        <option value="">{t("owner_trial_link")}</option>
+                        {users.filter((profile) => profile.clerk_id).map((profile) => (
+                          <option key={profile.clerk_id} value={profile.clerk_id}>{profile.name || "—"} · {profile.email}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={!grant.clerk_id || trialBusy !== null}
+                      onClick={() => trialAction({ action: "approve", id: grant.id })}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 cursor-pointer"
+                    >
+                      ✅ {t("owner_trial_approve")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={trialBusy !== null}
+                      onClick={() => trialAction({ action: "reject", id: grant.id })}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-400/40 hover:opacity-75 disabled:opacity-40 cursor-pointer"
+                    >
+                      {t("owner_trial_reject")}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {trialNotice && <p role="status" className="text-xs font-medium text-emerald-500 mb-3">{trialNotice}</p>}
+            <div className="flex flex-wrap gap-2 justify-end">
+              {linkedPendingTrials > 0 && (
+                <button
+                  type="button"
+                  disabled={trialBusy !== null}
+                  onClick={approveAllTrials}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 cursor-pointer"
+                >
+                  ✅ {t("owner_trial_approve_all", { count: linkedPendingTrials })}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { setTrialPopup(false); setCurrentSection("perfis"); }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${styles.tabInactive}`}
+              >
+                {t("owner_trial_later")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,8 @@
 // Divulgação: regras do catálogo de prospects e da sincronização com a extensão Copiloto de Conversa.
 import { createHash, timingSafeEqual } from "node:crypto";
+import { TRIAL_MESSAGES } from "./trials.js";
+
+const TRIAL_MESSAGE_KEYS = TRIAL_MESSAGES.map((m) => m.key);
 
 export const OUTREACH_STATUSES = [
   "prospect", "contatado", "conversando", "interessado", "teste", "assinou", "sem_resposta", "humano", "nao_quer",
@@ -80,6 +83,10 @@ export function cleanSyncContact(contact) {
     .slice(-50)
     .filter((e) => ["status", "ai_suggestion", "auto_send", "manual_send", "opt_out", "handoff", "note"].includes(e?.kind))
     .map((e) => ({ kind: e.kind, detail: { text: text(e.text, 500), at: iso(e.at) } }));
+  // Mensagem de acompanhamento do teste de 15 dias enviada pela extensão.
+  const trialSent = (Array.isArray(contact?.events) ? contact.events : [])
+    .filter((e) => e?.kind === "trial_message" && TRIAL_MESSAGE_KEYS.includes(e?.trial))
+    .map((e) => ({ key: e.trial, at: iso(e.at) || new Date().toISOString() }));
   return {
     phone,
     fields: Object.fromEntries(Object.entries({
@@ -97,6 +104,7 @@ export function cleanSyncContact(contact) {
     }).filter(([, v]) => v != null)),
     messages,
     events,
+    trialSent,
   };
 }
 

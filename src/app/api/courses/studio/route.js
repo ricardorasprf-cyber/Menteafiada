@@ -2,6 +2,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveUserPlan } from "@/lib/planLimits";
 import { getInstitutionalEducatorAccess, getPixEntitlement } from "@/lib/pixCheckout";
+import { getTrialAccess } from "@/lib/trials";
 
 function database() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -69,6 +70,7 @@ export async function POST(request) {
         const access = await getPixEntitlement(user.id);
         if (access) plan = resolveUserPlan(role, access.plan_id === "manager" ? "institutional" : access.plan_id);
         else if (await getInstitutionalEducatorAccess(user.id)) plan = resolveUserPlan(role, "creator_pro");
+        else if (await getTrialAccess(db, user.id)) plan = resolveUserPlan(role, "creator_pro");
       }
       if (!plan.maxCourses) return new Response(null, { status: 403 });
       if (typeof input?.title !== "string" || !input.title.trim()) return new Response(null, { status: 400 });

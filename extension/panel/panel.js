@@ -21,7 +21,7 @@ function el(tag, attrs = {}, ...children) {
 }
 
 async function loadState() {
-  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log", "syncStatus", "lastBackup"]);
+  const local = await chrome.storage.local.get(["settings", "contacts", "pending", "log", "syncStatus", "lastBackup", "trialMessages"]);
   const session = await chrome.storage.session.get(["current", "busy"]);
   const saved = local.settings || {};
   state = {
@@ -33,6 +33,7 @@ async function loadState() {
     busy: session.busy || null,
     syncStatus: local.syncStatus || null,
     lastBackup: local.lastBackup || null,
+    trialMessages: local.trialMessages || [],
   };
   render();
 }
@@ -106,11 +107,29 @@ function renderNext() {
   $("newLimit").textContent = state.settings.limits.newPerDay;
   const items = C.suggestNextContacts(state.contacts, state.settings);
   const list = $("nextList");
+  // Mensagens do teste de 15 dias que já estão na hora (somem depois de enviadas).
+  const trialItems = (state.trialMessages || []).filter((m) => {
+    const c = state.contacts[m.phone];
+    return c && !(c.events || []).some((e) => e.kind === "trial_message" && e.trial === m.key);
+  });
+  const trialNodes = trialItems.map((m) => {
+    const c = state.contacts[m.phone];
+    return el("li", { class: "trial" },
+      el("div", { class: "head" }, el("strong", {}, c.org || c.name || fmtPhone(c.phone)), el("span", { class: "badge p0" }, `Teste de 15 dias · ${m.label}`)),
+      el("div", { class: "muted" }, m.text),
+      el("div", { class: "actions" },
+        el("button", { onclick: () => prepareTrial(m) }, "Preparar mensagem")),
+    );
+  });
+  if (!items.length && trialNodes.length) {
+    list.replaceChildren(...trialNodes);
+    return;
+  }
   if (!items.length) {
     list.replaceChildren(el("li", { class: "muted" }, "Nada pendente. Importe prospects na aba Contatos."));
     return;
   }
-  list.replaceChildren(...items.map((item) => {
+  list.replaceChildren(...trialNodes, ...items.map((item) => {
     const c = state.contacts[item.phone];
     return el("li", {},
       el("div", { class: "head" }, el("strong", {}, c.org || c.name || fmtPhone(c.phone)), el("span", { class: `badge p${item.priority}` }, item.reason)),
@@ -121,6 +140,12 @@ function renderNext() {
         item.priority === 3 ? el("button", { onclick: () => markSkip(c.phone) }, "Pular") : null),
     );
   }));
+}
+
+async function prepareTrial(message) {
+  const r = await send({ type: "prepare-trial", phone: message.phone, key: message.key });
+  if (!r?.ok) return alertMsg(r?.error);
+  document.querySelector(".tabs button[data-tab='chat']")?.click();
 }
 
 async function markSkip(phone) {

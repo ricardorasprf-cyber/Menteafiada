@@ -359,6 +359,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
             // Limites contam respostas, não balões: um registro por resposta, no último balão.
             if (message.last) s.sentLog.push({ phone: message.phone, at: Date.now(), auto: !!message.auto, reply: true });
             if (message.last) addLog(s, message.phone, message.auto ? "Resposta enviada automaticamente." : "Mensagem enviada por você.", message.auto ? "auto_send" : "manual_send");
+            // Mensagem de acompanhamento do teste de 15 dias: o site marca como enviada na próxima sincronização.
+            const trialKey = message.last ? s.pending[message.phone]?.trialKey : null;
+            const trialContact = s.contacts[message.phone];
+            if (trialKey && trialContact) {
+              trialContact.events = [...(trialContact.events || []), { kind: "trial_message", trial: trialKey, text: "Mensagem do teste enviada.", at: Date.now() }].slice(-50);
+              touch(trialContact);
+            }
             if (message.last) delete s.pending[message.phone];
           });
         }
@@ -383,6 +390,22 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (!p) return { ok: false, error: "Nenhuma sugestão." };
         const bubbles = message.text ? C.parseAiReply(message.text).bubbles : p.bubbles;
         await sendToWhatsApp(message.phone, bubbles, C.lastMessage(contacts[message.phone])?.text || "", false);
+        return { ok: true };
+      }
+      case "prepare-trial": {
+        // Mensagem do teste de 15 dias pronta na aba Conversa, para revisar e enviar com o clique.
+        const { trialMessages = [] } = await chrome.storage.local.get("trialMessages");
+        const item = trialMessages.find((m) => m.phone === message.phone && m.key === message.key);
+        if (!item) return { ok: false, error: "Mensagem do teste não encontrada. Sincronize de novo." };
+        await update((s) => {
+          s.pending[item.phone] = { ...C.parseAiReply(item.text), at: Date.now(), provider: `Teste de 15 dias · ${item.label}`, trialKey: item.key };
+        });
+        const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+        const target = waTabId ?? tabs[0]?.id;
+        const url = `https://web.whatsapp.com/send?phone=${encodeURIComponent(item.phone)}`;
+        await chrome.storage.session.set({ opening: { phone: item.phone, at: Date.now() } });
+        if (target) await chrome.tabs.update(target, { url, active: true });
+        else await chrome.tabs.create({ url });
         return { ok: true };
       }
       case "insert-pending": {
@@ -478,7 +501,8 @@ async function runSync() {
     // 2) Traz o catálogo e a fila definidos no painel do proprietário.
     const res = await fetch(`${base}/api/outreach/sync`, { headers });
     if (!res.ok) throw new Error(res.status === 401 ? "Token recusado pelo site." : `Site respondeu ${res.status}.`);
-    const { catalog } = await res.json();
+    const { catalog, trialMessages = [] } = await res.json();
+    await chrome.storage.local.set({ trialMessages: Array.isArray(trialMessages) ? trialMessages.slice(0, 200) : [] });
     await update((state) => {
       const merged = C.mergeCatalog(state.contacts, catalog);
       state.contacts = merged.contacts;
