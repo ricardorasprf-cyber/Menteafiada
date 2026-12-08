@@ -146,7 +146,7 @@ const DEFAULT_PLANS_CONFIG = [
     monthly_price: 79.9,
     annual_monthly_price: 59.9,
     max_quizzes: 9999,
-    max_players_per_room: 1000,
+    max_players_per_room: 500,
   },
 ];
 

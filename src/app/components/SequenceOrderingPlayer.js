@@ -14,6 +14,7 @@ import React, { useState, useEffect, useMemo } from "react";
 
 export default function SequenceOrderingPlayer({
   questionText = "",
+  image = null,
   items = [],
   disabled = false,
   onSubmitOrder,
@@ -59,6 +60,9 @@ export default function SequenceOrderingPlayer({
       <h2 className="text-lg font-bold text-center leading-snug">
         {questionText}
       </h2>
+
+      {/* Imagem da questão, logo abaixo do enunciado */}
+      {image}
 
       {/* Área da Sequência Ordenada pelo Aluno */}
       <div className="p-4 rounded-2xl bg-[var(--background)] border border-[var(--card-border)] space-y-2.5">

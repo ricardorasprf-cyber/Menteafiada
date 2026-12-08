@@ -25,7 +25,7 @@ async function loadState() {
   const session = await chrome.storage.session.get(["current", "busy"]);
   const saved = local.settings || {};
   state = {
-    settings: { ...C.DEFAULT_SETTINGS, ...saved, limits: { ...C.DEFAULT_SETTINGS.limits, ...(saved.limits || {}) }, hours: { ...C.DEFAULT_SETTINGS.hours, ...(saved.hours || {}) } },
+    settings: C.resolveSettings(saved),
     contacts: local.contacts || {},
     pending: local.pending || {},
     log: local.log || [],
@@ -52,10 +52,19 @@ async function saveSettings(patch) {
 // ---------- Conversa ----------
 function renderChat() {
   const phone = state.current?.phone;
-  const contact = phone && state.contacts[phone];
-  $("noChat").hidden = !!contact;
+  const contact = phone && C.isTracked(state.contacts[phone]) ? state.contacts[phone] : null;
+  $("noChat").hidden = !!state.current;
+  $("untracked").hidden = !state.current || !!contact;
   $("chat").hidden = !contact;
-  if (!contact) return;
+  if (!contact) {
+    if (state.current) {
+      const hidden = /^\d+$/.test(phone);
+      $("uName").textContent = state.current.name || (hidden ? fmtPhone(phone) : "Conversa aberta");
+      $("trackNumber").hidden = hidden;
+      $("trackNumberLabel").hidden = hidden;
+    }
+    return;
+  }
   $("cName").textContent = contact.name || contact.org || "Contato";
   $("cPhone").textContent = [fmtPhone(phone), contact.org].filter(Boolean).join(" · ");
   $("cStatus").value = contact.status || "conversando";
@@ -71,14 +80,20 @@ function renderChat() {
 
   const pending = state.pending[phone];
   if (editingSuggestionFor !== phone || !$("suggestion").value) $("suggestion").value = pending?.text || "";
-  $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}` : "";
+  $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}${pending.blocked ? ` · não enviada sozinha: ${pending.blocked}` : ""}` : "";
   const busy = state.busy?.phone === phone;
-  const fresh = !contact.messages?.length;
+  // Sem mensagens para a IA (conversa nova ou reiniciada com "Nova conversa na IA"): Abertura.
+  const fresh = !C.contextMessages(contact).length;
   $("ask").disabled = busy || !!contact.optOut || fresh;
   $("ask").textContent = busy ? "Pensando…" : "Pedir resposta";
+  // Contato escreveu por último: o caminho é responder (com auto-envio, a resposta sai sozinha); retomar só quando a vez é dele.
+  const theirTurn = C.awaitingReply(contact);
+  $("opening").hidden = theirTurn && !fresh;
   $("opening").disabled = busy || !!contact.optOut;
   $("opening").textContent = busy ? "Pensando…" : fresh ? "💬 Abertura" : "💬 Retomar conversa";
   $("openingHint").hidden = !fresh || !!pending || busy;
+  if (document.activeElement !== $("cProvider")) $("cProvider").value = state.settings.provider;
+  $("resetAi").disabled = busy;
   $("insert").disabled = !$("suggestion").value.trim();
   $("send").disabled = !$("suggestion").value.trim() || !!contact.optOut;
 
@@ -161,6 +176,7 @@ function renderSettings() {
   $("siteUrl").value = s.siteUrl || "";
   $("syncToken").value = s.syncToken || "";
   $("dailyBackup").checked = s.dailyBackup !== false;
+  $("autoSuggest").checked = s.autoSuggest !== false;
   $("provider").value = s.provider;
   $("attendant").value = s.attendant;
   $("perContactPerHour").value = s.limits.perContactPerHour;
@@ -192,7 +208,10 @@ function init() {
     $("cStatus").append(el("option", { value: s.key }, s.label));
     $("statusFilter").append(el("option", { value: s.key }, s.label));
   }
-  for (const [key, p] of Object.entries(C.PROVIDERS)) $("provider").append(el("option", { value: key }, p.label));
+  for (const [key, p] of Object.entries(C.PROVIDERS)) {
+    $("provider").append(el("option", { value: key }, p.label));
+    $("cProvider").append(el("option", { value: key }, p.label));
+  }
 
   document.querySelectorAll(".tabs button").forEach((button) => button.addEventListener("click", () => {
     document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b === button)));
@@ -203,6 +222,11 @@ function init() {
   $("cStatus").addEventListener("change", (e) => {
     const status = e.target.value;
     saveContact(state.current.phone, { status, ...(status === "nao_quer" ? { optOut: true, auto: false } : {}) });
+  });
+  $("trackBtn").addEventListener("click", async () => {
+    const r = await send({ type: "track-current", number: $("trackNumber").value });
+    if (!r?.ok) alertMsg(r?.error || "Não foi possível adicionar o contato.");
+    else $("trackNumber").value = "";
   });
   $("cAuto").addEventListener("change", (e) => saveContact(state.current.phone, { auto: e.target.checked }));
   $("cNotes").addEventListener("change", (e) => saveContact(state.current.phone, { notes: e.target.value }));
@@ -216,7 +240,8 @@ function init() {
   });
   $("ask").addEventListener("click", () => {
     editingSuggestionFor = null;
-    send({ type: "ask", phone: state.current.phone, purpose: "manual" });
+    const c = state.contacts[state.current.phone];
+    send({ type: "ask", phone: state.current.phone, purpose: C.awaitingReply(c) ? "reply" : "manual" });
   });
   $("insert").addEventListener("click", async () => {
     const r = await send({ type: "insert-pending", phone: state.current.phone, text: $("suggestion").value });
@@ -234,6 +259,23 @@ function init() {
     editingSuggestionFor = null;
   });
   $("cancel").addEventListener("click", () => send({ type: "cancel-send" }));
+  // Uma só escolha de IA: os seletores da aba Conversa e da aba Ajustes gravam na hora e ficam iguais.
+  const chooseProvider = async (key) => {
+    if (!(key in C.PROVIDERS) || key === state.settings.provider) return;
+    $("provider").value = $("cProvider").value = key;
+    state.settings = { ...state.settings, provider: key };
+    await saveSettings({ provider: key });
+    alertMsg(`IA trocada para ${C.PROVIDERS[key].label}. Os próximos pedidos vão para ela.`);
+  };
+  $("cProvider").addEventListener("change", (e) => chooseProvider(e.target.value));
+  $("provider").addEventListener("change", (e) => chooseProvider(e.target.value));
+
+  $("resetAi").addEventListener("click", async () => {
+    editingSuggestionFor = null;
+    $("suggestion").value = "";
+    const r = await send({ type: "reset-ai", phone: state.current.phone, provider: $("cProvider").value });
+    alertMsg(r?.ok ? `Pronto: conversa nova no ${r.label}, do zero. Use Abertura para a IA escrever a primeira mensagem.` : r?.error || "Não foi possível reiniciar.");
+  });
 
   $("filter").addEventListener("input", renderContacts);
   $("statusFilter").addEventListener("change", renderContacts);
@@ -254,6 +296,7 @@ function init() {
     const r = await send({ type: "backup-now" });
     if (!r?.ok) alertMsg(r?.error || "Falha no backup.");
   });
+  $("autoSuggest").addEventListener("change", () => saveSettings({ autoSuggest: $("autoSuggest").checked }));
   $("dailyBackup").addEventListener("change", () => saveSettings({ dailyBackup: $("dailyBackup").checked }));
 
   $("resetScript").addEventListener("click", () => { $("script").value = C.DEFAULT_SCRIPT; });
@@ -269,7 +312,6 @@ function init() {
     await saveSettings({
       siteUrl: $("siteUrl").value.trim().replace(/\/+$/, ""),
       syncToken: $("syncToken").value.trim(),
-      provider: $("provider").value,
       attendant: $("attendant").value.trim() || "a equipe",
       script: $("script").value.trim() || C.DEFAULT_SCRIPT,
       limits: { ...state.settings.limits, perContactPerHour: num("perContactPerHour", 6), perDay: num("perDay", 60), newPerDay: Number($("newPerDay").value) || 0 },

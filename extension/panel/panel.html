@@ -25,7 +25,15 @@
   </nav>
 
   <section id="tab-chat" class="tab">
-    <div id="noChat" class="empty">Abra uma conversa no WhatsApp Web.</div>
+    <div id="noChat" class="empty">Abra uma conversa no WhatsApp Web.<br><span class="muted">Se a conversa já está aberta e não aparece aqui, atualize a aba do WhatsApp (F5). Isso é necessário sempre que a extensão é recarregada.</span></div>
+    <div id="untracked" class="empty" hidden>
+      <p><strong id="uName"></strong></p>
+      <p class="muted">Esta conversa não está no catálogo. A extensão não lê, não guarda e não envia nada dela ao site.</p>
+      <label class="label" for="trackNumber" id="trackNumberLabel" hidden>Número com DDD (o WhatsApp não mostra o número desta conversa)</label>
+      <input id="trackNumber" type="tel" placeholder="(21) 99999-9999" hidden>
+      <div class="buttons"><button id="trackBtn" class="primary">Acompanhar este contato</button></div>
+      <p class="muted">Contatos adicionados começam com o auto-envio desligado.</p>
+    </div>
     <div id="chat" hidden>
       <div class="contact">
         <div>
@@ -40,13 +48,17 @@
       </div>
       <div id="alert" class="alert" hidden></div>
       <label class="label" for="suggestion">Sugestão da IA <span id="sProvider" class="muted"></span></label>
-      <textarea id="suggestion" rows="6" placeholder="Clique em “Pedir resposta” ou aguarde: com o auto-envio ligado, a IA responde quando o contato escrever."></textarea>
+      <textarea id="suggestion" rows="6" placeholder="Quando o contato responder, a sugestão da IA aparece aqui sozinha. Com o auto-envio ligado, ela também é enviada."></textarea>
       <div id="openingHint" class="hint" hidden>Conversa nova: use <strong>Abertura</strong> para a IA escrever a primeira mensagem. Você revisa e envia.</div>
       <div class="buttons">
         <button id="opening" class="opening" title="A IA escreve uma mensagem de abertura (ou de retomada, se a conversa estiver parada). Nunca é enviada sozinha.">💬 Abertura</button>
         <button id="ask" class="primary">Pedir resposta</button>
         <button id="insert">Inserir no campo</button>
         <button id="send">Enviar agora</button>
+      </div>
+      <div class="row ai-reset">
+        <select id="cProvider" aria-label="IA que responde"></select>
+        <button id="resetAi" title="Descarta a conversa usada na IA e a sugestão pendente. O próximo pedido abre uma conversa nova com o roteiro e o histórico recente do WhatsApp. Nada é apagado do WhatsApp.">🔄 Nova conversa na IA</button>
       </div>
       <div id="sending" class="sending" hidden>
         <span id="sendingText"></span>
@@ -90,17 +102,18 @@
     <input id="syncToken" type="password" autocomplete="off" placeholder="OUTREACH_SYNC_TOKEN">
     <div class="buttons"><button id="syncNow">Sincronizar agora</button></div>
     <p id="syncInfo" class="muted" role="status"></p>
+    <label class="check"><input id="autoSuggest" type="checkbox"> Pedir resposta à IA automaticamente quando o contato responder</label>
     <label class="check"><input id="dailyBackup" type="checkbox"> Backup diário automático (CSV em Downloads/MenteAfiada)</label>
     <div class="buttons"><button id="backupNow">Salvar backup agora</button></div>
     <p id="backupInfo" class="muted" role="status"></p>
     <label class="label" for="provider">IA que responde</label>
     <select id="provider"></select>
-    <p class="muted">Fique logado nela neste navegador. Cada contato ganha uma conversa própria na IA, retomada nas próximas mensagens.</p>
+    <p class="muted">Vale na hora, sem precisar salvar, e é a mesma escolha da aba Conversa. Fique logado nela neste navegador. Cada contato ganha uma conversa própria na IA, retomada nas próximas mensagens.</p>
     <label class="label" for="attendant">Quem acompanha a conversa (usado se perguntarem se é robô)</label>
     <input id="attendant" type="text">
     <div class="grid">
-      <label>Máx. por contato/hora<input id="perContactPerHour" type="number" min="1" max="20"></label>
-      <label>Máx. envios/dia<input id="perDay" type="number" min="1" max="300"></label>
+      <label>Máx. respostas por contato/hora<input id="perContactPerHour" type="number" min="1" max="20"></label>
+      <label>Máx. respostas/dia (todos os contatos)<input id="perDay" type="number" min="1" max="300"></label>
       <label>Novos prospects/dia<input id="newPerDay" type="number" min="0" max="100"></label>
       <label>Início (h)<input id="hourStart" type="number" min="0" max="23"></label>
       <label>Fim (h)<input id="hourEnd" type="number" min="1" max="24"></label>

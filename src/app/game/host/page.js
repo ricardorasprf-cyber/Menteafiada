@@ -18,6 +18,7 @@
 export const dynamic = "force-dynamic";
 
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@clerk/nextjs";
@@ -232,6 +233,9 @@ function HostGameContent() {
   const [showQuickPulseModal, setShowQuickPulseModal] = useState(false);
   const [showBreakModal, setShowBreakModal] = useState(false);
   const [showRoulette, setShowRoulette] = useState(false);
+  // Confirmação antes de finalizar a sala (evita encerrar sem querer).
+  const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const requestEndGame = useCallback(() => setShowEndConfirm(true), [setShowEndConfirm]);
   const [rouletteWinner, setRouletteWinner] = useState(null);
   const [isSpinning, setIsSpinning] = useState(false);
   const [hideNames, setHideNames] = useState(false);
@@ -633,7 +637,7 @@ function HostGameContent() {
     if (!session) return;
     const nextIdx = currentQuestionIndex + 1;
     if (nextIdx >= questions.length) {
-      await handleEndGame();
+      requestEndGame();
       return;
     }
 
@@ -650,7 +654,7 @@ function HostGameContent() {
       time_left: nextTime,
       time_state: "PAUSADO",
     });
-  }, [session, currentQuestionIndex, questions, handleEndGame]);
+  }, [session, currentQuestionIndex, questions, requestEndGame]);
 
   // =========================================================================
   // ATALHOS DE TECLADO DE APRESENTAÇÃO (Passador de Slides / Telão)
@@ -667,6 +671,7 @@ function HostGameContent() {
         showQuickPulseModal ||
         showBreakModal ||
         showRoulette ||
+        showEndConfirm ||
         showNewQuizModal
       ) {
         return;
@@ -707,6 +712,7 @@ function HostGameContent() {
     showQuickPulseModal,
     showBreakModal,
     showRoulette,
+    showEndConfirm,
     showNewQuizModal,
     handlePrimaryAction,
     handleNextQuestion,
@@ -1256,7 +1262,10 @@ function HostGameContent() {
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-inherit">
                 <button
                   type="button"
-                  onClick={() => setShowRoulette(true)}
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    setShowRoulette(true);
+                  }}
                   className="py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer shadow"
                 >
                   🎰 {t("host_draw")}
@@ -1264,7 +1273,10 @@ function HostGameContent() {
 
                 <button
                   type="button"
-                  onClick={handleEndGame}
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    setShowEndConfirm(true);
+                  }}
                   className="py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition cursor-pointer shadow"
                 >
                   🏆 {t("host_finish")}
@@ -1373,7 +1385,7 @@ function HostGameContent() {
             {session && session.status !== "FINALIZADO" && (
               <button
                 type="button"
-                onClick={handleEndGame}
+                onClick={() => setShowEndConfirm(true)}
                 className="bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow-lg shadow-rose-500/20 cursor-pointer"
               >
                 {t("end_room") || "Encerrar Sala"}
@@ -1753,6 +1765,10 @@ function HostGameContent() {
               </div>
             </div>
 
+            <h2 className="text-2xl md:text-3xl font-extrabold leading-snug">
+              {activeQuestionObj.question_text}
+            </h2>
+
             {activeQuestionObj.image_url && (
               <div
                 className={`w-full flex justify-center p-4 rounded-2xl border ${styles.imageWrapper}`}
@@ -1761,7 +1777,6 @@ function HostGameContent() {
                   src={activeQuestionObj.image_url}
                   alt={t("host_question_image")}
                   referrerPolicy="no-referrer"
-                  crossOrigin="anonymous"
                   className="max-h-64 w-auto object-contain rounded-xl shadow-md"
                   onError={(e) => {
                     const originalUrl = activeQuestionObj.image_url;
@@ -1776,10 +1791,6 @@ function HostGameContent() {
                 />
               </div>
             )}
-
-            <h2 className="text-2xl md:text-3xl font-extrabold leading-snug">
-              {activeQuestionObj.question_text}
-            </h2>
 
             {/* Estado 1: Antes do Play -> Opções ocultas */}
             {!hasStartedQuestion ? (
@@ -2402,7 +2413,7 @@ function HostGameContent() {
         )}
 
         {/* MODAL ROLETA */}
-        {showRoulette && (
+        {showRoulette && createPortal(
           <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-[999]">
             <div
               className={`border p-6 rounded-3xl max-w-sm w-full text-center space-y-4 relative transition-colors duration-300 ${styles.modalBox}`}
@@ -2438,7 +2449,44 @@ function HostGameContent() {
                   : t("spin_roulette") || "Girar Roleta"}
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
+        )}
+
+        {/* MODAL CONFIRMAR FINALIZAÇÃO */}
+        {showEndConfirm && createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="end-confirm-title"
+            className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-[999] print:hidden"
+          >
+            <div className={`border p-6 rounded-3xl max-w-sm w-full text-center space-y-4 ${styles.modalBox}`}>
+              <h3 id="end-confirm-title" className="text-xl font-bold">🏁 {t("host_end_confirm_title")}</h3>
+              <p className="text-sm opacity-80">{t("host_end_confirm_text")}</p>
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setShowEndConfirm(false)}
+                  className="py-3 rounded-xl border font-bold text-sm cursor-pointer border-current/20 hover:opacity-80"
+                >
+                  {t("host_end_confirm_cancel")}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setShowEndConfirm(false);
+                    await handleEndGame();
+                  }}
+                  className="py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm cursor-pointer shadow"
+                >
+                  {t("host_end_confirm_ok")}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
         )}
 
         {/* MODAL SELEÇÃO DE NOVO QUIZ */}
@@ -2538,13 +2586,15 @@ function HostGameContent() {
               isOpen={showBreakModal}
               onClose={() => setShowBreakModal(false)}
             />
-            <ArenaChat
-              sessionId={session.id}
-              playerName={
-                user?.firstName || t("professor_label") || "Host / Professor"
-              }
-              userClerkId={user?.id}
-            />
+            {session.status !== "FINALIZADO" && (
+              <ArenaChat
+                sessionId={session.id}
+                playerName={
+                  user?.firstName || t("professor_label") || "Host / Professor"
+                }
+                userClerkId={user?.id}
+              />
+            )}
           </>
         )}
       </main>
