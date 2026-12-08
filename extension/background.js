@@ -167,6 +167,8 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.tabs.query({ url: ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://claude.ai/*"] }).then((tabs) => Promise.all(tabs.map((tab) =>
     chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["content/ai.js"] }).catch(() => {})))).catch(() => {});
   update((state) => {
+    // Registros antigos eram por balão: descarta para os limites passarem a contar respostas.
+    state.sentLog = state.sentLog.filter((e) => e.reply);
     const { contacts, removed } = C.pruneUntracked(state.contacts);
     state.contacts = contacts;
     for (const phone of removed) delete state.pending[phone];
@@ -354,7 +356,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "wa-progress":
         if (message.state === "sent") {
           await update((s) => {
-            s.sentLog.push({ phone: message.phone, at: Date.now(), auto: !!message.auto });
+            // Limites contam respostas, não balões: um registro por resposta, no último balão.
+            if (message.last) s.sentLog.push({ phone: message.phone, at: Date.now(), auto: !!message.auto, reply: true });
             if (message.last) addLog(s, message.phone, message.auto ? "Resposta enviada automaticamente." : "Mensagem enviada por você.", message.auto ? "auto_send" : "manual_send");
             if (message.last) delete s.pending[message.phone];
           });

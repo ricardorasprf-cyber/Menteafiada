@@ -258,8 +258,8 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     const hourAgo = now - 3600e3;
     const dayAgo = now - 86400e3;
     const contactHour = sentLog.filter((e) => e.phone === contact.phone && e.at > hourAgo).length;
-    if (contactHour >= settings.limits.perContactPerHour) return { ok: false, reason: "Limite por contato nesta hora" };
-    if (sentLog.filter((e) => e.at > dayAgo).length >= settings.limits.perDay) return { ok: false, reason: "Limite diário de envios" };
+    if (contactHour >= settings.limits.perContactPerHour) return { ok: false, reason: `Limite de ${settings.limits.perContactPerHour} respostas por contato nesta hora (Ajustes)` };
+    if (sentLog.filter((e) => e.at > dayAgo).length >= settings.limits.perDay) return { ok: false, reason: `Limite de ${settings.limits.perDay} respostas por dia (Ajustes)` };
     return { ok: true, reason: "" };
   }
 
