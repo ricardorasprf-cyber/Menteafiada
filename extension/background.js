@@ -255,9 +255,10 @@ async function askAi(phone, purpose) {
       if (!status.streaming && status.last && status.last === last) stable++;
       else stable = 0;
       last = status.last;
-      if (stable >= 3) break;
+      // A resposta termina com a linha ##meta; sem ela, espera mais (a IA pode pausar no meio do texto).
+      if (stable >= (/##meta/i.test(last) ? 2 : 10)) break;
     }
-    if (!started || stable < 3) throw new Error("A IA demorou demais. Deixe a janela dela aberta e visível e tente de novo.");
+    if (!started || stable < 2) throw new Error("A IA demorou demais. Deixe a janela dela aberta e visível e tente de novo.");
 
     const parsed = C.parseAiReply(last);
     if (!parsed.bubbles.length) throw new Error("A IA respondeu vazio.");

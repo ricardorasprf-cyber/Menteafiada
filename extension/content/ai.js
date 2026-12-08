@@ -57,7 +57,7 @@
     return { count: replies.length, last: (lastEl?.innerText || "").trim(), streaming, url: location.href };
   }
 
-  function insert(input, text) {
+  async function insert(input, text) {
     input.focus();
     if (input.tagName === "TEXTAREA") {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
@@ -71,13 +71,15 @@
     const data = new DataTransfer();
     data.setData("text/plain", text);
     input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    // Alguns editores (Gemini) aplicam a colagem um instante depois: espera antes de digitar, para não colar duas vezes.
+    for (let i = 0; i < 8 && !(input.innerText || "").trim(); i++) await sleep(150);
     if (!(input.innerText || "").trim()) document.execCommand("insertText", false, text);
   }
 
   async function submit(text) {
     const input = first(selectors.input);
     if (!input) return { ok: false, error: "Campo da IA não encontrado. Você está logado?" };
-    insert(input, text);
+    await insert(input, text);
     await sleep(400);
     const filled = input.tagName === "TEXTAREA" ? input.value : input.innerText;
     if (!String(filled || "").trim()) return { ok: false, error: "Não consegui colar o texto na IA." };

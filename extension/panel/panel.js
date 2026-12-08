@@ -85,6 +85,9 @@ function renderChat() {
   const fresh = !contact.messages?.length;
   $("ask").disabled = busy || !!contact.optOut || fresh;
   $("ask").textContent = busy ? "Pensando…" : "Pedir resposta";
+  // Contato escreveu por último: o caminho é responder (com auto-envio, a resposta sai sozinha); retomar só quando a vez é dele.
+  const theirTurn = C.awaitingReply(contact);
+  $("opening").hidden = theirTurn;
   $("opening").disabled = busy || !!contact.optOut;
   $("opening").textContent = busy ? "Pensando…" : fresh ? "💬 Abertura" : "💬 Retomar conversa";
   $("openingHint").hidden = !fresh || !!pending || busy;
@@ -231,7 +234,8 @@ function init() {
   });
   $("ask").addEventListener("click", () => {
     editingSuggestionFor = null;
-    send({ type: "ask", phone: state.current.phone, purpose: "manual" });
+    const c = state.contacts[state.current.phone];
+    send({ type: "ask", phone: state.current.phone, purpose: C.awaitingReply(c) ? "reply" : "manual" });
   });
   $("insert").addEventListener("click", async () => {
     const r = await send({ type: "insert-pending", phone: state.current.phone, text: $("suggestion").value });
