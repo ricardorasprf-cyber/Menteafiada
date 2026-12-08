@@ -91,6 +91,8 @@ function renderChat() {
   $("opening").disabled = busy || !!contact.optOut;
   $("opening").textContent = busy ? "Pensando…" : fresh ? "💬 Abertura" : "💬 Retomar conversa";
   $("openingHint").hidden = !fresh || !!pending || busy;
+  if (document.activeElement !== $("cProvider")) $("cProvider").value = state.settings.provider;
+  $("resetAi").disabled = busy;
   $("insert").disabled = !$("suggestion").value.trim();
   $("send").disabled = !$("suggestion").value.trim() || !!contact.optOut;
 
@@ -205,7 +207,10 @@ function init() {
     $("cStatus").append(el("option", { value: s.key }, s.label));
     $("statusFilter").append(el("option", { value: s.key }, s.label));
   }
-  for (const [key, p] of Object.entries(C.PROVIDERS)) $("provider").append(el("option", { value: key }, p.label));
+  for (const [key, p] of Object.entries(C.PROVIDERS)) {
+    $("provider").append(el("option", { value: key }, p.label));
+    $("cProvider").append(el("option", { value: key }, p.label));
+  }
 
   document.querySelectorAll(".tabs button").forEach((button) => button.addEventListener("click", () => {
     document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b === button)));
@@ -253,6 +258,12 @@ function init() {
     editingSuggestionFor = null;
   });
   $("cancel").addEventListener("click", () => send({ type: "cancel-send" }));
+  $("resetAi").addEventListener("click", async () => {
+    editingSuggestionFor = null;
+    $("suggestion").value = "";
+    const r = await send({ type: "reset-ai", phone: state.current.phone, provider: $("cProvider").value });
+    alertMsg(r?.ok ? `Pronto: o próximo pedido abre uma conversa nova no ${r.label}, com o roteiro e o histórico recente.` : r?.error || "Não foi possível reiniciar.");
+  });
 
   $("filter").addEventListener("input", renderContacts);
   $("statusFilter").addEventListener("change", renderContacts);

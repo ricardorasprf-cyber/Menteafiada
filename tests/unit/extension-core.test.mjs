@@ -33,7 +33,7 @@ test("pedido para parar é detectado", () => {
   for (const t of ["Paraná é longe?", "Quero saber mais", "tenho interesse sim", "não quero perder aula", "dá pra bloquear o celular dos alunos?"]) assert.ok(!C.detectOptOut(t), t);
 });
 
-test("prompt inicial leva roteiro e dados; o seguinte só as mensagens novas", () => {
+test("prompt inicial leva roteiro e dados; o seguinte, sem roteiro, repete o contexto recente", () => {
   const contact = { phone: "5511988887777", name: "Ana", org: "Escola Alfa EAD", messages: [{ id: "1", dir: "out", text: "Oi Ana" }, { id: "2", dir: "in", text: "Oi, quem é?" }] };
   const first = C.buildPrompt({ settings: settings({ attendant: "Ricardo" }), contact });
   assert.match(first, /Mente Afiada/);
@@ -42,7 +42,8 @@ test("prompt inicial leva roteiro e dados; o seguinte só as mensagens novas", (
   assert.match(first, /Ricardo acompanha/);
   const next = C.buildPrompt({ settings: settings(), contact, sinceIndex: 1 });
   assert.doesNotMatch(next, /Mente Afiada/);
-  assert.match(next, /^Contato: Oi, quem é\?/);
+  assert.match(next, /^Conversa no WhatsApp até agora \(Nós = nossa equipe; Contato = a pessoa\):\nNós: Oi Ana\nContato: Oi, quem é\?/);
+  assert.match(next, /respondendo à última mensagem do Contato/);
   assert.match(C.buildPrompt({ settings: settings(), contact: { phone: "1", messages: [] } }), /primeira mensagem/);
 });
 
@@ -129,7 +130,45 @@ test("abertura: conversa nova pede 1ª mensagem; conversa antiga pede retomada",
   assert.match(C.buildPrompt({ settings: s, contact: antigo, opening: true }), /Depois vejo[\s\S]*retomada/);
   const mesmaConversa = C.buildPrompt({ settings: s, contact: antigo, sinceIndex: 2, opening: true });
   assert.doesNotMatch(mesmaConversa, /O que o Mente Afiada oferece/);
-  assert.match(mesmaConversa, /^Escreva uma mensagem de retomada/);
+  assert.match(mesmaConversa, /Contato: Depois vejo\n\nEscreva uma mensagem de retomada/);
+});
+
+test("contexto: todo pedido leva no máximo as últimas 20 mensagens e avisa o corte", () => {
+  const messages = Array.from({ length: 30 }, (_, i) => ({ id: String(i), dir: i % 2 ? "in" : "out", text: `msg ${i}` }));
+  const prompt = C.buildPrompt({ settings: settings(), contact: { phone: "p", messages }, sinceIndex: 25 });
+  assert.match(prompt, /só as últimas 20 de 30 mensagens/);
+  assert.doesNotMatch(prompt, /msg 9\b/);
+  assert.match(prompt, /Nós: msg 10\n[\s\S]*Contato: msg 29/);
+});
+
+test("mensagem enviada pela extensão nunca conta como resposta do contato (mesmo sem emoji e com espaços)", () => {
+  const sentTexts = C.rememberSent({}, ["Oi, Vilma! 😊 Tudo bem?", "Que bacana, fico feliz!"], 1000);
+  const marked = C.markOwnMessages([
+    { id: "a", dir: "in", text: "Oi, Vilma!  Tudo bem?" },
+    { id: "b", dir: "in", text: "Sim" },
+    { id: "c", dir: "out", text: "Que bacana, fico feliz!" },
+  ], sentTexts);
+  assert.deepEqual(marked.map((m) => m.dir), ["out", "in", "out"]);
+  const old = C.rememberSent({ sentTexts: [{ key: "antigo", at: 0 }] }, ["novo"], 8 * 86400e3);
+  assert.deepEqual(old.map((e) => e.key), ["novo"], "esquece textos com mais de 7 dias");
+});
+
+test("texto cortado no envio é detectado; emoji ausente e formatação não contam", () => {
+  assert.equal(C.looksTruncated("Que bacana,", "Que bacana, Vilma! Fico feliz que tenha gostado."), true);
+  assert.equal(C.looksTruncated("Me diz uma coisa,", "Me diz uma coisa, você já usa quizzes nas aulas?"), true);
+  assert.equal(C.looksTruncated("Oi", "Oi 😊"), false);
+  assert.equal(C.looksTruncated("Oi, Vilma! Tudo bem?", "Oi, Vilma!\nTudo bem?"), false);
+  assert.equal(C.looksTruncated("Outra coisa", "Oi, Vilma!"), false);
+});
+
+test("auto-envio responde no máximo uma vez a cada mensagem do contato", () => {
+  const noon = new Date(2026, 0, 5, 12).getTime();
+  const on = settings({ autoSend: true });
+  const contact = { phone: "p", messages: [{ id: "1", dir: "out", text: "Oi" }, { id: "2", dir: "in", text: "Sim" }] };
+  assert.equal(C.canAutoSend({ settings: on, contact, now: noon }).ok, true);
+  const answered = C.canAutoSend({ settings: on, contact: { ...contact, autoAnsweredFor: "2" }, now: noon });
+  assert.equal(answered.ok, false);
+  assert.match(answered.reason, /já foi respondida/);
 });
 
 test("backup diário: CSV completo, ordenado por estrelas e protegido contra fórmula", () => {

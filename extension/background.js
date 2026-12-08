@@ -99,7 +99,7 @@ async function onChat(message, tabId) {
     const contact = state.contacts[phone];
     if (!C.isTracked(contact)) return false;
     if (name && !contact.name) contact.name = name;
-    const { messages: merged, added } = C.mergeMessages(contact.messages, messages);
+    const { messages: merged, added } = C.mergeMessages(contact.messages, C.markOwnMessages(messages, contact.sentTexts));
     contact.messages = merged.slice(-400);
     const incoming = added.filter((m) => m.dir === "in");
     const outgoing = added.filter((m) => m.dir === "out");
@@ -174,10 +174,31 @@ chrome.runtime.onInstalled.addListener(() => {
   }).catch(() => {});
 });
 
+// Contatos com envio em andamento: nenhum pedido novo à IA até o envio terminar (evita respostas em ciclo).
+const sending = new Map();
+const isSending = (phone) => (sending.get(phone) || 0) > Date.now();
+
 async function sendToWhatsApp(phone, bubbles, incomingText, auto) {
   if (!await getWaTab()) throw new Error("Abra o WhatsApp Web.");
+  if (isSending(phone)) throw new Error("Já há um envio em andamento para este contato.");
   const delays = bubbles.map((b, i) => C.humanDelayMs(i === 0 ? incomingText : "", b));
-  await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, name: await chatName(phone), bubbles, delays, auto });
+  // Guarda os textos antes de enviar: a leitura da conversa acontece logo depois do clique.
+  await update((state) => {
+    const c = state.contacts[phone];
+    if (c) c.sentTexts = C.rememberSent(c, bubbles);
+  });
+  sending.set(phone, Date.now() + delays.reduce((a, b) => a + b, 0) + bubbles.length * 15000);
+  try {
+    await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, name: await chatName(phone), bubbles, delays, auto });
+  } catch (error) {
+    sending.delete(phone);
+    throw error;
+  }
+}
+
+async function waitWhileSending(phone, timeoutMs = 180000) {
+  const end = Date.now() + timeoutMs;
+  while (isSending(phone) && Date.now() < end) await sleep(1000);
 }
 
 // Nome no cabeçalho da conversa aberta, para conferir a conversa quando o WhatsApp não mostra o número.
@@ -230,6 +251,7 @@ async function openAiTab(providerKey, url) {
 }
 
 async function askAi(phone, purpose) {
+  await waitWhileSending(phone);
   const { settings, contacts } = await load();
   const contact = contacts[phone];
   if (!contact) throw new Error("Contato não encontrado.");
@@ -293,7 +315,9 @@ async function askAi(phone, purpose) {
       const goodbye = parsed.status === "nao_quer" && state.settings.autoSend && C.awaitingReply(c);
       const blocked = purpose === "reply" && !(check.ok || goodbye) ? check.reason : "";
       state.pending[phone] = { ...parsed, at: Date.now(), provider: provider.label, forMsg: C.lastMessage(c)?.id || null, blocked };
-      return { auto: check.ok || goodbye, reason: check.reason, incoming: C.lastMessage(c)?.text || "" };
+      const auto = purpose === "reply" && (check.ok || goodbye);
+      if (auto) c.autoAnsweredFor = C.lastMessage(c)?.id || null;
+      return { auto, reason: check.reason, incoming: C.lastMessage(c)?.text || "" };
     });
     if (outcome?.auto && purpose === "reply") await sendToWhatsApp(phone, parsed.bubbles, outcome.incoming, true);
     else if (outcome && !outcome.auto && purpose === "reply") await update((s) => addLog(s, phone, `Sugestão pronta, sem auto-envio: ${outcome.reason}.`));
@@ -335,7 +359,17 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
             if (message.last) delete s.pending[message.phone];
           });
         }
-        if (message.state === "error") await update((s) => addLog(s, message.phone, `Envio interrompido: ${message.error}`));
+        if (message.state === "error" || (message.state === "sent" && message.last)) sending.delete(message.phone);
+        if (message.state === "error") await update((s) => {
+          addLog(s, message.phone, `Envio interrompido: ${message.error}`);
+          const c = s.contacts[message.phone];
+          if (message.truncated && c) {
+            c.auto = false;
+            // O pedaço que saiu também é nosso: não pode ser lido como resposta do contato.
+            c.sentTexts = C.rememberSent(c, [message.truncated]);
+            addLog(s, message.phone, "Auto-envio pausado neste contato: o WhatsApp mostrou o texto cortado. Confira a conversa antes de religar.", "note");
+          }
+        });
         return { ok: true };
       case "ask":
         enqueue(message.phone, message.purpose || "manual");
@@ -352,6 +386,23 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (!await getWaTab()) return { ok: false, error: "Abra o WhatsApp Web." };
         await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, name: await chatName(message.phone), text: message.text });
         return { ok: true };
+      }
+      case "reset-ai": {
+        const providerKey = message.provider in C.PROVIDERS ? message.provider : null;
+        if (providerKey) {
+          const { settings: saved = {} } = await chrome.storage.local.get("settings");
+          await chrome.storage.local.set({ settings: { ...saved, provider: providerKey } });
+        }
+        const label = providerKey ? C.PROVIDERS[providerKey].label : "a IA";
+        await update((s) => {
+          const c = s.contacts[message.phone];
+          if (!c) return;
+          c.aiThreads = {};
+          c.aiSent = {};
+          delete s.pending[message.phone];
+          addLog(s, message.phone, `Nova conversa na IA (${label}): o próximo pedido leva o roteiro e o histórico recente do WhatsApp.`, "note");
+        });
+        return { ok: true, label };
       }
       case "sync-now":
         return await sync();

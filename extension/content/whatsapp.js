@@ -7,10 +7,25 @@
   let cancelled = false;
   let lastSignature = "";
 
+  // true = balão à direita (enviada), false = à esquerda (recebida), null = não dá para saber pelo desenho.
+  function sideOf(row) {
+    const pane = document.querySelector("#main")?.getBoundingClientRect();
+    const text = row.querySelector("[data-pre-plain-text], .copyable-text");
+    const box = text?.getBoundingClientRect();
+    if (!pane?.width || !box?.width) return null;
+    const center = box.left + box.width / 2 - pane.left;
+    if (center > pane.width * 0.56) return true;
+    if (center < pane.width * 0.44) return false;
+    return null;
+  }
+
   // Direção quando o identificador não diz: classe do balão, remetente no horário ou ícone de entregue/lido (só nas enviadas).
   function directionOf(row, chatName) {
     if (row.closest(".message-out") || row.querySelector(".message-out")) return true;
     if (row.closest(".message-in") || row.querySelector(".message-in")) return false;
+    // Lado da tela: enviadas ficam à direita, recebidas à esquerda (vale mesmo sem as classes conhecidas).
+    const side = sideOf(row);
+    if (side !== null) return side;
     const pre = row.querySelector("[data-pre-plain-text]")?.getAttribute("data-pre-plain-text") || "";
     const sender = pre.replace(/^\[[^\]]*\]\s*/, "").replace(/:\s*$/, "").trim();
     if (sender && chatName && sender === chatName) return false;
@@ -97,11 +112,13 @@
     const data = new DataTransfer();
     data.setData("text/plain", String(text));
     box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-    await sleep(250);
+    // O editor aplica a colagem um instante depois: espera antes de digitar, para não escrever duas vezes.
+    for (let i = 0; i < 8 && !composerText(); i++) await sleep(150);
     if (!composerText()) {
       const lines = String(text).split("\n");
       for (const [i, line] of lines.entries()) {
-        if (i > 0) pressKey(box, "Enter", true);
+        // Quebra de linha pelo editor, nunca por Enter simulado (o WhatsApp pode enviar o balão pela metade).
+        if (i > 0) document.execCommand("insertLineBreak");
         if (line) document.execCommand("insertText", false, line);
         await sleep(60);
       }
@@ -149,6 +166,14 @@
         await sleep(900);
       }
       if (composerText()) throw new Error("O WhatsApp não enviou: o texto ficou no campo. Envie com Enter.");
+      // Confere o que apareceu na conversa: texto cortado interrompe os próximos balões.
+      await sleep(700);
+      const shown = readChat()?.messages.at(-1)?.text || "";
+      if (C.looksTruncated(shown, bubble)) {
+        const error = new Error(`O WhatsApp enviou o texto cortado ("${shown.slice(0, 40)}"). Parei os próximos balões.`);
+        error.truncated = shown;
+        throw error;
+      }
       chrome.runtime.sendMessage({ type: "wa-progress", phone, state: "sent", index, last: index === bubbles.length - 1, auto }).catch(() => {});
       await sleep(400 + Math.random() * 900);
     }
@@ -157,7 +182,7 @@
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     if (message.type === "wa-send") {
       sendBubbles(message).catch((error) => {
-        chrome.runtime.sendMessage({ type: "wa-progress", phone: message.phone, state: "error", error: error.message }).catch(() => {});
+        chrome.runtime.sendMessage({ type: "wa-progress", phone: message.phone, state: "error", error: error.message, truncated: error.truncated || "" }).catch(() => {});
       });
       reply({ ok: true });
     } else if (message.type === "wa-insert") {

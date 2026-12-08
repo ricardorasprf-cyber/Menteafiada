@@ -99,6 +99,26 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { messages: [...stored, ...added], added };
   }
 
+  // Chave de comparação de textos: só letras e números (o WhatsApp mostra emoji como imagem e muda espaços).
+  const textKey = (text) => String(text ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+  // Textos que a extensão mandou para este contato (últimos 7 dias): nunca contam como resposta dele.
+  function rememberSent(contact, bubbles, now = Date.now()) {
+    const fresh = (bubbles || []).map((b) => ({ key: textKey(b), at: now })).filter((e) => e.key);
+    return [...(contact.sentTexts || []), ...fresh].filter((e) => e.at > now - 7 * 86400e3).slice(-60);
+  }
+  function markOwnMessages(scraped = [], sentTexts = []) {
+    const own = new Set(sentTexts.map((e) => e.key));
+    return scraped.map((m) => (m?.dir === "in" && own.has(textKey(m.text)) ? { ...m, dir: "out" } : m));
+  }
+
+  // O WhatsApp mostrou menos do que foi escrito (texto cortado no envio)?
+  function looksTruncated(shown, intended) {
+    const a = textKey(shown), b = textKey(intended);
+    if (!b || a === b) return false;
+    return b.startsWith(a) && a.length < b.length * 0.9;
+  }
+
   const lastMessage = (contact) => contact?.messages?.[contact.messages.length - 1] || null;
   const awaitingReply = (contact) => lastMessage(contact)?.dir === "in";
 
@@ -113,10 +133,19 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
   const OPENING_FIRST = "Ainda não conversamos. Escreva a primeira mensagem de abordagem: curta, pessoal, sem parecer propaganda, citando a instituição se souber o nome, e terminando com uma pergunta simples.";
   const OPENING_AGAIN = "Escreva uma mensagem de retomada para reabrir esta conversa: curta, natural, lembrando de onde paramos, sem repetir a apresentação, terminando com uma pergunta simples.";
 
+  // Quantas mensagens recentes vão em todo pedido: a IA sempre vê quem disse o quê, mesmo se a conversa dela se perder.
+  const CONTEXT_LIMIT = 20;
+  function recentTranscript(messages) {
+    const recent = messages.slice(-CONTEXT_LIMIT);
+    const omitted = messages.length - recent.length;
+    const header = "Conversa no WhatsApp até agora (Nós = nossa equipe; Contato = a pessoa)" + (omitted ? `, só as últimas ${recent.length} de ${messages.length} mensagens` : "") + ":";
+    return `${header}\n${transcript(recent, "Nós")}`;
+  }
+
   // opening: true pede abertura (conversa nova) ou retomada (conversa antiga parada).
+  // sinceIndex > 0: a conversa com a IA já existe (repete o contexto recente, sem o roteiro).
   function buildPrompt({ settings, contact, sinceIndex = 0, opening = false }) {
     const messages = contact.messages || [];
-    const fresh = messages.slice(sinceIndex);
     const attendant = settings.attendant || "a equipe";
     if (!sinceIndex) {
       const who = [
@@ -130,11 +159,11 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
       const script = String(settings.script || DEFAULT_SCRIPT).replaceAll("{atendente}", attendant);
       const body = !messages.length
         ? OPENING_FIRST
-        : `Conversa até agora:\n${transcript(messages, "Nós")}\n\n${opening ? OPENING_AGAIN : "Escreva a próxima mensagem."}`;
+        : `${recentTranscript(messages)}\n\n${opening ? OPENING_AGAIN : "Escreva a próxima mensagem."}`;
       return `${script}\n\nContato:\n${who || "(sem dados)"}\n\n${body}`;
     }
-    const lines = fresh.length ? `${transcript(fresh, "Nós")}\n\n` : "";
-    const ask = opening ? (messages.length ? OPENING_AGAIN : OPENING_FIRST) : "Escreva a próxima mensagem.";
+    const lines = messages.length ? `${recentTranscript(messages)}\n\n` : "";
+    const ask = opening ? (messages.length ? OPENING_AGAIN : OPENING_FIRST) : "Escreva a próxima mensagem, respondendo à última mensagem do Contato.";
     return `${lines}${ask} (lembre a linha ##meta no final).`;
   }
 
@@ -173,6 +202,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     if (contact.optOut || contact.status === "nao_quer") return { ok: false, reason: "Contato pediu para não receber mensagens" };
     if (contact.status === "humano") return { ok: false, reason: "Conversa aguardando você" };
     if (!awaitingReply(contact)) return { ok: false, reason: "Só responde quando o contato escreveu por último" };
+    if (contact.autoAnsweredFor && contact.autoAnsweredFor === lastMessage(contact)?.id) return { ok: false, reason: "Esta mensagem já foi respondida automaticamente" };
     if (!inHours(now, settings.hours)) return { ok: false, reason: `Fora do horário (${settings.hours.start}h–${settings.hours.end}h)` };
     const hourAgo = now - 3600e3;
     const dayAgo = now - 86400e3;
@@ -359,7 +389,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
-    buildPrompt, parseAiReply, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
+    buildPrompt, parseAiReply, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
     toCsv, parseCsv, importProspects, inHours, BACKUP_FIELDS, backupCsv, localDay,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
