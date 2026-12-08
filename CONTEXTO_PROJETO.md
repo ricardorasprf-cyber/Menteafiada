@@ -1,10 +1,61 @@
 # Contexto do projeto Mente Afiada
 
-Ponto de retomada atualizado em 07/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
+Ponto de retomada atualizado em 08/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
 
 ## Ponto de retomada
 
-### Passagem mais recente — 07/12/2026, Divulgação no painel do proprietário, fase 2 (Claude Code)
+### Passagem mais recente — 08/12/2026, quiz ao vivo, planos e extensão 0.4.5 (Claude Code)
+
+**Estado.** `main` em `7459807` (PR #55 mesclado). Tudo abaixo está em produção, com deploy da Vercel conferido. A cópia principal continua na branch `fix/extensao-acompanhar`, já mesclada: o usuário carrega a extensão a partir dessa pasta. A cópia temporária `menteafiada-img` (worktree com atalho para o `node_modules` da principal) foi usada para o site e pode ser removida com cuidado.
+
+**Entregas mescladas**
+
+| PR | O que mudou |
+|---|---|
+| #56 | Imagens das questões voltaram a aparecer: CSP `img-src` aceita `https:` e saiu o `crossOrigin` das imagens. Teste `csp-images`. |
+| #57 | Imagem abaixo do enunciado nas telas do aluno e do professor e nos jogos de lacunas e ordenação. |
+| #58 | Correção urgente do #57: a tela do aluno caía ao entrar na sala ("Cannot access 'eG' before initialization"), porque a imagem era declarada depois de um `return` antecipado que já a usava. Teste `play-page-image-order`. |
+| #59 | Limites aplicados iguais aos anunciados (tabela abaixo) e selos em português nos cards de planos, no lugar dos rótulos internos. Teste `plans-consistency`. |
+| #60 | Aluno vê a alternativa certa em verde e a errada escolhida em vermelho só quando o tempo da questão acaba (`src/lib/answerReveal.js`). Sorteio abre por inteiro (portal acima do painel lateral). Finalizar, Encerrar Sala e Próxima na última questão pedem confirmação. O chat sai da impressão/PDF e fecha com a sala. Teste `quiz-feedback-host-ux`. |
+| #55 | Extensão 0.4.5 (detalhes abaixo). |
+
+**Limites dos planos (decisão do usuário, em `src/lib/planLimits.js`)**
+
+| Plano | Alunos por sala | Quizzes |
+|---|---|---|
+| Explorador | 25 | 3 |
+| Aluno Pro | 25 | 5 |
+| Educador Pro | 300 | ilimitado |
+| Institucional | 500 | ilimitado |
+
+**Extensão 0.4.5 (homologada pelo usuário no Chrome)**
+- Só acompanha contatos do catálogo ou adicionados. Lê o formato novo do WhatsApp: direção pela classe, pelo lado da tela, pelo remetente ou pelo ícone. Avisos do sistema ficam de fora.
+- Fim das respostas em ciclo:
+  - textos enviados pela extensão nunca contam como resposta do contato;
+  - nenhum pedido à IA durante um envio;
+  - uma resposta automática por mensagem do contato;
+  - texto cortado no envio para os próximos balões e pausa o auto-envio do contato.
+- A IA responde entre `##inicio` e `##meta`; avisos da página e resumos de raciocínio são descartados. Cada pedido leva as últimas 20 mensagens marcadas Nós/Contato.
+- "Nova conversa na IA", do zero: a IA deixa de ver as mensagens anteriores do contato. Um só seletor de IA nas abas Conversa e Ajustes.
+- Roteiro: convida a conhecer e pergunta da plataforma gamificada atual; o teste de 1 mês só com interesse claro. Roteiro salvo igual ao padrão antigo é trocado; roteiro editado é mantido.
+- Limites de auto-envio contam respostas, não balões.
+- O auto-envio só responde quando o contato escreveu por último. Decisão mantida: se a equipe escreve depois do contato, a extensão não atropela.
+
+**Validação**
+- Testes unitários: os novos passam. Seguem as mesmas 12 falhas antigas da suíte, sem relação com estas mudanças.
+- Lint comparado mensagem por mensagem com a `main`, sem mensagem nova. Lição do #57: comparar só a contagem escondeu um erro de variável usada antes de ser declarada.
+- QA da extensão no Edge com WhatsApp e IA simulados (`ext_qa2`, `cycle_qa`, `reconnect_qa`, `prune_qa`, `provider_qa`, `backup_qa`). Os scripts ficam fora do Git, no scratchpad da sessão, e podem se perder: vale versioná-los.
+- Produção: páginas carregam sem erro de JavaScript; o usuário testou numa sala real os itens dos PRs #57 e #60.
+
+**Pendências**
+- **Gabarito exposto (prioridade).** A política "Leitura de questões" (`20261208150000_quizzes_server_only.sql`) libera `select` em `questions` para `anon` e `authenticated` com `using (true)`. Com isso, qualquer pessoa lê todas as questões com o gabarito, inclusive as de quizzes privados. As telas do aluno (`game/play`) e da Arena leem `correct_option`, e o gabarito dos outros tipos fica em `options` (`correctIndex`, `correctSequence`, `correctOrder`). Há também a visão `public_quiz_questions`, que não está nas migrações. A correção precisa de migração e de rotas no servidor, com plano aprovado antes.
+- Investigar as 12 falhas antigas dos testes unitários.
+- Remover a worktree `menteafiada-img` e versionar os scripts de QA da extensão.
+- Lote 2 do catálogo (Codex, seguindo [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md)).
+
+**Próxima ação.** Apresentar ao usuário o plano de correção do gabarito exposto.
+
+### Passagem anterior — 07/12/2026, Divulgação no painel do proprietário, fase 2 (Claude Code)
 
 **Estado.** `main` em `4c7b06c` (PR #52 mesclado, com a extensão fase 1 e o botão de abertura). Branch `feat/divulgacao-painel`, na cópia principal.
 
