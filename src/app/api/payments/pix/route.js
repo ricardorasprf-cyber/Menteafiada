@@ -1,5 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { getArenaRewardAccess } from "@/lib/arenaEngine";
+import { getTrialAccess } from "@/lib/trials";
 import { normalizeSchoolName } from "@/lib/schoolName";
 import { acceptPendingInstitutionalInvitations, cancelPixOrder, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
 
@@ -13,16 +14,20 @@ export async function GET(request) {
         await acceptPendingInstitutionalInvitations(user).catch(() => false)) {
       seatAccessUntil = await getInstitutionalEducatorAccess(user.id);
     }
-    // Prêmio da Arena (1 mês de Aluno Pro): vale só quando não há plano pago nem licença de escola.
-    const arenaRewardUntil = !entitlement && !seatAccessUntil
+    // Teste de 15 dias do Educador Pro, aprovado pelo proprietário.
+    const trialUntil = !entitlement && !seatAccessUntil
+      ? await getTrialAccess(getPaymentsDatabase(), user.id) : null;
+    // Prêmio da Arena (1 mês de Aluno Pro): vale só quando não há plano pago, licença de escola nem teste.
+    const arenaRewardUntil = !entitlement && !seatAccessUntil && !trialUntil
       ? await getArenaRewardAccess(getPaymentsDatabase(), user.id) : null;
     const summary = {
       enabled: isPixCheckoutEnabled(),
       simulation: isPixSimulationEnabled(),
       institutionalEnabled: isInstitutionalPixEnabled(),
-      accessUntil: entitlement?.access_until ?? seatAccessUntil ?? arenaRewardUntil,
-      planId: entitlement?.plan_id === "manager" ? "institutional" : entitlement?.plan_id ?? (seatAccessUntil ? "creator_pro" : arenaRewardUntil ? "student_pro" : null),
+      accessUntil: entitlement?.access_until ?? seatAccessUntil ?? trialUntil ?? arenaRewardUntil,
+      planId: entitlement?.plan_id === "manager" ? "institutional" : entitlement?.plan_id ?? (seatAccessUntil || trialUntil ? "creator_pro" : arenaRewardUntil ? "student_pro" : null),
       arenaReward: Boolean(arenaRewardUntil),
+      trial: Boolean(trialUntil),
       billingCycle: entitlement?.billing_cycle ?? null,
     };
     if (new URL(request.url).searchParams.get("view") !== "summary") return Response.json(summary);

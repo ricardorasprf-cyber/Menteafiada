@@ -21,6 +21,10 @@ export async function resolvePlanForUser(user) {
     const entitlement = await getPixEntitlement(user.id);
     if (entitlement) return resolveUserPlan(role, entitlement.plan_id === "manager" ? "institutional" : entitlement.plan_id);
     if (await getInstitutionalEducatorAccess(user.id)) return resolveUserPlan(role, "creator_pro");
+    // Teste de 15 dias aprovado pelo proprietário (vence sozinho).
+    const trialDb = getServiceDatabase();
+    const { getTrialAccess } = await import("@/lib/trials");
+    if (trialDb && await getTrialAccess(trialDb, user.id)) return resolveUserPlan(role, "creator_pro");
     if (plan.key === "free") {
       const db = getServiceDatabase();
       const { getArenaRewardAccess } = await import("@/lib/arenaEngine");

@@ -2,6 +2,7 @@
 // GET: fila de próximos contatos e catálogo. POST: conversas, situação e eventos registrados no WhatsApp.
 import { getServiceDatabase } from "@/lib/serverPlan";
 import { PROSPECT_FIELDS, cleanSyncContact, outreachQueue, syncTokenMatches } from "@/lib/outreach";
+import { dueTrialMessages } from "@/lib/trials";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store" };
@@ -20,7 +21,16 @@ export async function GET(request) {
       phone: p.phone, org: p.org, name: p.name, segment: p.segment, city: p.city, uf: p.uf, site: p.site,
       stars: p.stars, reasons: p.rating_reasons, tools: p.tools, status: p.status, notes: p.notes,
     }));
-    return Response.json({ catalog, queue }, { headers: noStore });
+    // Mensagens do teste de 15 dias que já estão na hora (o envio é feito com o clique na extensão).
+    const { data: grants, error: grantsError } = await db.from("trial_grants")
+      .select("id, prospect_id, status, decided_at, access_until, messages_sent")
+      .eq("status", "approved").gt("access_until", new Date().toISOString());
+    if (grantsError) throw grantsError;
+    const phoneOf = new Map(data.map((p) => [p.id, p.phone]));
+    const trialMessages = grants.flatMap((g) => phoneOf.has(g.prospect_id)
+      ? dueTrialMessages(g).map((m) => ({ ...m, phone: phoneOf.get(g.prospect_id) }))
+      : []);
+    return Response.json({ catalog, queue, trialMessages }, { headers: noStore });
   } catch {
     return new Response(null, { status: 503 });
   }
@@ -65,6 +75,18 @@ export async function POST(request) {
       if (c.events.length) {
         const { error } = await db.from("outreach_events").insert(c.events.map((e) => ({ ...e, prospect_id: id })));
         if (error) throw error;
+      }
+      if (c.trialSent.length) {
+        const { data: grant, error } = await db.from("trial_grants").select("id, messages_sent")
+          .eq("prospect_id", id).eq("status", "approved").maybeSingle();
+        if (error) throw error;
+        const fresh = grant ? c.trialSent.filter((t) => !grant.messages_sent?.[t.key]) : [];
+        if (fresh.length) {
+          const sent = { ...(grant.messages_sent || {}), ...Object.fromEntries(fresh.map((t) => [t.key, t.at])) };
+          const { error: updateError } = await db.from("trial_grants").update({ messages_sent: sent }).eq("id", grant.id);
+          if (updateError) throw updateError;
+          await db.from("outreach_events").insert(fresh.map((t) => ({ prospect_id: id, kind: "trial_message", detail: { key: t.key, at: t.at } })));
+        }
       }
       saved++;
     }

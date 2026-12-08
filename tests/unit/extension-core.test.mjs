@@ -186,10 +186,10 @@ test("avisos do WhatsApp não entram na conversa nem no pedido à IA", () => {
   assert.doesNotMatch(prompt, /programou/);
 });
 
-test("roteiro: convida a conhecer e pergunta da plataforma atual; teste de 1 mês só com interesse claro", () => {
+test("roteiro: convida a conhecer e pergunta da plataforma atual; teste de 15 dias só com interesse claro", () => {
   assert.match(C.DEFAULT_SCRIPT, /convidando a pessoa a conhecer a plataforma/);
   assert.match(C.DEFAULT_SCRIPT, /já usa alguma plataforma gamificada/);
-  assert.match(C.DEFAULT_SCRIPT, /Não ofereça o teste de 1 mês logo de início/);
+  assert.match(C.DEFAULT_SCRIPT, /Não ofereça o teste gratuito de 15 dias do plano Educador Pro logo de início/);
   assert.doesNotMatch(C.DEFAULT_SCRIPT, /e oferecer 1 mês de teste/);
   assert.match(C.DEFAULT_SCRIPT, /##meta status=/, "formato da resposta mantido");
 });
