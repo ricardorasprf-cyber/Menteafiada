@@ -265,8 +265,8 @@ async function askAi(phone, purpose) {
     prompt = C.buildPrompt({ settings, contact, sinceIndex: sentCount, opening: true });
   } else if (thread && sentCount >= messages.length) {
     prompt = purpose === "followup" || C.lastMessage(contact)?.dir === "out"
-      ? "O contato ainda não respondeu. Escreva um retorno curto e gentil, sem repetir a apresentação (lembre a linha ##meta)."
-      : "Reescreva a última sugestão de outro jeito, mais natural (lembre a linha ##meta).";
+      ? "O contato ainda não respondeu. Escreva um retorno curto e gentil, sem repetir a apresentação (comece com a linha ##inicio e termine com a linha ##meta)."
+      : "Reescreva a última sugestão de outro jeito, mais natural (comece com a linha ##inicio e termine com a linha ##meta).";
   } else {
     prompt = C.buildPrompt({ settings, contact, sinceIndex: sentCount });
   }

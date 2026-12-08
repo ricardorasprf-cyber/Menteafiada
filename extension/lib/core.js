@@ -88,11 +88,15 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return { fromMe, phone: j && j[2] !== "lid" ? j[1] : "", jid: j ? j[1] : "", key: id };
   }
 
+  // Avisos do próprio WhatsApp que aparecem na conversa (não são falas de ninguém).
+  const SYSTEM_NOTICE = /^(?:voc[eê]|you)\s+(?:programou|agendou|apagou|fixou|desafixou|bloqueou|desbloqueou|scheduled|deleted|pinned|unpinned|blocked|unblocked)\b|^(?:esta|essa)\s+mensagem\s+foi\s+apagada|^this message was deleted|^mensagem apagada|^as mensagens e (?:as )?liga[cç][oõ]es s[aã]o protegidas|^messages and calls are end-to-end encrypted/i;
+  const isSystemNotice = (text) => SYSTEM_NOTICE.test(String(text ?? "").trim());
+
   function mergeMessages(stored = [], scraped = []) {
     const seen = new Set(stored.map((m) => m.id));
     const added = [];
     for (const message of scraped) {
-      if (!message?.id || seen.has(message.id) || !String(message.text ?? "").trim()) continue;
+      if (!message?.id || seen.has(message.id) || !String(message.text ?? "").trim() || isSystemNotice(message.text)) continue;
       seen.add(message.id);
       added.push({ id: message.id, dir: message.dir === "out" ? "out" : "in", text: String(message.text).trim(), at: message.at || null });
     }
@@ -133,9 +137,15 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
   const OPENING_FIRST = "Ainda não conversamos. Escreva a primeira mensagem de abordagem: curta, pessoal, sem parecer propaganda, citando a instituição se souber o nome, e terminando com uma pergunta simples.";
   const OPENING_AGAIN = "Escreva uma mensagem de retomada para reabrir esta conversa: curta, natural, lembrando de onde paramos, sem repetir a apresentação, terminando com uma pergunta simples.";
 
+  // Marca de início: a extensão aproveita só o que vem entre ##inicio e ##meta. Assim, avisos e resumos de
+  // raciocínio que a página da IA mostra junto da resposta ("O Claude respondeu:", "Identificando...") ficam de fora.
+  const FORMAT_RULE = "Formato obrigatório: a primeira linha da sua resposta é exatamente ##inicio; depois vem só o texto para o WhatsApp; a última linha é a linha ##meta.";
+  const FORMAT_REMINDER = "(comece com a linha ##inicio e termine com a linha ##meta)";
+
   // Quantas mensagens recentes vão em todo pedido: a IA sempre vê quem disse o quê, mesmo se a conversa dela se perder.
   const CONTEXT_LIMIT = 20;
-  function recentTranscript(messages) {
+  function recentTranscript(all) {
+    const messages = all.filter((m) => !isSystemNotice(m.text));
     const recent = messages.slice(-CONTEXT_LIMIT);
     const omitted = messages.length - recent.length;
     const header = "Conversa no WhatsApp até agora (Nós = nossa equipe; Contato = a pessoa)" + (omitted ? `, só as últimas ${recent.length} de ${messages.length} mensagens` : "") + ":";
@@ -160,15 +170,22 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
       const body = !messages.length
         ? OPENING_FIRST
         : `${recentTranscript(messages)}\n\n${opening ? OPENING_AGAIN : "Escreva a próxima mensagem."}`;
-      return `${script}\n\nContato:\n${who || "(sem dados)"}\n\n${body}`;
+      return `${script}\n\nContato:\n${who || "(sem dados)"}\n\n${body}\n\n${FORMAT_RULE}`;
     }
     const lines = messages.length ? `${recentTranscript(messages)}\n\n` : "";
     const ask = opening ? (messages.length ? OPENING_AGAIN : OPENING_FIRST) : "Escreva a próxima mensagem, respondendo à última mensagem do Contato.";
-    return `${lines}${ask} (lembre a linha ##meta no final).`;
+    return `${lines}${ask} ${FORMAT_REMINDER}`;
   }
 
+  const AI_LABEL_LINE = /^\s*(?:o\s+|a\s+)?(?:claude|chatgpt|gemini)\s+(?:respondeu|disse|escreveu|responded|said|wrote)\s*:[^\n]*\n*/i;
+
   function parseAiReply(raw) {
-    const text = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
+    let text = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
+    // Com a marca ##inicio, descarta tudo o que veio antes dela (avisos e resumos da página da IA).
+    const startLines = text.split("\n");
+    let start = -1;
+    startLines.forEach((line, i) => { if (/^\s*#{1,3}\s*in[ií]cio\b/i.test(line)) start = i; });
+    if (start >= 0) text = startLines.slice(start + 1).join("\n").trim();
     const meta = { status: "", email: "", next: "" };
     const lines = text.split("\n");
     const metaIndex = lines.findIndex((line) => /^\s*#{1,3}\s*meta\b/i.test(line));
@@ -184,6 +201,8 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
       meta.email = email ? email[0].toLowerCase() : "";
       meta.next = field("proximo") || field("próximo");
     }
+    // Aviso da página da IA lido junto com a resposta ("O Claude respondeu: ...", "ChatGPT disse:").
+    body = body.replace(AI_LABEL_LINE, "").trim();
     body = body.replace(/^["“]|["”]$/g, "").replace(/\*\*(.+?)\*\*/g, "$1").trim();
     const bubbles = body.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
     const merged = bubbles.length > 3 ? [...bubbles.slice(0, 2), bubbles.slice(2).join("\n")] : bubbles;
@@ -389,7 +408,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
-    buildPrompt, parseAiReply, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
+    buildPrompt, parseAiReply, isSystemNotice, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
     toCsv, parseCsv, importProspects, inHours, BACKUP_FIELDS, backupCsv, localDay,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

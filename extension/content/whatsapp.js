@@ -61,6 +61,7 @@
       jid ||= info.jid;
       phone ||= info.phone;
       const { text, at } = textOf(row);
+      if (C.isSystemNotice(text)) continue;
       messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at });
     }
     if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : name ? `name:${name}` : "");

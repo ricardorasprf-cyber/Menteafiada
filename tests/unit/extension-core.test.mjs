@@ -161,6 +161,31 @@ test("texto cortado no envio é detectado; emoji ausente e formatação não con
   assert.equal(C.looksTruncated("Outra coisa", "Oi, Vilma!"), false);
 });
 
+test("resposta da IA: aviso da página ('O Claude respondeu:') não vira balão", () => {
+  const raw = "O Claude respondeu: Oi, Vilma!\n\nOi, Vilma! Tudo bem?\n\nQuer experimentar nas suas aulas?\n##meta status=conversando; email=; proximo=x";
+  assert.deepEqual(C.parseAiReply(raw).bubbles, ["Oi, Vilma! Tudo bem?", "Quer experimentar nas suas aulas?"]);
+  assert.deepEqual(C.parseAiReply("ChatGPT disse:\nOlá, Ana!").bubbles, ["Olá, Ana!"]);
+  assert.deepEqual(C.parseAiReply("O Claude é ótimo, disse a professora: vamos testar?").bubbles, ["O Claude é ótimo, disse a professora: vamos testar?"], "frase comum não é cortada");
+});
+
+test("marca ##inicio: só o que vem depois dela vira mensagem (resumo de raciocínio fica de fora)", () => {
+  const raw = "O Claude respondeu: Que ótimo, Vilma!\nIdentificando quem está enviando as mensagens\n##inicio\nQue ótimo, Vilma! 😊\n\nMe passa o e-mail?\n##meta status=interessado; email=; proximo=receber e-mail";
+  const r = C.parseAiReply(raw);
+  assert.deepEqual(r.bubbles, ["Que ótimo, Vilma! 😊", "Me passa o e-mail?"]);
+  assert.equal(r.status, "interessado");
+  assert.match(C.buildPrompt({ settings: settings(), contact: { phone: "p", messages: [{ id: "1", dir: "in", text: "Oi" }] } }), /primeira linha da sua resposta é exatamente ##inicio/);
+  assert.match(C.buildPrompt({ settings: settings(), contact: { phone: "p", messages: [{ id: "1", dir: "in", text: "Oi" }] }, sinceIndex: 1 }), /comece com a linha ##inicio e termine com a linha ##meta/);
+});
+
+test("avisos do WhatsApp não entram na conversa nem no pedido à IA", () => {
+  for (const t of ["Você programou uma mensagem.", "Esta mensagem foi apagada", "You deleted this message"]) assert.ok(C.isSystemNotice(t), t);
+  for (const t of ["Você programou a aula de amanhã?", "To com medo", "Sim"]) assert.equal(C.isSystemNotice(t), t.startsWith("Você programou"), t);
+  const { messages } = C.mergeMessages([], [{ id: "1", dir: "in", text: "Você programou uma mensagem." }, { id: "2", dir: "in", text: "To com medo" }]);
+  assert.deepEqual(messages.map((m) => m.text), ["To com medo"]);
+  const prompt = C.buildPrompt({ settings: settings(), contact: { phone: "p", messages: [{ id: "a", dir: "in", text: "Você programou uma mensagem." }, { id: "b", dir: "in", text: "Oi" }] }, sinceIndex: 1 });
+  assert.doesNotMatch(prompt, /programou/);
+});
+
 test("auto-envio responde no máximo uma vez a cada mensagem do contato", () => {
   const noon = new Date(2026, 0, 5, 12).getTime();
   const on = settings({ autoSend: true });

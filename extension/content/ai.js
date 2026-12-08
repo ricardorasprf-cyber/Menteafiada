@@ -50,11 +50,24 @@
   };
   const visible = (el) => !!el && el.getClientRects().length > 0;
 
+  // Texto da resposta: tira avisos só para leitores de tela ("O Claude respondeu:") e botões/resumos
+  // expansíveis (ex.: o resumo do raciocínio do Claude, "Identificando quem está enviando...").
+  const HIDDEN_FOR_SCREEN_READERS = ".sr-only, .visually-hidden, [class*='sr-only'], [class*='visually-hidden'], button, summary, [role='button']";
+  function visibleText(el) {
+    if (!el) return "";
+    let text = el.innerText || "";
+    for (const hidden of el.querySelectorAll(HIDDEN_FOR_SCREEN_READERS)) {
+      const piece = (hidden.innerText || hidden.textContent || "").trim();
+      if (piece) text = text.replace(piece, "");
+    }
+    return text.trim();
+  }
+
   function status() {
     const replies = all(selectors.reply);
     const lastEl = replies.at(-1);
     const streaming = visible(first(selectors.stop)) || lastEl?.closest("[data-is-streaming='true']") != null;
-    return { count: replies.length, last: (lastEl?.innerText || "").trim(), streaming, url: location.href };
+    return { count: replies.length, last: visibleText(lastEl), streaming, url: location.href };
   }
 
   async function insert(input, text) {
