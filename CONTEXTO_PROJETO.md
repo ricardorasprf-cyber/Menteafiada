@@ -4,7 +4,36 @@ Ponto de retomada atualizado em 08/12/2026. Comece pelo ponto de retomada e conf
 
 ## Ponto de retomada
 
-### Passagem mais recente — 08/12/2026, quiz ao vivo, planos e extensão 0.4.5 (Claude Code)
+### Passagem mais recente — 08/12/2026, perfis do Clerk e gabarito no servidor (Claude Code)
+
+**Estado.** `main` em `813ce66` (PR #61 mesclado). Tudo abaixo está em produção, com deploy da Vercel conferido e testado pelo usuário em menteafiada.net.
+
+**Entregas**
+
+| Item | O que mudou |
+|---|---|
+| Webhook do Clerk | O Clerk de produção não tinha nenhum endpoint, por isso contas novas não ganhavam perfil e ficavam fora de "Perfis & Planos". O usuário criou o endpoint `https://menteafiada.net/api/webhooks/clerk` com `user.created` e `user.updated`, trocou `CLERK_WEBHOOK_SECRET` na Vercel e fez redeploy; o teste `user.updated` deu Succeeded. `user.deleted` ficou de fora de propósito: o tratamento apaga o perfil e os `game_players` da conta. |
+| #62 | `GET /api/profile` cria o perfil que falta no primeiro acesso (Explorador, nome e e-mail do Clerk, papel só dos metadados públicos válidos), sem alterar perfis existentes. Botão "Sincronizar contas do Clerk" no painel do dono (`/api/admin/profiles/sync`, só proprietário): prévia sem gravar e confirmação antes de criar (`ignoreDuplicates`). Teste `profiles-self-heal`. Em produção, o usuário sincronizou as 2 contas que faltavam: 5 perfis. |
+| #61 | Gabarito, etapa 1 (só código): aluno e Arena recebem as perguntas por `/api/game/questions` sem gabarito (lacunas e ordenação embaralhadas, de forma estável); `?reveal=N` só libera a alternativa certa com o tempo esgotado na questão atual. Professor lê as questões completas por `GET /api/quizzes?quizId=` (autor, proprietário, ou quiz público/oficial). Mudança de comportamento: o anfitrião não abre mais quizzes privados de outros educadores. Teste `answer-key-privacy`. |
+| #54 | Documentação da passagem anterior. |
+
+**Validação**
+- QA local no Edge com Clerk de desenvolvimento e Supabase de QA, contas e quiz sintéticos, removidos ao fim: perfis 22/22; gabarito 23/23, com a professora no computador e o aluno num celular de 390 px (sem rolagem lateral, nenhuma resposta com gabarito, correção no servidor dos 4 tipos). Scripts `profiles_qa.mjs` e `gabarito_qa.mjs` no scratchpad da sessão (fora do Git).
+- Lint comparado mensagem por mensagem: nenhuma nova. Build `--webpack` ok. Suíte unitária: as mesmas 12 falhas antigas.
+- No QA, as contas de desenvolvimento Ricardo Alves e MenteAfiada ganharam perfil no banco de QA (efeito da sincronização de teste).
+- Na worktree, `next dev` não serve (Turbopack não segue o atalho do `node_modules` e o Clerk não carrega): use `next build --webpack` e `next start -p 3200`.
+
+**Prévias da Vercel não funcionam para branches comuns.** O ambiente Preview genérico não tem `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (o middleware falha com MIDDLEWARE_INVOCATION_FAILED) e usa o Supabase de produção sem a chave de serviço. Só as branches `qa/pix-institucional`, `qa/pix-ciclos-preview` e `qa/mercado-pago-webhook` têm o conjunto completo. Configurar prévias apontando para o QA exige aprovação de credenciais.
+
+**Pendências**
+- **Gabarito, etapa 2 — agendada pelo usuário para a semana de 14/12/2026.** O banco ainda aceita `select` em `questions` com a chave pública (política "Leitura de questões", `using (true)`). Plano apresentado: (1) ler, só para consulta, a definição da visão `public_quiz_questions` no QA e na produção; (2) migração que revoga `select` em `questions` de `anon` e `authenticated` e concede só as colunas `id`, `quiz_id` e `image_url` (mantém a lista do painel de quizzes, que embute `questions(id, image_url)`, e as contagens); revogar também a visão se ela expuser gabarito; (3) `src/app/api/quizzes/official/route.js` contar com a chave de serviço; (4) aplicar primeiro no QA e rodar `profiles_qa`/`gabarito_qa` e os testes; (5) produção só com aprovação específica. Reversão: devolver o `grant select`.
+- Investigar as 12 falhas antigas dos testes unitários.
+- Remover a worktree `menteafiada-img` e versionar os scripts de QA (extensão, perfis, gabarito).
+- Lote 2 do catálogo (Codex, seguindo [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md)).
+
+**Próxima ação.** Na semana de 14/12/2026, confirmar com o usuário e executar a etapa 2 do gabarito no QA.
+
+### Passagem anterior — 08/12/2026, quiz ao vivo, planos e extensão 0.4.5 (Claude Code)
 
 **Estado.** `main` em `7459807` (PR #55 mesclado). Tudo abaixo está em produção, com deploy da Vercel conferido. A cópia principal continua na branch `fix/extensao-acompanhar`, já mesclada: o usuário carrega a extensão a partir dessa pasta. A cópia temporária `menteafiada-img` (worktree com atalho para o `node_modules` da principal) foi usada para o site e pode ser removida com cuidado.
 
@@ -53,7 +82,7 @@ Ponto de retomada atualizado em 08/12/2026. Comece pelo ponto de retomada e conf
 - Remover a worktree `menteafiada-img` e versionar os scripts de QA da extensão.
 - Lote 2 do catálogo (Codex, seguindo [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md)).
 
-**Próxima ação.** Apresentar ao usuário o plano de correção do gabarito exposto.
+**Próxima ação (superada).** O plano do gabarito foi aprovado e a etapa 1 entrou no PR #61; veja a passagem mais recente.
 
 ### Passagem anterior — 07/12/2026, Divulgação no painel do proprietário, fase 2 (Claude Code)
 
