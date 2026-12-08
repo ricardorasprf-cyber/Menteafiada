@@ -562,6 +562,44 @@ function GamePlayContent() {
     session?.current_question_index,
   ]);
 
+  // Imagem da questão: exibida logo abaixo do enunciado, em todos os tipos de questão.
+  const questionImage = currentImgSrc && !imgHasFailed ? (
+            <div
+              className={`relative w-full flex flex-col items-center justify-center p-2.5 rounded-2xl border min-h-[140px] overflow-hidden group ${styles.imageWrapper}`}
+            >
+              {imgLoading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-slate-900/60 z-10">
+                  <div className="w-7 h-7 border-3 border-purple-500 border-t-transparent rounded-full animate-spin" />
+                </div>
+              )}
+
+              <img
+                src={currentImgSrc}
+                alt={t("play_question_image")}
+                referrerPolicy="no-referrer"
+                onLoad={() => setImgLoading(false)}
+                onError={() => {
+                  if (!currentImgSrc.includes("wsrv.nl")) {
+                    setCurrentImgSrc(
+                      `https://wsrv.nl/?url=${encodeURIComponent(
+                        currentQuestion.image_url
+                      )}&w=800&output=webp`
+                    );
+                  } else {
+                    setImgLoading(false);
+                    setImgHasFailed(true);
+                  }
+                }}
+                className={`max-h-52 w-auto max-w-full object-contain rounded-xl shadow-md transition-all duration-300 cursor-zoom-in ${
+                  imgLoading
+                    ? "opacity-0 scale-95"
+                    : "opacity-100 scale-100"
+                }`}
+                onClick={() => setZoomedImage(currentImgSrc)}
+              />
+            </div>
+  ) : null;
+
   /**
    * Envio da resposta ao servidor, que corrige, bloqueia a repetição da mesma
    * questão e soma os pontos. A correção local só serve de retorno visual se a rede falhar.
@@ -1155,44 +1193,6 @@ function GamePlayContent() {
       </div>
     );
   }
-
-  // Imagem da questão: exibida logo abaixo do enunciado, em todos os tipos de questão.
-  const questionImage = currentImgSrc && !imgHasFailed ? (
-            <div
-              className={`relative w-full flex flex-col items-center justify-center p-2.5 rounded-2xl border min-h-[140px] overflow-hidden group ${styles.imageWrapper}`}
-            >
-              {imgLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-900/60 z-10">
-                  <div className="w-7 h-7 border-3 border-purple-500 border-t-transparent rounded-full animate-spin" />
-                </div>
-              )}
-
-              <img
-                src={currentImgSrc}
-                alt={t("play_question_image")}
-                referrerPolicy="no-referrer"
-                onLoad={() => setImgLoading(false)}
-                onError={() => {
-                  if (!currentImgSrc.includes("wsrv.nl")) {
-                    setCurrentImgSrc(
-                      `https://wsrv.nl/?url=${encodeURIComponent(
-                        currentQuestion.image_url
-                      )}&w=800&output=webp`
-                    );
-                  } else {
-                    setImgLoading(false);
-                    setImgHasFailed(true);
-                  }
-                }}
-                className={`max-h-52 w-auto max-w-full object-contain rounded-xl shadow-md transition-all duration-300 cursor-zoom-in ${
-                  imgLoading
-                    ? "opacity-0 scale-95"
-                    : "opacity-100 scale-100"
-                }`}
-                onClick={() => setZoomedImage(currentImgSrc)}
-              />
-            </div>
-  ) : null;
 
   return (
     <div
