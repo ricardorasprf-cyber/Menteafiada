@@ -1761,7 +1761,6 @@ function HostGameContent() {
                   src={activeQuestionObj.image_url}
                   alt={t("host_question_image")}
                   referrerPolicy="no-referrer"
-                  crossOrigin="anonymous"
                   className="max-h-64 w-auto object-contain rounded-xl shadow-md"
                   onError={(e) => {
                     const originalUrl = activeQuestionObj.image_url;

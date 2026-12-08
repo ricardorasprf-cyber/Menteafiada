@@ -866,7 +866,6 @@ function GamePlayContent() {
                       src={currentImgSrc}
                       alt={t("play_question_image")}
                       referrerPolicy="no-referrer"
-                      crossOrigin="anonymous"
                       onLoad={() => setImgLoading(false)}
                       onError={() => {
                         if (!currentImgSrc.includes("wsrv.nl")) {
@@ -1155,7 +1154,6 @@ function GamePlayContent() {
                 src={zoomedImage}
                 alt="Imagem Ampliada"
                 referrerPolicy="no-referrer"
-                crossOrigin="anonymous"
                 className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-slate-700"
               />
               <button
