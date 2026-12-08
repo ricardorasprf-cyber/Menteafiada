@@ -26,6 +26,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
 import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
+import { answerRevealed, optionTone } from "@/lib/answerReveal";
 import LiveWordCloud from "@/app/components/LiveWordCloud";
 import QuickPulseOverlay from "@/app/components/QuickPulseOverlay";
 import ClassBreak from "@/app/components/ClassBreak";
@@ -545,6 +546,25 @@ function GamePlayContent() {
   const parsedCurrentOptions = parseQuestionOptions(currentQuestion?.options);
   const currentQuestionType = parsedCurrentOptions.type;
   const currentOptionsData = parsedCurrentOptions.data;
+  // Gabarito na tela do aluno: só quando o tempo da questão acaba (ninguém mais pode responder).
+  const revealAnswer = answerRevealed(session);
+  const correctOptionIdx =
+    currentQuestion?.correct_option !== undefined && currentQuestion?.correct_option !== null
+      ? Number(currentQuestion.correct_option)
+      : -1;
+  const correctTrueFalseIdx = Number(currentOptionsData?.correctIndex ?? currentQuestion?.correct_option ?? 0);
+  const toneOf = (index, correct) => optionTone({ revealed: revealAnswer, index, correct, selected: hasAnswered ? selectedOption : null });
+  const TONE_CLASS = {
+    correct: "bg-emerald-600 ring-4 ring-emerald-300 scale-[1.02] opacity-100",
+    wrong: "bg-rose-600 ring-4 ring-rose-300 opacity-100",
+    muted: "bg-slate-500 opacity-40",
+  };
+  const toneLabel = (tone, index) =>
+    tone === "correct"
+      ? `✔ ${t(index === selectedOption && hasAnswered ? "play_your_answer_correct" : "play_correct_answer")}`
+      : tone === "wrong"
+        ? `✖ ${t("play_your_answer")}`
+        : null;
 
   useEffect(() => {
     if (currentQuestion?.image_url) {
@@ -966,18 +986,24 @@ function GamePlayContent() {
                           session.time_state !== "RODANDO"
                         }
                         onClick={() => handleSelectTrueFalse(0)}
-                        className={`p-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                          hasAnswered ||
-                          checkingExistingAnswer ||
-                          session.time_state !== "RODANDO"
-                            ? "opacity-60 cursor-not-allowed"
-                            : "active:scale-95"
-                        } ${
-                          selectedOption === 0 ? "ring-4 ring-white scale-105" : ""
+                        data-tone={toneOf(0, correctTrueFalseIdx)}
+                        className={`p-6 rounded-2xl text-white font-black text-base shadow-lg transition-all flex flex-col items-center gap-2 cursor-pointer ${
+                          revealAnswer
+                            ? `${TONE_CLASS[toneOf(0, correctTrueFalseIdx)]} cursor-not-allowed`
+                            : `bg-emerald-600 hover:bg-emerald-500 ${
+                                hasAnswered ||
+                                checkingExistingAnswer ||
+                                session.time_state !== "RODANDO"
+                                  ? "opacity-60 cursor-not-allowed"
+                                  : "active:scale-95"
+                              } ${selectedOption === 0 ? "ring-4 ring-white scale-105" : ""}`
                         }`}
                       >
                         <span className="text-3xl">✅</span>
                         <span>VERDADEIRO</span>
+                        {toneLabel(toneOf(0, correctTrueFalseIdx), 0) && (
+                          <span className="text-xs font-bold">{toneLabel(toneOf(0, correctTrueFalseIdx), 0)}</span>
+                        )}
                       </button>
 
                       <button
@@ -988,18 +1014,24 @@ function GamePlayContent() {
                           session.time_state !== "RODANDO"
                         }
                         onClick={() => handleSelectTrueFalse(1)}
-                        className={`p-6 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-base shadow-lg transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                          hasAnswered ||
-                          checkingExistingAnswer ||
-                          session.time_state !== "RODANDO"
-                            ? "opacity-60 cursor-not-allowed"
-                            : "active:scale-95"
-                        } ${
-                          selectedOption === 1 ? "ring-4 ring-white scale-105" : ""
+                        data-tone={toneOf(1, correctTrueFalseIdx)}
+                        className={`p-6 rounded-2xl text-white font-black text-base shadow-lg transition-all flex flex-col items-center gap-2 cursor-pointer ${
+                          revealAnswer
+                            ? `${TONE_CLASS[toneOf(1, correctTrueFalseIdx)]} cursor-not-allowed`
+                            : `bg-rose-600 hover:bg-rose-500 ${
+                                hasAnswered ||
+                                checkingExistingAnswer ||
+                                session.time_state !== "RODANDO"
+                                  ? "opacity-60 cursor-not-allowed"
+                                  : "active:scale-95"
+                              } ${selectedOption === 1 ? "ring-4 ring-white scale-105" : ""}`
                         }`}
                       >
                         <span className="text-3xl">❌</span>
                         <span>FALSO</span>
+                        {toneLabel(toneOf(1, correctTrueFalseIdx), 1) && (
+                          <span className="text-xs font-bold">{toneLabel(toneOf(1, correctTrueFalseIdx), 1)}</span>
+                        )}
                       </button>
                     </div>
                   </>
@@ -1021,6 +1053,8 @@ function GamePlayContent() {
                           "bg-emerald-600 hover:bg-emerald-700",
                         ];
                         const isSelected = selectedOption === i;
+                        const tone = toneOf(i, correctOptionIdx);
+                        const label = toneLabel(tone, i);
 
                         return (
                           <button
@@ -1032,20 +1066,23 @@ function GamePlayContent() {
                               session.time_state !== "RODANDO"
                             }
                             onClick={() => handleSelectOption(i)}
+                            data-tone={tone}
                             className={`w-full p-4 font-bold rounded-2xl text-left text-sm transition-all flex items-center justify-between cursor-pointer text-white shadow-md ${
-                              colors[i % 4]
-                            } ${
-                              hasAnswered ||
-                              checkingExistingAnswer ||
-                              session.time_state !== "RODANDO"
-                                ? "opacity-60 cursor-not-allowed"
-                                : "active:scale-95"
-                            } ${isSelected ? "ring-4 ring-white scale-[1.02]" : ""}`}
+                              revealAnswer
+                                ? `${TONE_CLASS[tone]} cursor-not-allowed`
+                                : `${colors[i % 4]} ${
+                                    hasAnswered ||
+                                    checkingExistingAnswer ||
+                                    session.time_state !== "RODANDO"
+                                      ? "opacity-60 cursor-not-allowed"
+                                      : "active:scale-95"
+                                  } ${isSelected ? "ring-4 ring-white scale-[1.02]" : ""}`
+                            }`}
                           >
                             <span>
                               {String.fromCharCode(65 + i)}. {opt}
                             </span>
-                            {isSelected && <span>✔️</span>}
+                            {label ? <span className="text-xs shrink-0 ml-2">{label}</span> : isSelected && <span>✔️</span>}
                           </button>
                         );
                       })}
@@ -1185,11 +1222,13 @@ function GamePlayContent() {
           playerId={player.id}
         />
         <ClassBreak sessionId={session.id} isHost={false} />
+        {session.status !== "FINALIZADO" && (
         <ArenaChat
           sessionId={session.id}
           playerName={player.player_name}
           userClerkId={user?.id}
         />
+        )}
       </div>
     );
   }

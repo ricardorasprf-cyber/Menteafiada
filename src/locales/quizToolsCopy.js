@@ -170,5 +170,8 @@ export const quizToolsCopy = {
   play_locked_hint: ["Sua pontuação anterior foi preservada. Aguarde a próxima pergunta.","Your previous score was kept. Wait for the next question.","Tu puntuación anterior se conservó. Espera la siguiente pregunta.","Votre score précédent est conservé. Attendez la question suivante."],
   play_privacy: ["🔒 Ao entrar, você concorda com o uso do apelido apenas para a dinâmica da partida. Nenhum dado pessoal sensível é exposto publicamente.","🔒 By joining, you agree that your nickname is used only during the match. No sensitive personal data is shown publicly.","🔒 Al entrar, aceptas que tu apodo se use solo durante la partida. No se expone públicamente ningún dato personal sensible.","🔒 En entrant, vous acceptez que votre pseudo serve uniquement pendant la partie. Aucune donnée personnelle sensible n’est affichée publiquement."],
   play_explore_arena: ["Explorar Salas Abertas na Arena","Explore open Arena rooms","Explorar salas abiertas en la Arena","Explorer les salles ouvertes de l’Arène"],
+  play_correct_answer: ["Resposta correta","Correct answer","Respuesta correcta","Bonne réponse"],
+  play_your_answer: ["Sua resposta","Your answer","Tu respuesta","Votre réponse"],
+  play_your_answer_correct: ["Sua resposta: correta","Your answer: correct","Tu respuesta: correcta","Votre réponse : correcte"],
   play_loading: ["Carregando jogo...","Loading game...","Cargando juego...","Chargement du jeu..."],
 };
