@@ -259,6 +259,17 @@ function init() {
     editingSuggestionFor = null;
   });
   $("cancel").addEventListener("click", () => send({ type: "cancel-send" }));
+  // Uma só escolha de IA: os seletores da aba Conversa e da aba Ajustes gravam na hora e ficam iguais.
+  const chooseProvider = async (key) => {
+    if (!(key in C.PROVIDERS) || key === state.settings.provider) return;
+    $("provider").value = $("cProvider").value = key;
+    state.settings = { ...state.settings, provider: key };
+    await saveSettings({ provider: key });
+    alertMsg(`IA trocada para ${C.PROVIDERS[key].label}. Os próximos pedidos vão para ela.`);
+  };
+  $("cProvider").addEventListener("change", (e) => chooseProvider(e.target.value));
+  $("provider").addEventListener("change", (e) => chooseProvider(e.target.value));
+
   $("resetAi").addEventListener("click", async () => {
     editingSuggestionFor = null;
     $("suggestion").value = "";
@@ -301,7 +312,6 @@ function init() {
     await saveSettings({
       siteUrl: $("siteUrl").value.trim().replace(/\/+$/, ""),
       syncToken: $("syncToken").value.trim(),
-      provider: $("provider").value,
       attendant: $("attendant").value.trim() || "a equipe",
       script: $("script").value.trim() || C.DEFAULT_SCRIPT,
       limits: { ...state.settings.limits, perContactPerHour: num("perContactPerHour", 6), perDay: num("perDay", 60), newPerDay: Number($("newPerDay").value) || 0 },
