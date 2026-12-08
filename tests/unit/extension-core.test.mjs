@@ -186,6 +186,39 @@ test("avisos do WhatsApp não entram na conversa nem no pedido à IA", () => {
   assert.doesNotMatch(prompt, /programou/);
 });
 
+test("roteiro: convida a conhecer e pergunta da plataforma atual; teste de 1 mês só com interesse claro", () => {
+  assert.match(C.DEFAULT_SCRIPT, /convidando a pessoa a conhecer a plataforma/);
+  assert.match(C.DEFAULT_SCRIPT, /já usa alguma plataforma gamificada/);
+  assert.match(C.DEFAULT_SCRIPT, /Não ofereça o teste de 1 mês logo de início/);
+  assert.doesNotMatch(C.DEFAULT_SCRIPT, /e oferecer 1 mês de teste/);
+  assert.match(C.DEFAULT_SCRIPT, /##meta status=/, "formato da resposta mantido");
+});
+
+test("roteiro salvo igual ao padrão antigo vira o novo; roteiro editado por você é mantido", () => {
+  const legacy = C.DEFAULT_SCRIPT.replace(/Objetivo: despertar[\s\S]*?sign-up\.(?=\n\nComo escrever)/, "Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.");
+  assert.notEqual(legacy, C.DEFAULT_SCRIPT);
+  assert.equal(C.resolveSettings({ script: legacy }).script, C.DEFAULT_SCRIPT);
+  assert.equal(C.resolveSettings({ script: legacy.replaceAll("\n", "\r\n") + "\n" }).script, C.DEFAULT_SCRIPT, "quebras de linha do Windows");
+  const mine = legacy + "\n- Sempre cite a Escola Alfa.";
+  assert.equal(C.resolveSettings({ script: mine }).script, mine);
+  assert.equal(C.resolveSettings({}).script, C.DEFAULT_SCRIPT);
+});
+
+test("Nova conversa na IA: do zero, sem as mensagens anteriores do contato", () => {
+  const old = [{ id: "1", dir: "out", text: "O Claude respondeu: Oi" }, { id: "2", dir: "in", text: "Sim" }];
+  const reset = { phone: "p", name: "Vilma", messages: old, contextReset: { afterId: "2", at: 1 } };
+  assert.deepEqual(C.contextMessages(reset), []);
+  const opening = C.buildPrompt({ settings: settings(), contact: reset, opening: true });
+  assert.match(opening, /primeira mensagem de abordagem/);
+  assert.doesNotMatch(opening, /O Claude respondeu|Contato: Sim/);
+  const later = { ...reset, messages: [...old, { id: "3", dir: "out", text: "Oi, Vilma!" }, { id: "4", dir: "in", text: "Oi! Quem é?" }] };
+  assert.deepEqual(C.contextMessages(later).map((m) => m.id), ["3", "4"]);
+  const reply = C.buildPrompt({ settings: settings(), contact: later });
+  assert.match(reply, /Nós: Oi, Vilma!\nContato: Oi! Quem é\?/);
+  assert.doesNotMatch(reply, /Contato: Sim/);
+  assert.deepEqual(C.contextMessages({ messages: old.slice(1), contextReset: { afterId: "0" } }).map((m) => m.id), ["2"], "corte já fora do histórico: tudo o que restou é mais novo");
+});
+
 test("auto-envio responde no máximo uma vez a cada mensagem do contato", () => {
   const noon = new Date(2026, 0, 5, 12).getTime();
   const on = settings({ autoSend: true });

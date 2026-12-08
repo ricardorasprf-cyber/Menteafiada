@@ -25,7 +25,11 @@ O que o Mente Afiada oferece:
 - cursos com certificado e painel institucional para gestores acompanharem turmas;
 - plano gratuito para experimentar; valores atualizados em https://menteafiada.net/planos.
 
-Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.
+Objetivo: despertar o interesse da pessoa em conhecer o Mente Afiada, sem pressa de vender.
+- Comece convidando a pessoa a conhecer a plataforma e entender a rotina dela: se dá aula, em que nível, presencial ou EAD.
+- Pergunte se ela já usa alguma plataforma gamificada ou de quiz nas aulas (como Kahoot, Quizizz, Wordwall ou Google Forms) e o que acha dela.
+- Mostre, a partir do que ela contar, como o Mente Afiada pode ajudar (engajamento, revisão, avaliação rápida), sugerindo que ela entre em https://menteafiada.net e experimente o plano gratuito.
+- Não ofereça o teste de 1 mês logo de início. Só ofereça quando a pessoa demonstrar interesse claro (pedir para testar, perguntar preço ou como usar com as turmas). Então peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.
 
 Como escrever:
 - Português do Brasil, tom humano, cordial e direto, como uma pessoa real digitando no WhatsApp.
@@ -40,6 +44,23 @@ Como escrever:
 Formato da sua resposta: escreva só o texto da mensagem para o WhatsApp. Na última linha, sempre, acrescente:
 ##meta status=<conversando|interessado|teste|assinou|nao_quer|humano>; email=<e-mail ou vazio>; proximo=<próximo passo em poucas palavras>
 Use status=humano quando a conversa exigir uma decisão minha (negociação, reclamação, parceria, dúvida técnica que você não sabe).`;
+
+  // Roteiro padrão anterior (oferecia o teste de 1 mês logo de início). Cópia salva igual a ele é atualizada.
+  const LEGACY_SCRIPTS = [DEFAULT_SCRIPT.replace("Objetivo: despertar o interesse da pessoa em conhecer o Mente Afiada, sem pressa de vender.\n- Comece convidando a pessoa a conhecer a plataforma e entender a rotina dela: se dá aula, em que nível, presencial ou EAD.\n- Pergunte se ela já usa alguma plataforma gamificada ou de quiz nas aulas (como Kahoot, Quizizz, Wordwall ou Google Forms) e o que acha dela.\n- Mostre, a partir do que ela contar, como o Mente Afiada pode ajudar (engajamento, revisão, avaliação rápida), sugerindo que ela entre em https://menteafiada.net e experimente o plano gratuito.\n- Não ofereça o teste de 1 mês logo de início. Só ofereça quando a pessoa demonstrar interesse claro (pedir para testar, perguntar preço ou como usar com as turmas). Então peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.", "Objetivo: entender a realidade da escola, mostrar como o Mente Afiada ajuda (engajamento nas aulas EAD e presenciais, revisão, avaliação rápida) e oferecer 1 mês de teste. Se a pessoa aceitar, peça o e-mail que ela vai usar no cadastro em https://menteafiada.net/sign-up.")];
+  function upgradeScript(script) {
+    const text = String(script ?? "").replace(/\r\n?/g, "\n").trim();
+    return LEGACY_SCRIPTS.some((old) => old.trim() === text) ? DEFAULT_SCRIPT : script;
+  }
+  // Ajustes salvos + padrões (e roteiro antigo sem edições trocado pelo atual).
+  function resolveSettings(saved = {}) {
+    const settings = {
+      ...DEFAULT_SETTINGS, ...saved,
+      limits: { ...DEFAULT_SETTINGS.limits, ...(saved.limits || {}) },
+      hours: { ...DEFAULT_SETTINGS.hours, ...(saved.hours || {}) },
+    };
+    if (saved.script) settings.script = upgradeScript(saved.script);
+    return settings;
+  }
 
   const DEFAULT_SETTINGS = {
     provider: "chatgpt",
@@ -123,6 +144,17 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return b.startsWith(a) && a.length < b.length * 0.9;
   }
 
+  // Mensagens que a IA pode ver: depois de "Nova conversa na IA", só as trocadas a partir dali.
+  function contextMessages(contact) {
+    const messages = contact?.messages || [];
+    if (!contact?.contextReset) return messages;
+    const { afterId } = contact.contextReset;
+    if (!afterId) return messages;
+    const index = messages.findIndex((m) => m.id === afterId);
+    // Não achou: a mensagem de corte já saiu do histórico guardado (só ficaram as mais novas).
+    return index >= 0 ? messages.slice(index + 1) : messages;
+  }
+
   const lastMessage = (contact) => contact?.messages?.[contact.messages.length - 1] || null;
   const awaitingReply = (contact) => lastMessage(contact)?.dir === "in";
 
@@ -155,7 +187,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
   // opening: true pede abertura (conversa nova) ou retomada (conversa antiga parada).
   // sinceIndex > 0: a conversa com a IA já existe (repete o contexto recente, sem o roteiro).
   function buildPrompt({ settings, contact, sinceIndex = 0, opening = false }) {
-    const messages = contact.messages || [];
+    const messages = contextMessages(contact);
     const attendant = settings.attendant || "a equipe";
     if (!sinceIndex) {
       const who = [
@@ -408,7 +440,7 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
-    buildPrompt, parseAiReply, isSystemNotice, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
+    buildPrompt, parseAiReply, isSystemNotice, contextMessages, resolveSettings, upgradeScript, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,
     toCsv, parseCsv, importProspects, inHours, BACKUP_FIELDS, backupCsv, localDay,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

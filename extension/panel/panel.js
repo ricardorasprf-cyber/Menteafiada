@@ -25,7 +25,7 @@ async function loadState() {
   const session = await chrome.storage.session.get(["current", "busy"]);
   const saved = local.settings || {};
   state = {
-    settings: { ...C.DEFAULT_SETTINGS, ...saved, limits: { ...C.DEFAULT_SETTINGS.limits, ...(saved.limits || {}) }, hours: { ...C.DEFAULT_SETTINGS.hours, ...(saved.hours || {}) } },
+    settings: C.resolveSettings(saved),
     contacts: local.contacts || {},
     pending: local.pending || {},
     log: local.log || [],
@@ -82,12 +82,13 @@ function renderChat() {
   if (editingSuggestionFor !== phone || !$("suggestion").value) $("suggestion").value = pending?.text || "";
   $("sProvider").textContent = pending ? `· ${pending.provider} · ${when(pending.at)}${pending.blocked ? ` · não enviada sozinha: ${pending.blocked}` : ""}` : "";
   const busy = state.busy?.phone === phone;
-  const fresh = !contact.messages?.length;
+  // Sem mensagens para a IA (conversa nova ou reiniciada com "Nova conversa na IA"): Abertura.
+  const fresh = !C.contextMessages(contact).length;
   $("ask").disabled = busy || !!contact.optOut || fresh;
   $("ask").textContent = busy ? "Pensando…" : "Pedir resposta";
   // Contato escreveu por último: o caminho é responder (com auto-envio, a resposta sai sozinha); retomar só quando a vez é dele.
   const theirTurn = C.awaitingReply(contact);
-  $("opening").hidden = theirTurn;
+  $("opening").hidden = theirTurn && !fresh;
   $("opening").disabled = busy || !!contact.optOut;
   $("opening").textContent = busy ? "Pensando…" : fresh ? "💬 Abertura" : "💬 Retomar conversa";
   $("openingHint").hidden = !fresh || !!pending || busy;
@@ -262,7 +263,7 @@ function init() {
     editingSuggestionFor = null;
     $("suggestion").value = "";
     const r = await send({ type: "reset-ai", phone: state.current.phone, provider: $("cProvider").value });
-    alertMsg(r?.ok ? `Pronto: o próximo pedido abre uma conversa nova no ${r.label}, com o roteiro e o histórico recente.` : r?.error || "Não foi possível reiniciar.");
+    alertMsg(r?.ok ? `Pronto: conversa nova no ${r.label}, do zero. Use Abertura para a IA escrever a primeira mensagem.` : r?.error || "Não foi possível reiniciar.");
   });
 
   $("filter").addEventListener("input", renderContacts);

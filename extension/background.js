@@ -8,12 +8,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function load() {
   const data = await chrome.storage.local.get(["settings", "contacts", "pending", "sentLog", "log"]);
-  const saved = data.settings || {};
-  const settings = {
-    ...C.DEFAULT_SETTINGS, ...saved,
-    limits: { ...C.DEFAULT_SETTINGS.limits, ...(saved.limits || {}) },
-    hours: { ...C.DEFAULT_SETTINGS.hours, ...(saved.hours || {}) },
-  };
+  const settings = C.resolveSettings(data.settings || {});
   return { settings, contacts: data.contacts || {}, pending: data.pending || {}, sentLog: data.sentLog || [], log: data.log || [] };
 }
 
@@ -161,6 +156,11 @@ async function trackCurrent(number) {
 
 // Na atualização, apaga conversas guardadas que não são do catálogo nem foram adicionadas por você.
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.get("settings").then(({ settings }) => {
+    if (settings?.script && C.upgradeScript(settings.script) !== settings.script) {
+      chrome.storage.local.set({ settings: { ...settings, script: C.DEFAULT_SCRIPT } });
+    }
+  }).catch(() => {});
   // Reconecta as abas do WhatsApp Web já abertas, sem precisar atualizar a página.
   chrome.tabs.query({ url: "https://web.whatsapp.com/*" }).then((tabs) => Promise.all(tabs.map((tab) =>
     chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["lib/core.js", "content/whatsapp.js"] }).catch(() => {})))).catch(() => {});
@@ -399,8 +399,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           if (!c) return;
           c.aiThreads = {};
           c.aiSent = {};
+          // Do zero: a IA deixa de ver as mensagens anteriores deste contato.
+          c.contextReset = { afterId: C.lastMessage(c)?.id || null, at: Date.now() };
           delete s.pending[message.phone];
-          addLog(s, message.phone, `Nova conversa na IA (${label}): o próximo pedido leva o roteiro e o histórico recente do WhatsApp.`, "note");
+          addLog(s, message.phone, `Nova conversa na IA (${label}), do zero: as mensagens anteriores deste contato não vão mais para a IA.`, "note");
         });
         return { ok: true, label };
       }
