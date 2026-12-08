@@ -80,26 +80,15 @@ export default function ArenaBattleRoomPage() {
     user?.username ||
     "Competidor Arena";
 
-  // Carrega questões do quiz oficial da Arena
-  const loadQuestions = useCallback(async (quizId) => {
-    if (!quizId) return;
-    let { data } = await supabase
-      .from("questions")
-      .select("*")
-      .eq("quiz_id", quizId)
-      .order("question_order", { ascending: true })
-      .order("id", { ascending: true });
-
-    if (!data || data.length === 0) {
-      const { data: pub } = await supabase
-        .from("public_quiz_questions")
-        .select("*")
-        .eq("quiz_id", quizId)
-        .order("question_order", { ascending: true });
-      data = pub;
-    }
-    setQuestions(data || []);
-    return data || [];
+  // Carrega as questões da sala pelo servidor, sem gabarito (a correção é feita em /api/game).
+  const loadQuestions = useCallback(async (roomId) => {
+    if (!roomId) return;
+    const response = await fetch(`/api/game/questions?roomId=${encodeURIComponent(roomId)}`, {
+      cache: "no-store",
+    }).catch(() => null);
+    const data = response?.ok ? (await response.json().catch(() => null))?.questions || [] : [];
+    setQuestions(data);
+    return data;
   }, []);
 
   // Pergunta ao servidor se o competidor já respondeu à questão atual
@@ -187,7 +176,7 @@ export default function ArenaBattleRoomPage() {
       const qIdx = Number(arenaRoom.current_question_index || 0);
       setCurrentIdx(qIdx);
 
-      const loaded = await loadQuestions(arenaRoom.quiz_id);
+      const loaded = await loadQuestions(arenaRoom.quiz_id ? arenaRoom.id : null);
       await checkExistingAnswer(arenaRoom.id, activePlayer.id, loaded?.[qIdx]?.id);
 
       const { data: rank } = await supabase

@@ -138,6 +138,31 @@ async function handle(action, body, requester, db) {
   }
 }
 
+// Questões completas (com gabarito) para quem apresenta ou edita o quiz: o autor, o
+// proprietário da plataforma ou qualquer educador logado, se o quiz for público ou oficial.
+export async function GET(request) {
+  const requester = await getRequesterWithPlan();
+  if (!requester) return fail("unauthenticated", 401);
+  const db = getServiceDatabase();
+  if (!db) return fail("not_configured", 503);
+  const quizId = new URL(request.url).searchParams.get("quizId");
+  if (!UUID.test(quizId || "")) return fail("invalid_quiz", 400);
+  try {
+    const { data: quiz, error } = await db.from("quizzes").select("id, created_by, is_public, is_official").eq("id", quizId).maybeSingle();
+    if (error) throw error;
+    if (!quiz) return fail("not_found", 404);
+    const allowed = quiz.created_by === requester.userId || requester.isOwner || quiz.is_public || quiz.is_official;
+    if (!allowed) return fail("forbidden", 403);
+    const { data, error: questionsError } = await db.from("questions").select(QUESTION_COLUMNS)
+      .eq("quiz_id", quiz.id).order("question_order", { ascending: true });
+    if (questionsError) throw questionsError;
+    return NextResponse.json({ questions: data || [] }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("[Quizzes API] Falha na leitura:", error?.code, error?.message);
+    return fail("server_error", 500);
+  }
+}
+
 export async function POST(request) {
   const requester = await getRequesterWithPlan();
   if (!requester) return fail("unauthenticated", 401);

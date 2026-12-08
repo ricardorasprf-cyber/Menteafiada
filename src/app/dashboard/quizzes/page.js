@@ -25,6 +25,7 @@ import ImportQuizModal from "@/app/components/ImportQuizModal";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 import { formatLimitValue } from "@/lib/planLimits";
 import { usePixPlan } from "@/lib/usePixPlan";
+import { fetchQuizQuestions } from "@/lib/quizQuestionsClient";
 
 const QUIZZES_PAGE_STYLES = {
   "theme-classic": {
@@ -406,15 +407,8 @@ export default function ManageQuizzesPage() {
     setEditingQuestionId(null);
     resetQuestionForm();
 
-    const { data, error } = await supabase
-      .from("questions")
-      .select(
-        "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order"
-      )
-      .eq("quiz_id", quiz.id)
-      .order("question_order", { ascending: true });
-
-    if (!error && data) {
+    const data = await fetchQuizQuestions(quiz.id);
+    if (data) {
       setQuestions(data);
     }
   };

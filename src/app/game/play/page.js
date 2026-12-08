@@ -222,28 +222,20 @@ function GamePlayContent() {
     }, 250);
   };
 
-  const fetchSessionQuestions = async (quizId) => {
-    if (!quizId) return [];
-
-    let { data: qData, error: qErr } = await supabase
-      .from("questions")
-      .select(
-        "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order"
-      )
-      .eq("quiz_id", quizId)
-      .order("question_order", { ascending: true });
-
-    if (qErr || !qData || qData.length === 0) {
-      const { data: pubData } = await supabase
-        .from("public_quiz_questions")
-        .select("*")
-        .eq("quiz_id", quizId)
-        .order("question_order", { ascending: true });
-      qData = pubData;
-    }
-
-    return qData || [];
+  // Perguntas da sala pelo servidor, sem gabarito (a correção é feita no servidor).
+  const fetchSessionQuestions = async (sessionId, quizId) => {
+    if (!sessionId || !quizId) return [];
+    const response = await fetch(`/api/game/questions?sessionId=${encodeURIComponent(sessionId)}`, {
+      cache: "no-store",
+    }).catch(() => null);
+    const data = response?.ok ? await response.json().catch(() => null) : null;
+    // A sala já mudou de quiz: a próxima atualização da sessão carrega as perguntas certas.
+    if (!data || data.quizId !== quizId) return [];
+    return data.questions || [];
   };
+
+  // Gabarito da questão atual, liberado pelo servidor quando o tempo dela acaba.
+  const [revealedAnswers, setRevealedAnswers] = useState({});
 
   // Verifica no banco de dados se o jogador já respondeu à questão atual (ao entrar ou mudar de questão)
   const checkIfQuestionAlreadyAnswered = useCallback(
@@ -330,7 +322,7 @@ function GamePlayContent() {
     setTimeLeft(sessionData.time_left ?? 15);
 
     if (sessionData.quiz_id) {
-      const loadedQuestions = await fetchSessionQuestions(sessionData.quiz_id);
+      const loadedQuestions = await fetchSessionQuestions(sessionData.id, sessionData.quiz_id);
       setQuestions(loadedQuestions);
     } else {
       setQuestions([
@@ -434,7 +426,7 @@ function GamePlayContent() {
           }
           if (quizChanged) {
             const requestedQuiz = updatedSession.quiz_id;
-            fetchSessionQuestions(requestedQuiz).then((freshQuestions) => {
+            fetchSessionQuestions(updatedSession.id, requestedQuiz).then((freshQuestions) => {
               // Descarta a resposta se o professor trocou de quiz de novo enquanto carregava.
               if (quizIdRef.current === requestedQuiz) setQuestions(freshQuestions);
             });
@@ -548,12 +540,30 @@ function GamePlayContent() {
   const currentOptionsData = parsedCurrentOptions.data;
   // Gabarito na tela do aluno: só quando o tempo da questão acaba (ninguém mais pode responder).
   const revealAnswer = answerRevealed(session);
-  const correctOptionIdx =
-    currentQuestion?.correct_option !== undefined && currentQuestion?.correct_option !== null
-      ? Number(currentQuestion.correct_option)
-      : -1;
-  const correctTrueFalseIdx = Number(currentOptionsData?.correctIndex ?? currentQuestion?.correct_option ?? 0);
-  const toneOf = (index, correct) => optionTone({ revealed: revealAnswer, index, correct, selected: hasAnswered ? selectedOption : null });
+  const currentQuestionIdx = Number(session?.current_question_index || 0);
+  const revealKey = `${session?.quiz_id}:${currentQuestionIdx}`;
+  // O gabarito vem do servidor; só a pergunta de demonstração (sala sem quiz) o traz junto.
+  const knownCorrect = revealedAnswers[revealKey] ?? currentQuestion?.correct_option;
+  const correctOptionIdx = knownCorrect !== undefined && knownCorrect !== null ? Number(knownCorrect) : -1;
+  const correctTrueFalseIdx = correctOptionIdx;
+  // Sem gabarito confirmado, nada é pintado (não marca como errada uma resposta certa).
+  const toneOf = (index, correct) => optionTone({ revealed: revealAnswer && correct >= 0, index, correct, selected: hasAnswered ? selectedOption : null });
+
+  useEffect(() => {
+    if (!revealAnswer || !session?.id || !session?.quiz_id || revealedAnswers[revealKey] !== undefined) return;
+    let cancelled = false;
+    fetch(`/api/game/questions?sessionId=${encodeURIComponent(session.id)}&reveal=${currentQuestionIdx}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.correctOption !== null && data.correctOption !== undefined) {
+          setRevealedAnswers((current) => ({ ...current, [revealKey]: Number(data.correctOption) }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [revealAnswer, session?.id, session?.quiz_id, currentQuestionIdx, revealKey, revealedAnswers]);
   const TONE_CLASS = {
     correct: "bg-emerald-600 ring-4 ring-emerald-300 scale-[1.02] opacity-100",
     wrong: "bg-rose-600 ring-4 ring-rose-300 opacity-100",
@@ -686,13 +696,8 @@ function GamePlayContent() {
     setSelectedOption(cleanOptionIdx);
     setHasAnswered(true);
 
-    const expectedOption =
-      currentQuestion?.correct_option !== undefined &&
-      currentQuestion?.correct_option !== null
-        ? Number(currentQuestion.correct_option)
-        : -1;
-
-    const isCorrect = expectedOption === cleanOptionIdx;
+    // O servidor corrige; o gabarito local só existe na pergunta de demonstração.
+    const isCorrect = correctOptionIdx === cleanOptionIdx;
 
     await processAnswerSubmission(isCorrect, { option: cleanOptionIdx });
   };
@@ -711,12 +716,7 @@ function GamePlayContent() {
     setSelectedOption(cleanChoice);
     setHasAnswered(true);
 
-    const expectedIdx = Number(
-      currentOptionsData?.correctIndex ??
-        currentQuestion?.correct_option ??
-        0
-    );
-    const isCorrect = expectedIdx === cleanChoice;
+    const isCorrect = correctTrueFalseIdx === cleanChoice;
 
     await processAnswerSubmission(isCorrect, { option: cleanChoice });
   };
@@ -733,16 +733,8 @@ function GamePlayContent() {
     sounds.playClick();
     setHasAnswered(true);
 
-    const expectedSequence = currentOptionsData?.correctSequence || [];
-    const isCorrect =
-      expectedSequence.length === selectedSequence.length &&
-      expectedSequence.every(
-        (word, idx) =>
-          word.trim().toLowerCase() ===
-          String(selectedSequence[idx] || "").trim().toLowerCase()
-      );
-
-    await processAnswerSubmission(isCorrect, { sequence: selectedSequence });
+    // A correção das lacunas é feita só no servidor.
+    await processAnswerSubmission(false, { sequence: selectedSequence });
   };
 
   // 4. Submissão para Ordenação Sequencial
@@ -757,16 +749,8 @@ function GamePlayContent() {
     sounds.playClick();
     setHasAnswered(true);
 
-    const expectedOrder = currentOptionsData?.correctOrder || [];
-    const isCorrect =
-      expectedOrder.length === submittedOrder.length &&
-      expectedOrder.every(
-        (step, idx) =>
-          step.trim().toLowerCase() ===
-          String(submittedOrder[idx] || "").trim().toLowerCase()
-      );
-
-    await processAnswerSubmission(isCorrect, { sequence: submittedOrder });
+    // A correção da ordenação é feita só no servidor.
+    await processAnswerSubmission(false, { sequence: submittedOrder });
   };
 
   const rankedPlayers = [...allPlayers].sort(
@@ -961,7 +945,7 @@ function GamePlayContent() {
                   <SequenceOrderingPlayer
                     questionText={currentQuestion.question_text}
                     image={questionImage}
-                    items={currentOptionsData?.correctOrder || []}
+                    items={currentOptionsData?.items || []}
                     disabled={
                       hasAnswered ||
                       checkingExistingAnswer ||
