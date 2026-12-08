@@ -34,25 +34,19 @@
       return { text, at: (copy?.getAttribute("data-pre-plain-text") || "").match(/\[([^\]]+)\]/)?.[1] || null };
     };
     for (const row of rows) {
-      const info = C.parseMessageId(row.getAttribute("data-id"));
+      // Formato conhecido primeiro; senão, leitura tolerante (direção pelo prefixo, classe do balão, remetente ou ícone).
+      let info = C.parseMessageId(row.getAttribute("data-id"));
+      if (!info) {
+        if (rows.some((other) => other !== row && row.contains(other))) continue;
+        // Só balões de mensagem (têm o horário/remetente ou o texto copiável).
+        if (!row.querySelector("[data-pre-plain-text], .copyable-text")) continue;
+        info = C.parseMessageIdLoose(row.getAttribute("data-id"), directionOf(row, name));
+      }
       if (!info) continue;
       jid ||= info.jid;
       phone ||= info.phone;
       const { text, at } = textOf(row);
       messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at });
-    }
-    // Formato de identificador diferente do conhecido: leitura tolerante (direção pelo prefixo ou pela classe do balão).
-    if (!messages.length) {
-      for (const row of rows) {
-        if (rows.some((other) => other !== row && row.contains(other))) continue;
-        const outHint = directionOf(row, name);
-        const info = C.parseMessageIdLoose(row.getAttribute("data-id"), outHint);
-        if (!info) continue;
-        jid ||= info.jid;
-        phone ||= info.phone;
-        const { text, at } = textOf(row);
-        messages.push({ id: info.key, dir: info.fromMe ? "out" : "in", text, at });
-      }
     }
     if (!phone) phone = C.normalizePhone(name) || (jid ? `lid:${jid}` : name ? `name:${name}` : "");
     return { phone, name: name && !C.normalizePhone(name) ? name : "", messages };

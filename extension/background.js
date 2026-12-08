@@ -51,6 +51,18 @@ const touch = (contact) => { contact.rev = (contact.rev || 0) + 1; scheduleSync(
 
 // ---------- WhatsApp ----------
 let waTabId = null;
+
+// O Edge desliga o service worker quando ele fica parado e a aba guardada se perde: procura de novo e reconecta.
+async function getWaTab() {
+  if (waTabId && await chrome.tabs.get(waTabId).catch(() => null)) return waTabId;
+  const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+  const tab = tabs.find((t) => t.active) || tabs[0];
+  if (!tab) return null;
+  waTabId = tab.id;
+  const alive = await chrome.tabs.sendMessage(tab.id, { type: "wa-read" }).catch(() => undefined);
+  if (alive === undefined) await chrome.scripting?.executeScript({ target: { tabId: tab.id }, files: ["lib/core.js", "content/whatsapp.js"] }).catch(() => {});
+  return waTabId;
+}
 const debounce = new Map();
 
 // O WhatsApp nem sempre mostra o número: conversa vazia de contato salvo, ou identificador oculto "lid".
@@ -135,7 +147,8 @@ async function trackCurrent(number) {
     const { aliases = {} } = await chrome.storage.local.get("aliases");
     await chrome.storage.local.set({ aliases: { ...aliases, [current.raw]: phone } });
   }
-  const chat = waTabId ? await chrome.tabs.sendMessage(waTabId, { type: "wa-read" }).catch(() => null) : null;
+  const tab = await getWaTab();
+  const chat = tab ? await chrome.tabs.sendMessage(tab, { type: "wa-read" }).catch(() => null) : null;
   await update((state) => {
     const contact = C.trackContact(state.contacts, { phone, name: current.name, messages: chat?.messages || [] });
     state.contacts[phone] = contact;
@@ -162,7 +175,7 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 async function sendToWhatsApp(phone, bubbles, incomingText, auto) {
-  if (!waTabId) throw new Error("Abra o WhatsApp Web.");
+  if (!await getWaTab()) throw new Error("Abra o WhatsApp Web.");
   const delays = bubbles.map((b, i) => C.humanDelayMs(i === 0 ? incomingText : "", b));
   await chrome.tabs.sendMessage(waTabId, { type: "wa-send", phone, name: await chatName(phone), bubbles, delays, auto });
 }
@@ -336,7 +349,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         return { ok: true };
       }
       case "insert-pending": {
-        if (!waTabId) return { ok: false, error: "Abra o WhatsApp Web." };
+        if (!await getWaTab()) return { ok: false, error: "Abra o WhatsApp Web." };
         await chrome.tabs.sendMessage(waTabId, { type: "wa-insert", phone: message.phone, name: await chatName(message.phone), text: message.text });
         return { ok: true };
       }
@@ -345,7 +358,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "backup-now":
         return await backup(true);
       case "cancel-send":
-        if (waTabId) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
+        if (await getWaTab()) await chrome.tabs.sendMessage(waTabId, { type: "wa-cancel" }).catch(() => {});
         return { ok: true };
       case "track-current":
         return await trackCurrent(message.number);
