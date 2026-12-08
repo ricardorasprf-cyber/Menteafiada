@@ -4,7 +4,8 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const host = location.hostname;
   const provider = host.includes("chatgpt") ? "chatgpt" : host.includes("gemini") ? "gemini" : host.includes("claude") ? "claude" : "";
-  if (!provider) return;
+  if (!provider || globalThis.__maAiLoaded) return;
+  globalThis.__maAiLoaded = true;
 
   const DEFAULTS = {
     chatgpt: {
@@ -49,14 +50,27 @@
   };
   const visible = (el) => !!el && el.getClientRects().length > 0;
 
+  // Texto da resposta: tira avisos só para leitores de tela ("O Claude respondeu:") e botões/resumos
+  // expansíveis (ex.: o resumo do raciocínio do Claude, "Identificando quem está enviando...").
+  const HIDDEN_FOR_SCREEN_READERS = ".sr-only, .visually-hidden, [class*='sr-only'], [class*='visually-hidden'], button, summary, [role='button']";
+  function visibleText(el) {
+    if (!el) return "";
+    let text = el.innerText || "";
+    for (const hidden of el.querySelectorAll(HIDDEN_FOR_SCREEN_READERS)) {
+      const piece = (hidden.innerText || hidden.textContent || "").trim();
+      if (piece) text = text.replace(piece, "");
+    }
+    return text.trim();
+  }
+
   function status() {
     const replies = all(selectors.reply);
     const lastEl = replies.at(-1);
     const streaming = visible(first(selectors.stop)) || lastEl?.closest("[data-is-streaming='true']") != null;
-    return { count: replies.length, last: (lastEl?.innerText || "").trim(), streaming, url: location.href };
+    return { count: replies.length, last: visibleText(lastEl), streaming, url: location.href };
   }
 
-  function insert(input, text) {
+  async function insert(input, text) {
     input.focus();
     if (input.tagName === "TEXTAREA") {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
@@ -70,13 +84,15 @@
     const data = new DataTransfer();
     data.setData("text/plain", text);
     input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    // Alguns editores (Gemini) aplicam a colagem um instante depois: espera antes de digitar, para não colar duas vezes.
+    for (let i = 0; i < 8 && !(input.innerText || "").trim(); i++) await sleep(150);
     if (!(input.innerText || "").trim()) document.execCommand("insertText", false, text);
   }
 
   async function submit(text) {
     const input = first(selectors.input);
     if (!input) return { ok: false, error: "Campo da IA não encontrado. Você está logado?" };
-    insert(input, text);
+    await insert(input, text);
     await sleep(400);
     const filled = input.tagName === "TEXTAREA" ? input.value : input.innerText;
     if (!String(filled || "").trim()) return { ok: false, error: "Não consegui colar o texto na IA." };

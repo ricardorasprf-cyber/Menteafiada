@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Mente Afiada – Copiloto de Conversa",
   "short_name": "Copiloto MA",
-  "version": "0.3.0",
+  "version": "0.4.5",
   "description": "Painel ao lado do WhatsApp Web: guarda as conversas por número, pede respostas à IA escolhida e organiza os próximos contatos.",
   "minimum_chrome_version": "116",
   "action": {
@@ -19,7 +19,8 @@
     "sidePanel",
     "tabs",
     "alarms",
-    "downloads"
+    "downloads",
+    "scripting"
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*",
