@@ -94,7 +94,7 @@ const PLANS_THEMES = {
 const INITIAL_PLANS_DATA = [
   {
     id: "free",
-    roleTag: "student_free / creator_free",
+    badge: "plans_badge_free",
     icon: "🌱",
     name: "Explorador",
     audience: "plans_free_audience",
@@ -115,7 +115,7 @@ const INITIAL_PLANS_DATA = [
   },
   {
     id: "student_pro",
-    roleTag: "student_pro",
+    badge: "plans_badge_student",
     icon: "🎓",
     name: "Aluno Pro",
     audience: "plans_student_audience",
@@ -136,7 +136,7 @@ const INITIAL_PLANS_DATA = [
   },
   {
     id: "creator_pro",
-    roleTag: "creator_pro",
+    badge: "plans_badge_creator",
     icon: "🚀",
     name: "Educador Pro",
     audience: "plans_creator_audience",
@@ -158,7 +158,7 @@ const INITIAL_PLANS_DATA = [
   },
   {
     id: "institutional",
-    roleTag: "manager + creator_pro",
+    badge: "plans_badge_school",
     icon: "🏫",
     name: "Institucional / Escola",
     audience: "plans_school_audience",
@@ -171,7 +171,7 @@ const INITIAL_PLANS_DATA = [
     features: [
       "plans_feature_manager",
       "plans_feature_licenses",
-      "plans_feature_1000",
+      "plans_feature_500",
       "plans_feature_private_content",
       "plans_feature_class_reports",
       "plans_feature_support",
@@ -227,7 +227,7 @@ const COMPARISON_MATRIX = [
     free: "plans_up_to_25",
     student: "plans_up_to_25",
     creator: "plans_up_to_300",
-    school: "plans_up_to_1000",
+    school: "plans_up_to_500",
   },
   {
     feature: "plans_matrix_ai",
@@ -610,8 +610,8 @@ export default function PlansPage() {
                 <div className="space-y-5">
                   <div className="flex items-center justify-between">
                     <span className="text-3xl">{plan.icon}</span>
-                    <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                      {plan.roleTag}
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                      {t(plan.badge)}
                     </span>
                   </div>
 
@@ -821,8 +821,8 @@ export default function PlansPage() {
               </div>
               <div className="flex justify-between items-center text-xs">
                 <span>{t("plans_profile")}</span>
-                <span className="font-mono font-bold text-indigo-500">
-                  {selectedPlan.roleTag}
+                <span className="font-bold text-indigo-500">
+                  {t(selectedPlan.badge)}
                 </span>
               </div>
               <div className="flex justify-between items-center text-base font-black pt-2 border-t border-inherit mt-2">
