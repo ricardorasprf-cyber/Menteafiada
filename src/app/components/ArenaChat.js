@@ -142,7 +142,7 @@ export default function ArenaChat({ sessionId, playerName, userClerkId }) {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 font-sans">
+    <div className="fixed bottom-6 right-6 z-50 font-sans print:hidden" data-print-hidden="chat">
       {/* Botão Flutuante de Abertura do Chat */}
       {!isOpen && (
         <button
