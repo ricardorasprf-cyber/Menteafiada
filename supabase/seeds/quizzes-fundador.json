@@ -1,0 +1,1025 @@
+{
+  "description": "Quizzes oficiais da MenteAfiada por categoria (7 fáceis, 2 médias e 1 difícil, nessa ordem). Autor: conta do fundador. As imagens ficam em public/quiz/<slug>/ e os créditos em public/quiz/creditos.txt.",
+  "author": {
+    "clerk_id": "user_3MWmNdpT6T35uxv7CtCdkqaWW0h",
+    "name": "MenteAfiada"
+  },
+  "quizzes": [
+    {
+      "slug": "concurso-publico",
+      "title": "Concurso Público: Noções Essenciais",
+      "category": "Concurso Público",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "O prédio da imagem, com duas cúpulas, é a sede de qual Poder da República?",
+          "options": [
+            "Executivo",
+            "Legislativo",
+            "Judiciário",
+            "Moderador"
+          ],
+          "correct": 1,
+          "image": "Congresso Nacional Brasília cúpulas"
+        },
+        {
+          "level": "fácil",
+          "text": "O Palácio do Planalto, em Brasília, é o local de trabalho de quem?",
+          "options": [
+            "Do presidente do Senado",
+            "Do governador do Distrito Federal",
+            "Do presidente da República",
+            "Do presidente do STF"
+          ],
+          "correct": 2,
+          "image": "Palácio do Planalto Brasília"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual órgão é a mais alta corte do Poder Judiciário brasileiro?",
+          "options": [
+            "Supremo Tribunal Federal (STF)",
+            "Superior Tribunal de Justiça (STJ)",
+            "Tribunal de Contas da União (TCU)",
+            "Tribunal Superior Eleitoral (TSE)"
+          ],
+          "correct": 0,
+          "image": "Supremo Tribunal Federal edifício sede Brasília"
+        },
+        {
+          "level": "fácil",
+          "text": "A bandeira nacional, da imagem, é um dos símbolos oficiais da República. Qual destes também é um símbolo nacional oficial?",
+          "options": [
+            "O samba",
+            "O Hino Nacional",
+            "O futebol",
+            "O carnaval"
+          ],
+          "correct": 1,
+          "image": "Flag of Brazil"
+        },
+        {
+          "level": "fácil",
+          "text": "Quem é o chefe do Poder Executivo de um município?",
+          "options": [
+            "O prefeito",
+            "O vereador",
+            "O governador",
+            "O juiz de direito"
+          ],
+          "correct": 0,
+          "image": "Edifício Matarazzo prefeitura São Paulo"
+        },
+        {
+          "level": "fácil",
+          "text": "A Câmara de Vereadores faz parte de qual Poder do município?",
+          "options": [
+            "Judiciário",
+            "Executivo",
+            "Moderador",
+            "Legislativo"
+          ],
+          "correct": 3,
+          "image": "Câmara Municipal plenário vereadores sessão"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é a principal finalidade de um concurso público?",
+          "options": [
+            "Escolher servidores por indicação política",
+            "Selecionar candidatos para cargos públicos de forma impessoal",
+            "Sortear cargos entre os moradores da cidade",
+            "Contratar empresas para obras públicas"
+          ],
+          "correct": 1,
+          "image": "exam hall"
+        },
+        {
+          "level": "médio",
+          "text": "Os princípios da administração pública (art. 37 da Constituição) formam a sigla LIMPE. O que significa o \"E\"?",
+          "options": [
+            "Economia",
+            "Ética",
+            "Eficiência",
+            "Equidade"
+          ],
+          "correct": 2,
+          "image": "Esplanada dos Ministérios Brasília"
+        },
+        {
+          "level": "médio",
+          "text": "Qual é a duração do mandato de um senador da República?",
+          "options": [
+            "4 anos",
+            "5 anos",
+            "6 anos",
+            "8 anos"
+          ],
+          "correct": 3,
+          "image": "Plenário do Senado Federal vazio"
+        },
+        {
+          "level": "difícil",
+          "text": "Segundo a Constituição Federal, qual é a idade mínima para ser eleito presidente da República?",
+          "options": [
+            "30 anos",
+            "35 anos",
+            "40 anos",
+            "21 anos"
+          ],
+          "correct": 1,
+          "image": "Palácio da Alvorada Brasília"
+        }
+      ]
+    },
+    {
+      "slug": "conhecimentos-gerais",
+      "title": "Conhecimentos Gerais: Volta ao Mundo",
+      "category": "Conhecimentos Gerais",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Qual é o maior planeta do Sistema Solar?",
+          "options": [
+            "Terra",
+            "Saturno",
+            "Júpiter",
+            "Marte"
+          ],
+          "correct": 2,
+          "image": "Jupiter planet Hubble"
+        },
+        {
+          "level": "fácil",
+          "text": "O monumento da imagem, de braços abertos, fica em qual cidade?",
+          "options": [
+            "Rio de Janeiro",
+            "Salvador",
+            "São Paulo",
+            "Belo Horizonte"
+          ],
+          "correct": 0,
+          "image": "Christ the Redeemer statue Corcovado close"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual animal é popularmente chamado de \"rei da selva\"?",
+          "options": [
+            "Tigre",
+            "Elefante",
+            "Onça-pintada",
+            "Leão"
+          ],
+          "correct": 3,
+          "image": "male lion Panthera leo portrait"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é o maior oceano do planeta?",
+          "options": [
+            "Atlântico",
+            "Pacífico",
+            "Índico",
+            "Ártico"
+          ],
+          "correct": 1,
+          "image": "Pacific Ocean satellite view globe"
+        },
+        {
+          "level": "fácil",
+          "text": "A Torre Eiffel fica em qual país?",
+          "options": [
+            "Itália",
+            "Espanha",
+            "França",
+            "Inglaterra"
+          ],
+          "correct": 2,
+          "image": "Tour Eiffel Paris"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é o maior rio do Brasil em volume de água?",
+          "options": [
+            "Rio Amazonas",
+            "Rio São Francisco",
+            "Rio Paraná",
+            "Rio Tietê"
+          ],
+          "correct": 0,
+          "image": "Amazon River aerial"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual instrumento musical tem teclas brancas e pretas?",
+          "options": [
+            "Violão",
+            "Flauta",
+            "Bateria",
+            "Piano"
+          ],
+          "correct": 3,
+          "image": "piano keys keyboard"
+        },
+        {
+          "level": "médio",
+          "text": "Qual gás as plantas absorvem do ar para fazer a fotossíntese?",
+          "options": [
+            "Oxigênio",
+            "Gás carbônico",
+            "Nitrogênio",
+            "Hélio"
+          ],
+          "correct": 1,
+          "image": "green leaf sunlight photosynthesis"
+        },
+        {
+          "level": "médio",
+          "text": "O Monte Fuji, da imagem, fica em qual país?",
+          "options": [
+            "China",
+            "Coreia do Sul",
+            "Japão",
+            "Tailândia"
+          ],
+          "correct": 2,
+          "image": "Mount Fuji from Lake Kawaguchi"
+        },
+        {
+          "level": "difícil",
+          "text": "Qual é o osso mais longo do corpo humano?",
+          "options": [
+            "Fêmur",
+            "Úmero",
+            "Tíbia",
+            "Rádio"
+          ],
+          "correct": 0,
+          "image": "human femur bone"
+        }
+      ]
+    },
+    {
+      "slug": "historia",
+      "title": "História do Brasil: Grandes Momentos",
+      "category": "História",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Em que ano a esquadra de Pedro Álvares Cabral chegou ao Brasil?",
+          "options": [
+            "1492",
+            "1500",
+            "1530",
+            "1822"
+          ],
+          "correct": 1,
+          "image": "Desembarque de Pedro Álvares Cabral em Porto Seguro Oscar Pereira da Silva"
+        },
+        {
+          "level": "fácil",
+          "text": "Quem proclamou a Independência do Brasil, em 1822?",
+          "options": [
+            "Dom Pedro I",
+            "Dom João VI",
+            "Tiradentes",
+            "Dom Pedro II"
+          ],
+          "correct": 0,
+          "image": "Independência ou Morte Pedro Américo"
+        },
+        {
+          "level": "fácil",
+          "text": "Quem assinou a Lei Áurea, que aboliu a escravidão no Brasil em 1888?",
+          "options": [
+            "Dom Pedro II",
+            "Marechal Deodoro",
+            "Princesa Isabel",
+            "Getúlio Vargas"
+          ],
+          "correct": 2,
+          "image": "Princesa Isabel do Brasil retrato"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual povo da Antiguidade construiu as pirâmides de Gizé?",
+          "options": [
+            "Romanos",
+            "Gregos",
+            "Maias",
+            "Egípcios"
+          ],
+          "correct": 3,
+          "image": "Giza pyramids Egypt"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual foi a primeira capital do Brasil?",
+          "options": [
+            "Rio de Janeiro",
+            "Salvador",
+            "São Paulo",
+            "Recife"
+          ],
+          "correct": 1,
+          "image": "Pelourinho Salvador Bahia"
+        },
+        {
+          "level": "fácil",
+          "text": "Tiradentes é lembrado como herói de qual movimento?",
+          "options": [
+            "Inconfidência Mineira",
+            "Revolução Farroupilha",
+            "Guerra de Canudos",
+            "Revolta da Vacina"
+          ],
+          "correct": 0,
+          "image": "Tiradentes Décio Villares"
+        },
+        {
+          "level": "fácil",
+          "text": "Em que ano foi proclamada a República no Brasil?",
+          "options": [
+            "1822",
+            "1888",
+            "1889",
+            "1930"
+          ],
+          "correct": 2,
+          "image": "Proclamação da República Benedito Calixto"
+        },
+        {
+          "level": "médio",
+          "text": "Quem foi o primeiro presidente do Brasil?",
+          "options": [
+            "Floriano Peixoto",
+            "Prudente de Morais",
+            "Getúlio Vargas",
+            "Marechal Deodoro da Fonseca"
+          ],
+          "correct": 3,
+          "image": "Deodoro da Fonseca retrato"
+        },
+        {
+          "level": "médio",
+          "text": "Em que ano Brasília foi inaugurada como capital do Brasil?",
+          "options": [
+            "1950",
+            "1955",
+            "1960",
+            "1964"
+          ],
+          "correct": 2,
+          "image": "Catedral de Brasília Niemeyer"
+        },
+        {
+          "level": "difícil",
+          "text": "Qual tratado, assinado em 1494, dividiu as terras \"descobertas e por descobrir\" entre Portugal e Espanha?",
+          "options": [
+            "Tratado de Madri",
+            "Tratado de Tordesilhas",
+            "Tratado de Versalhes",
+            "Tratado de Petrópolis"
+          ],
+          "correct": 1,
+          "image": "Treaty of Tordesillas line map"
+        }
+      ]
+    },
+    {
+      "slug": "portugues",
+      "title": "Português: Gramática do Dia a Dia",
+      "category": "Português",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Qual é o plural de \"pão\"?",
+          "options": [
+            "Pãos",
+            "Pães",
+            "Pãoes",
+            "Pãns"
+          ],
+          "correct": 1,
+          "image": "bread loaves basket bakery"
+        },
+        {
+          "level": "fácil",
+          "text": "Na frase \"O gato dorme no sofá\", qual palavra é o verbo?",
+          "options": [
+            "Gato",
+            "Sofá",
+            "Dorme",
+            "No"
+          ],
+          "correct": 2,
+          "image": "cat sleeping on couch"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual palavra está escrita corretamente?",
+          "options": [
+            "Exceção",
+            "Excessão",
+            "Eceção",
+            "Exseção"
+          ],
+          "correct": 0,
+          "image": "dictionary open pages"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é o antônimo (o contrário) de \"alto\"?",
+          "options": [
+            "Grande",
+            "Comprido",
+            "Largo",
+            "Baixo"
+          ],
+          "correct": 3,
+          "image": "giraffe tall"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual palavra é sinônimo de \"feliz\"?",
+          "options": [
+            "Triste",
+            "Alegre",
+            "Cansado",
+            "Bravo"
+          ],
+          "correct": 1,
+          "image": "smiling child laughing"
+        },
+        {
+          "level": "fácil",
+          "text": "Quantas sílabas tem a palavra \"borboleta\"?",
+          "options": [
+            "Três",
+            "Cinco",
+            "Quatro",
+            "Duas"
+          ],
+          "correct": 2,
+          "image": "butterfly on flower"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual destas palavras é um substantivo próprio?",
+          "options": [
+            "Brasil",
+            "Casa",
+            "Mesa",
+            "Árvore"
+          ],
+          "correct": 0,
+          "image": "Brazil location map"
+        },
+        {
+          "level": "médio",
+          "text": "Na frase \"As meninas chegaram cedo à escola\", qual é o sujeito?",
+          "options": [
+            "Cedo",
+            "À escola",
+            "Chegaram",
+            "As meninas"
+          ],
+          "correct": 3,
+          "image": "schoolgirls walking to school"
+        },
+        {
+          "level": "médio",
+          "text": "Qual destas palavras é proparoxítona (a sílaba tônica é a antepenúltima)?",
+          "options": [
+            "Café",
+            "Lâmpada",
+            "Sofá",
+            "Jacaré"
+          ],
+          "correct": 1,
+          "image": "incandescent light bulb"
+        },
+        {
+          "level": "difícil",
+          "text": "Em \"Entreguei o livro a ela\", qual é a função sintática de \"o livro\"?",
+          "options": [
+            "Objeto indireto",
+            "Sujeito",
+            "Objeto direto",
+            "Adjunto adverbial"
+          ],
+          "correct": 2,
+          "image": "girl reading a book"
+        }
+      ]
+    },
+    {
+      "slug": "matematica",
+      "title": "Matemática & Raciocínio: Contas do Cotidiano",
+      "category": "Matemática & Raciocínio",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Quanto é 7 × 8?",
+          "options": [
+            "54",
+            "56",
+            "64",
+            "48"
+          ],
+          "correct": 1,
+          "image": "abacus beads wooden"
+        },
+        {
+          "level": "fácil",
+          "text": "Quantos lados tem um triângulo?",
+          "options": [
+            "Três",
+            "Quatro",
+            "Cinco",
+            "Seis"
+          ],
+          "correct": 0,
+          "image": "triangle geometry shape"
+        },
+        {
+          "level": "fácil",
+          "text": "Uma pizza foi cortada em 8 fatias iguais. Se você comer 2 fatias, que fração da pizza comeu?",
+          "options": [
+            "1/2",
+            "1/8",
+            "1/4",
+            "2/6"
+          ],
+          "correct": 2,
+          "image": "pizza slices"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é o próximo número da sequência 2, 4, 6, 8, ...?",
+          "options": [
+            "9",
+            "12",
+            "11",
+            "10"
+          ],
+          "correct": 3,
+          "image": "wooden number blocks toy"
+        },
+        {
+          "level": "fácil",
+          "text": "Quantos minutos há em 1 hora?",
+          "options": [
+            "60",
+            "100",
+            "30",
+            "24"
+          ],
+          "correct": 0,
+          "image": "wall clock"
+        },
+        {
+          "level": "fácil",
+          "text": "Quantos dias tem uma semana?",
+          "options": [
+            "Cinco",
+            "Seis",
+            "Sete",
+            "Dez"
+          ],
+          "correct": 2,
+          "image": "calendar month page"
+        },
+        {
+          "level": "fácil",
+          "text": "Quanto é 100 − 37?",
+          "options": [
+            "73",
+            "63",
+            "67",
+            "53"
+          ],
+          "correct": 1,
+          "image": "pocket calculator"
+        },
+        {
+          "level": "médio",
+          "text": "Um retângulo tem 5 cm de largura e 3 cm de altura. Qual é a sua área?",
+          "options": [
+            "8 cm²",
+            "16 cm²",
+            "15 cm²",
+            "30 cm²"
+          ],
+          "correct": 2,
+          "image": "ruler centimeters measuring"
+        },
+        {
+          "level": "médio",
+          "text": "Quanto é 25% de 200?",
+          "options": [
+            "25",
+            "40",
+            "75",
+            "50"
+          ],
+          "correct": 3,
+          "image": "pie chart"
+        },
+        {
+          "level": "difícil",
+          "text": "Três pedreiros constroem um muro em 6 dias. Trabalhando no mesmo ritmo, em quantos dias seis pedreiros constroem o mesmo muro?",
+          "options": [
+            "3 dias",
+            "12 dias",
+            "2 dias",
+            "9 dias"
+          ],
+          "correct": 0,
+          "image": "bricklayer laying bricks wall construction"
+        }
+      ]
+    },
+    {
+      "slug": "tecnologia",
+      "title": "Tecnologia & Informática: Primeiros Cliques",
+      "category": "Tecnologia",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Qual dispositivo é usado para mover o cursor (a setinha) na tela do computador?",
+          "options": [
+            "Teclado",
+            "Mouse",
+            "Impressora",
+            "Monitor"
+          ],
+          "correct": 1,
+          "image": "computer mouse"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual tecla apaga o caractere à esquerda do cursor de texto?",
+          "options": [
+            "Enter",
+            "Shift",
+            "Backspace",
+            "Esc"
+          ],
+          "correct": 2,
+          "image": "backspace key keyboard"
+        },
+        {
+          "level": "fácil",
+          "text": "O Wi-Fi é uma tecnologia de:",
+          "options": [
+            "Conexão sem fio a uma rede",
+            "Impressão de documentos",
+            "Armazenamento de energia",
+            "Edição de fotos"
+          ],
+          "correct": 0,
+          "image": "Wi-Fi router"
+        },
+        {
+          "level": "fácil",
+          "text": "Para que serve um navegador de internet?",
+          "options": [
+            "Para editar planilhas",
+            "Para desenhar plantas de casas",
+            "Para limpar vírus do computador",
+            "Para acessar e visualizar sites"
+          ],
+          "correct": 3,
+          "image": "laptop computer on desk"
+        },
+        {
+          "level": "fácil",
+          "text": "A CPU (processador) é a parte do computador responsável por:",
+          "options": [
+            "Mostrar as imagens",
+            "Imprimir arquivos",
+            "Processar as instruções",
+            "Captar o som"
+          ],
+          "correct": 2,
+          "image": "CPU processor chip"
+        },
+        {
+          "level": "fácil",
+          "text": "No Windows, qual atalho de teclado copia o item selecionado?",
+          "options": [
+            "Ctrl + C",
+            "Ctrl + V",
+            "Ctrl + Z",
+            "Ctrl + P"
+          ],
+          "correct": 0,
+          "image": "Ctrl key keyboard"
+        },
+        {
+          "level": "fácil",
+          "text": "Um pendrive serve principalmente para:",
+          "options": [
+            "Carregar a bateria do celular",
+            "Guardar e transportar arquivos",
+            "Conectar-se ao Wi-Fi",
+            "Melhorar o som do computador"
+          ],
+          "correct": 1,
+          "image": "USB flash drive"
+        },
+        {
+          "level": "médio",
+          "text": "Quantos bits formam um byte?",
+          "options": [
+            "2",
+            "4",
+            "10",
+            "8"
+          ],
+          "correct": 3,
+          "image": "binary code zeros ones"
+        },
+        {
+          "level": "médio",
+          "text": "O que é \"phishing\"?",
+          "options": [
+            "Um programa para editar vídeos",
+            "Um golpe que imita empresas ou pessoas confiáveis para roubar dados",
+            "Um tipo de cabo de rede",
+            "Um jogo de pescaria on-line"
+          ],
+          "correct": 1,
+          "image": "fishing hook"
+        },
+        {
+          "level": "difícil",
+          "text": "Em uma planilha em português, qual fórmula soma os valores das células A1 até A5?",
+          "options": [
+            "=SOMA(A1;A5)",
+            "=MÉDIA(A1:A5)",
+            "=SOMA(A1:A5)",
+            "=TOTAL(A1-A5)"
+          ],
+          "correct": 2,
+          "image": "LibreOffice Calc spreadsheet screenshot"
+        }
+      ]
+    },
+    {
+      "slug": "direito",
+      "title": "Noções de Direito: Cidadania e Direitos",
+      "category": "Direito",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "Qual é a lei mais importante do Brasil, à qual todas as outras devem obedecer?",
+          "options": [
+            "Código Civil",
+            "Constituição Federal",
+            "Código Penal",
+            "Lei de Trânsito"
+          ],
+          "correct": 1,
+          "image": "Constituição da República Federativa do Brasil 1988 livro"
+        },
+        {
+          "level": "fácil",
+          "text": "A partir de que idade o voto é obrigatório no Brasil?",
+          "options": [
+            "16 anos",
+            "21 anos",
+            "18 anos",
+            "14 anos"
+          ],
+          "correct": 2,
+          "image": "urna eletrônica brasileira"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual lei reúne os direitos de crianças e adolescentes no Brasil?",
+          "options": [
+            "Estatuto da Criança e do Adolescente (ECA)",
+            "Código de Trânsito",
+            "Lei do Inquilinato",
+            "Estatuto do Torcedor"
+          ],
+          "correct": 0,
+          "image": "children playing outdoors"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual código protege quem compra produtos e contrata serviços?",
+          "options": [
+            "Código Penal",
+            "Código Eleitoral",
+            "Código Florestal",
+            "Código de Defesa do Consumidor"
+          ],
+          "correct": 3,
+          "image": "shopping cart supermarket"
+        },
+        {
+          "level": "fácil",
+          "text": "A figura da mulher com os olhos vendados segurando uma balança é o símbolo de quê?",
+          "options": [
+            "Da Justiça",
+            "Da Medicina",
+            "Do Comércio",
+            "Da Agricultura"
+          ],
+          "correct": 0,
+          "image": "Lady Justice statue scales sword"
+        },
+        {
+          "level": "fácil",
+          "text": "Como é o voto nas eleições brasileiras?",
+          "options": [
+            "Aberto e facultativo para todos",
+            "Indireto e por sorteio",
+            "Direto e secreto",
+            "Feito apenas pelos deputados"
+          ],
+          "correct": 2,
+          "image": "voting booth election"
+        },
+        {
+          "level": "fácil",
+          "text": "Em uma emergência, qual número de telefone chama a Polícia Militar?",
+          "options": [
+            "192",
+            "190",
+            "193",
+            "199"
+          ],
+          "correct": 1,
+          "image": "viatura Polícia Militar Brasil"
+        },
+        {
+          "level": "médio",
+          "text": "Quais são os três Poderes da União?",
+          "options": [
+            "Legislativo, Executivo e Judiciário",
+            "Federal, Estadual e Municipal",
+            "Civil, Militar e Religioso",
+            "Senado, Câmara e Presidência"
+          ],
+          "correct": 0,
+          "image": "Praça dos Três Poderes Brasília"
+        },
+        {
+          "level": "médio",
+          "text": "Qual princípio garante que ninguém será considerado culpado até o fim do processo (trânsito em julgado)?",
+          "options": [
+            "Princípio da publicidade",
+            "Princípio da anterioridade",
+            "Princípio da eficiência",
+            "Presunção de inocência"
+          ],
+          "correct": 3,
+          "image": "gavel"
+        },
+        {
+          "level": "difícil",
+          "text": "A Constituição diz que a casa é \"asilo inviolável\". Em que situação alguém pode entrar nela sem o consentimento do morador, a qualquer hora do dia ou da noite?",
+          "options": [
+            "Sempre que a polícia desconfiar de algo",
+            "Em caso de flagrante delito, desastre ou para prestar socorro",
+            "Com ordem verbal de qualquer autoridade",
+            "Somente nos fins de semana"
+          ],
+          "correct": 1,
+          "image": "front door of a house"
+        }
+      ]
+    },
+    {
+      "slug": "atualidades",
+      "title": "Atualidades: Mundo em Movimento",
+      "category": "Atualidades",
+      "questions": [
+        {
+          "level": "fácil",
+          "text": "A COP30, conferência do clima da ONU realizada em 2025, aconteceu em qual cidade brasileira?",
+          "options": [
+            "Manaus",
+            "Rio de Janeiro",
+            "Brasília",
+            "Belém"
+          ],
+          "correct": 3,
+          "image": "Ver-o-Peso Belém Pará"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual fonte de energia aproveita a luz do Sol?",
+          "options": [
+            "Energia solar",
+            "Energia eólica",
+            "Energia nuclear",
+            "Carvão mineral"
+          ],
+          "correct": 0,
+          "image": "solar panels photovoltaic"
+        },
+        {
+          "level": "fácil",
+          "text": "Por que a reciclagem é importante?",
+          "options": [
+            "Porque aumenta o lixo nas ruas",
+            "Porque reaproveita materiais e reduz o lixo",
+            "Porque deixa os produtos mais caros",
+            "Porque substitui a coleta de lixo"
+          ],
+          "correct": 1,
+          "image": "recycling bins sorting waste"
+        },
+        {
+          "level": "fácil",
+          "text": "O Pix, sistema de pagamentos instantâneos, foi criado por qual instituição?",
+          "options": [
+            "Caixa Econômica Federal",
+            "Receita Federal",
+            "Banco Central do Brasil",
+            "Banco do Brasil"
+          ],
+          "correct": 2,
+          "image": "Banco Central do Brasil edifício sede Brasília"
+        },
+        {
+          "level": "fácil",
+          "text": "Qual é o maior bioma brasileiro em extensão?",
+          "options": [
+            "Cerrado",
+            "Pantanal",
+            "Caatinga",
+            "Amazônia"
+          ],
+          "correct": 3,
+          "image": "Amazon rainforest canopy"
+        },
+        {
+          "level": "fácil",
+          "text": "Os Jogos Olímpicos de 2024 foram realizados em qual cidade?",
+          "options": [
+            "Paris",
+            "Tóquio",
+            "Los Angeles",
+            "Londres"
+          ],
+          "correct": 0,
+          "image": "Arc de Triomphe Paris"
+        },
+        {
+          "level": "fácil",
+          "text": "Como se chama a tecnologia que permite a programas conversar e responder perguntas como uma pessoa?",
+          "options": [
+            "Realidade virtual",
+            "Inteligência artificial",
+            "Impressão 3D",
+            "Fibra óptica"
+          ],
+          "correct": 1,
+          "image": "humanoid robot"
+        },
+        {
+          "level": "médio",
+          "text": "Por que o desmatamento contribui para o aquecimento global?",
+          "options": [
+            "Porque aumenta a umidade do ar",
+            "Porque libera gás carbônico e reduz a absorção desse gás pelas florestas",
+            "Porque esfria os oceanos",
+            "Porque aumenta a camada de ozônio"
+          ],
+          "correct": 1,
+          "image": "Amazon deforestation aerial"
+        },
+        {
+          "level": "médio",
+          "text": "Qual país sediou a Copa do Mundo de futebol masculino de 2022?",
+          "options": [
+            "Rússia",
+            "Catar",
+            "Brasil",
+            "Alemanha"
+          ],
+          "correct": 1,
+          "image": "Lusail Stadium"
+        },
+        {
+          "level": "difícil",
+          "text": "Quais países sediaram juntos a Copa do Mundo de futebol masculino de 2026?",
+          "options": [
+            "Estados Unidos, Canadá e México",
+            "Espanha, Portugal e Marrocos",
+            "Argentina, Uruguai e Paraguai",
+            "Japão e Coreia do Sul"
+          ],
+          "correct": 0,
+          "image": "MetLife Stadium"
+        }
+      ]
+    }
+  ]
+}
