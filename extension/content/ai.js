@@ -9,7 +9,7 @@
 
   const DEFAULTS = {
     chatgpt: {
-      input: ["#prompt-textarea", "div[contenteditable='true'][id='prompt-textarea']", "form textarea"],
+      input: ["#prompt-textarea", "div[contenteditable='true'][id='prompt-textarea']", "div.ProseMirror[contenteditable='true']", "div[contenteditable='true'][role='textbox']", "form textarea"],
       send: ["button[data-testid='send-button']", "#composer-submit-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
       stop: ["button[data-testid='stop-button']", "button[aria-label*='Parar']", "button[aria-label*='Stop']"],
       reply: ["[data-message-author-role='assistant']"],
@@ -154,6 +154,9 @@
     const filled = String((input.tagName === "TEXTAREA" ? input.value : input.innerText) || "").trim();
     const button = firstUsable(selectors.send) || first(selectors.send);
     const sendState = describe(button);
+    // Botões visíveis com o texto colado (o de enviar costuma aparecer só agora): ajuda a corrigir o seletor.
+    const buttonsWithText = [...document.querySelectorAll("button")].filter(visible)
+      .filter((b) => b.getAttribute("aria-label") || b.getAttribute("data-testid") || b.id).slice(-12).map(describe);
     // Limpa o campo para não deixar o texto de teste na IA.
     input.focus();
     if (input.tagName === "TEXTAREA") {
@@ -168,6 +171,7 @@
       duplicated: filled.split("Teste do Copiloto").length > 2,
       ms: Math.round(performance.now() - t0),
       sendButton: sendState,
+      buttonsWithText,
     };
   }
 
