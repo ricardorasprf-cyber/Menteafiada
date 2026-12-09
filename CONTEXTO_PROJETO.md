@@ -40,9 +40,13 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
   - o webhook responde 400 a uma chamada vazia (as chaves estão presentes; sem elas seria 503) e 401 a uma assinatura falsa;
   - os registros da aplicação nova mostram 2 ordens criadas (201) e canceladas (200) em 09/12, às 16:52 e 16:53, nos testes do usuário com a conta fundador;
   - o código Pix gerado traz a chave de recebimento da conta nova.
+- **Pagamento real validado (09/12/2026, 17:19):**
+  - o usuário pagou um Pix de R$ 1,00 (Educador Pro anual) na conta fundador;
+  - o webhook confirmou o pagamento e liberou o acesso até 09/12/2027 (`payment_transactions` aprovada);
+  - o usuário decidiu não estornar.
+- **Preço de teste:** para esse teste, o usuário pôs "Total anual" = R$ 1,00 no painel do dono por cerca de 4 minutos (17:18 a 17:22, horário de Brasília). Depois, deixou o campo vazio de novo, e o anual voltou a R$ 14,90 × 12 = R$ 178,80; o banco foi conferido. Ninguém mais comprou nesse intervalo. Lição: testar preço no QA, nunca no painel de produção.
+- As cobranças de teste de 09/12 estão todas encerradas.
 - Pendências:
-  - Ficou aberta uma cobrança de teste da conta fundador (Educador Pro, R$ 178,80). Ela pode ser cancelada em Planos.
-  - O primeiro Pix real pago confirma o webhook liberando o acesso.
   - Apagar o webhook da aplicação antiga é opcional; serve só para evitar avisos recusados (401) nos registros.
   - A conta antiga deve continuar ativa para estornos de pagamentos antigos.
   - Um Pix antigo pago agora cai na conta antiga e exige liberação manual do acesso.
@@ -88,6 +92,33 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
 - Aba de histórico de versões e melhorias no painel do dono: só uma ideia do usuário. Recomendado um arquivo versionado no repositório. Não implementar sem pedido.
 - As 12 falhas antigas dos testes unitários.
 - Limpar worktrees antigas em `AppData\Local\Temp` (várias marcadas como `prunable`) e versionar os scripts de QA, que estão no scratchpad e podem se perder.
+
+**Divisão entre Claude Code e Codex (a partir de 10/12/2026, decisão do usuário)**
+
+| Tarefa | Responsável |
+|---|---|
+| Gabarito, etapa 2 (migração) | Claude Code |
+| Cartão de crédito pelo Mercado Pago | Claude Code |
+| Extensão: leitura da resposta do ChatGPT (branch `feat/extensao-diagnostico`) | Claude Code |
+| Limpeza das worktrees antigas desta máquina (`menteafiada-img` guarda a extensão em uso) | Claude Code |
+| `creditos.txt` dando 404 (matcher do middleware) | Codex |
+| As 12 falhas antigas dos testes unitários | Codex |
+| Registrar os lotes 2 a 5 em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md) | Codex |
+| Erros "Assinatura inválida" no webhook do Clerk (só investigação e relatório) | Codex |
+| Novos lotes do catálogo ou de influenciadores (pesquisa) | Codex |
+
+Regras para não haver conflito:
+- Nesta semana, só o Claude Code cria migrações, para que as datas das migrações não se cruzem.
+- O Codex não altera estes arquivos, em uso pelo Claude Code:
+  - `src/lib/pixCheckout.js`;
+  - `src/app/planos/`;
+  - `src/app/api/payments/`;
+  - `src/locales/plansCopy.js`;
+  - `extension/`.
+
+  Se uma correção depender deles, o Codex só registra a necessidade.
+- Cada agente trabalha em branch e worktree próprias, a partir da `main`, abre o próprio PR e registra a passagem neste arquivo, conforme [docs/governanca.md](docs/governanca.md).
+- Merge, deploy e qualquer ação em produção continuam dependendo do OK do usuário.
 
 **Próxima ação.** Na segunda-feira, 14/12/2026, confirmar com o usuário a ordem da semana. Começar pela etapa 2 do gabarito no QA e pelo plano detalhado do cartão, cada um com aprovação antes de executar.
 
