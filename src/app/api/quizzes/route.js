@@ -6,6 +6,8 @@ import { cleanQuestion } from "@/lib/quizValidation";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+// Quiz de exemplo "Conhecimentos Gerais - MenteAfiada": qualquer educador pode apresentá-lo.
+const DEMO_QUIZ_ID = "11111111-1111-1111-1111-111111111111";
 const QUESTION_COLUMNS = "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order";
 const fail = (code, status, extra = {}) => NextResponse.json({ error: code, ...extra }, { status });
 const limitOf = (value) => (value === Infinity ? Number.MAX_SAFE_INTEGER : value);
@@ -139,7 +141,7 @@ async function handle(action, body, requester, db) {
 }
 
 // Questões completas (com gabarito) para quem apresenta ou edita o quiz: o autor, o
-// proprietário da plataforma ou qualquer educador logado, se o quiz for público ou oficial.
+// proprietário da plataforma ou qualquer educador logado, se o quiz for público, oficial ou o de exemplo.
 export async function GET(request) {
   const requester = await getRequesterWithPlan();
   if (!requester) return fail("unauthenticated", 401);
@@ -151,7 +153,7 @@ export async function GET(request) {
     const { data: quiz, error } = await db.from("quizzes").select("id, created_by, is_public, is_official").eq("id", quizId).maybeSingle();
     if (error) throw error;
     if (!quiz) return fail("not_found", 404);
-    const allowed = quiz.created_by === requester.userId || requester.isOwner || quiz.is_public || quiz.is_official;
+    const allowed = quiz.created_by === requester.userId || requester.isOwner || quiz.is_public || quiz.is_official || quiz.id === DEMO_QUIZ_ID;
     if (!allowed) return fail("forbidden", 403);
     const { data, error: questionsError } = await db.from("questions").select(QUESTION_COLUMNS)
       .eq("quiz_id", quiz.id).order("question_order", { ascending: true });

@@ -55,11 +55,13 @@ async function hostSession(db, userId, sessionId) {
 }
 
 async function validQuizId(db, quizId) {
-  if (!quizId || quizId === DEMO_QUIZ_ID) return { quizId: null };
+  if (!quizId) return { quizId: null };
   if (!UUID.test(quizId)) return { error: fail("invalid_quiz", 400) };
   const { data, error } = await db.from("quizzes").select("id").eq("id", quizId).maybeSingle();
   if (error) throw error;
-  return data ? { quizId: data.id } : { error: fail("invalid_quiz", 400) };
+  if (data) return { quizId: data.id };
+  // Quiz de exemplo sem cadastro no banco: sala de demonstração com a pergunta embutida.
+  return quizId === DEMO_QUIZ_ID ? { quizId: null } : { error: fail("invalid_quiz", 400) };
 }
 
 const initialTime = (value) => (isInt(Number(value), 1, 3600) ? Number(value) : 15);
