@@ -1,10 +1,97 @@
 # Contexto do projeto Mente Afiada
 
-Ponto de retomada atualizado em 08/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
+Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
 
 ## Ponto de retomada
 
-### Passagem mais recente — 08/12/2026, perfis do Clerk e gabarito no servidor (Claude Code)
+### Passagem mais recente — 08 e 09/12/2026, teste de 15 dias, quizzes, cupons, troca do Mercado Pago e extensão (Claude Code)
+
+**Estado do Git.**
+- `main` em `aa0867f` (PR #68 mesclado). Tudo o que está na tabela de entregas está em produção, com deploy da Vercel conferido.
+- A worktree `menteafiada-img` está na branch `feat/extensao-diagnostico` (`f8f77f5`, 6 commits, enviada ao GitHub e **não mesclada**). O usuário carrega a extensão a partir de `menteafiada-img/extension` (0.4.11): não remova essa worktree antes de mesclar a branch.
+- Esta passagem está na branch `docs/passagem-2026-12-09`, que inclui o commit da passagem de 08/12 (`docs/passagem-perfis-gabarito`, que nunca foi mesclada).
+
+**Entregas em produção**
+
+| Item | O que mudou |
+|---|---|
+| #63 | Teste de 15 dias do Educador Pro, liberado só com aprovação no painel do dono (tabela `trial_grants`, regras em `src/lib/trials.js`). O dono vê um pop-up e escolhe "Aprovar teste", "Recusar" ou "Aprovar todos". A extensão manda mensagens de WhatsApp com clique do usuário na aprovação, 5 dias depois e 3 dias antes do fim. Migração aplicada em QA e produção. |
+| #64 | Saiu do painel do dono o quadro "Feedback dos testes". |
+| #65 | Aba "Todos" e moderação de quizzes pelo proprietário; a sala abre com o mesmo quiz de exemplo para todos. |
+| #66 | Imagens nas batalhas da Arena; certificado em 1 página, com a marca. |
+| #67 | 8 quizzes oficiais do fundador, um por categoria, 10 questões cada, com imagens. As questões foram inseridas no banco de produção. |
+| #68 | Cupons de parceiros (influenciadores). Migração `20261215120000_partner_coupons.sql` (tabelas `partners` e `partner_redemptions`, RLS ligado, só `service_role`), com rollback em `supabase/rollback/`, aplicada em QA e produção. Regras em `src/lib/partnerCoupons.js`. Página `/planos/cupom/[codigo]`, campo "Usar cupom" em `/planos` e aba "🤝 Parceiros" no painel do dono, com relatório de comissões e "marcar como pago". Teste `partner-coupons`. |
+
+**Decisões do usuário sobre os cupons**
+- O cupom dá 15 dias de Educador Pro, com as mesmas regras do teste.
+- Só pode usar quem tem conta gratuita e nunca pagou nem testou.
+- O parceiro recebe 30% da **primeira** assinatura paga depois do resgate, sobre o valor efetivamente pago (no anual, 30% do valor anual). Estorno zera a comissão.
+
+**Divulgação**
+- Lotes 2 a 5 do catálogo (pesquisados pelo Codex): 120 escolas validadas e importadas em produção. O catálogo tem 171 escolas. Falta registrar esses lotes em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md).
+- Lista de 30 influenciadores de educação, com alcance aproximado de 20 a 50 mil seguidores, no YouTube, Instagram e TikTok, mais o texto do convite (licença Educador Pro para testar e percentual por assinatura via cupom). O CSV ficou **fora do Git**, em `C:\Users\santos.ricardo_prf\AppData\Local\Temp\menteafiada-influenciadores-lote-1.csv`. Como a pasta Temp pode ser limpa, o usuário deve movê-lo para um lugar seguro. O contato com os influenciadores é feito pelo usuário.
+
+**Troca da conta do Mercado Pago (09/12/2026, concluída)**
+- Os Pix passaram a cair numa conta nova do Mercado Pago. A aplicação nova, "Mente Afiada", usa Checkout Transparente com a API de Orders e credenciais de produção.
+- Webhook da conta nova: `https://menteafiada.net/api/webhooks/mercado-pago`, evento Order.
+- O usuário trocou `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_WEBHOOK_SECRET` na Vercel (Production) e fez redeploy. `MERCADO_PAGO_PIX_ENABLED` ficou como estava. Não houve mudança de código.
+- Com o OK do usuário, as 3 cobranças pendentes da conta antiga foram encerradas no banco de produção. Só mudou `pending = false`; nada foi apagado. Referências: `1a6060a4…`, `b449ca7b…` e `f6df376e…`. Elas não seriam consultáveis com o token novo.
+- Evidências:
+  - o webhook responde 400 a uma chamada vazia (as chaves estão presentes; sem elas seria 503) e 401 a uma assinatura falsa;
+  - os registros da aplicação nova mostram 2 ordens criadas (201) e canceladas (200) em 09/12, às 16:52 e 16:53, nos testes do usuário com a conta fundador;
+  - o código Pix gerado traz a chave de recebimento da conta nova.
+- Pendências:
+  - Ficou aberta uma cobrança de teste da conta fundador (Educador Pro, R$ 178,80). Ela pode ser cancelada em Planos.
+  - O primeiro Pix real pago confirma o webhook liberando o acesso.
+  - Apagar o webhook da aplicação antiga é opcional; serve só para evitar avisos recusados (401) nos registros.
+  - A conta antiga deve continuar ativa para estornos de pagamentos antigos.
+  - Um Pix antigo pago agora cai na conta antiga e exige liberação manual do acesso.
+
+**Extensão — diagnóstico da IA (branch `feat/extensao-diagnostico`, 0.4.11, não mesclada)**
+- Ajustes ganhou "🩺 Testar IA" e "Teste completo", com relatório para copiar. Ele traz os seletores encontrados, o teste de colagem, os tempos de resposta e os candidatos a seletor. O Registro mostra o tempo de cada resposta da IA.
+- **Gemini, corrigido e homologado no Chrome do usuário:**
+  - o seletor de envio pegava o item desativado "Enviar arquivos…", e a pergunta às vezes nem era enviada;
+  - agora usa "Enviar mensagem" e só clica em botão visível e ativo;
+  - antes, a resposta levava cerca de 96 s; agora envia em 0,6 s, a resposta começa em 3 s e termina em 5 s.
+- **ChatGPT, em andamento:**
+  - O ChatGPT mudou a página. O campo agora é um ProseMirror sem `#prompt-textarea`, o que já foi corrigido, e o botão "Enviar" já funciona: a conversa é criada.
+  - **A resposta não é lida**: não existe mais `data-message-author-role` nem `data-turn`, e nenhum candidato foi encontrado.
+  - A 0.4.11 localiza no teste completo o texto `##meta` na página e registra a cadeia de elementos, iframes e shadow DOM.
+- Validação: 28 testes da extensão (`extension-core`, `extension-diagnosis`) e lint limpo. O ChatGPT não pode ser testado por automação (Cloudflare), só no navegador do usuário.
+- Pausada a pedido do usuário. **Próximo passo:** o usuário roda o "Teste completo" com o ChatGPT na 0.4.11 e envia o relatório. Com `textHits`, ajusta-se o seletor da resposta. Depois, PR e merge com o OK do usuário.
+
+**Agenda da semana de 14/12/2026 (pedido do usuário)**
+1. **Gabarito, etapa 2:** plano na passagem de 08/12, logo abaixo. Primeiro no QA; produção só com aprovação específica.
+2. **Cartão de crédito pelo Mercado Pago:** começar pelo plano detalhado para aprovação, sem mexer em nada antes.
+   - Proposta recomendada ao usuário, ainda sem aprovação formal:
+     - pagamento **avulso**, igual ao Pix (acesso até a data final, sem renovação automática);
+     - só **Aluno Pro e Educador Pro**;
+     - **parcelamento só no anual, com juros pagos pelo comprador**;
+     - mensal à vista;
+     - Institucional fica de fora por enquanto.
+   - Técnica:
+     - Card Payment Brick no lugar do "Cartão de Crédito — Em breve" do modal de `/planos`, para que os dados do cartão não passem pelo servidor;
+     - rota que cria a ordem `/v1/orders` com o token;
+     - reaproveitar a confirmação e o estorno do Pix (`src/lib/pixCheckout.js` e o webhook atual);
+     - tratar cartão recusado e 3DS;
+     - provável migração pequena para registrar o meio de pagamento (a tabela atual é `pix_charges`);
+     - variável nova com a Public Key, pública, na Vercel;
+     - QA com as credenciais de Teste e cartões de teste do Mercado Pago;
+     - mensagens nos 4 idiomas.
+   - Estimativa: 3 a 5 dias úteis até produção, com aprovações para a migração no QA, a migração na produção, o merge e deploy e um pagamento real pequeno com estorno.
+   - **Estrangeiros:** o Mercado Pago no Brasil exige CPF ou CNPJ do comprador para pagar com cartão, segundo o assistente do painel; nada na integração contorna isso. Para o público de fora, a opção é um meio internacional (Stripe ou PayPal), numa etapa separada. A verificação da conta leva de alguns dias a 2 semanas, então o usuário pode abrir a conta com antecedência.
+3. Retomar a extensão (ChatGPT), se o usuário enviar o relatório.
+
+**Outras pendências**
+- O webhook do Clerk segue registrando "Assinatura inválida" mesmo depois da troca do segredo. Provavelmente há um segundo endpoint com outro segredo. Não foi investigado.
+- `creditos.txt` dá 404 em produção, porque o matcher do middleware protege arquivos `.txt`.
+- Aba de histórico de versões e melhorias no painel do dono: só uma ideia do usuário. Recomendado um arquivo versionado no repositório. Não implementar sem pedido.
+- As 12 falhas antigas dos testes unitários.
+- Limpar worktrees antigas em `AppData\Local\Temp` (várias marcadas como `prunable`) e versionar os scripts de QA, que estão no scratchpad e podem se perder.
+
+**Próxima ação.** Na segunda-feira, 14/12/2026, confirmar com o usuário a ordem da semana. Começar pela etapa 2 do gabarito no QA e pelo plano detalhado do cartão, cada um com aprovação antes de executar.
+
+### Passagem anterior — 08/12/2026, perfis do Clerk e gabarito no servidor (Claude Code)
 
 **Estado.** `main` em `813ce66` (PR #61 mesclado). Tudo abaixo está em produção, com deploy da Vercel conferido e testado pelo usuário em menteafiada.net.
 
