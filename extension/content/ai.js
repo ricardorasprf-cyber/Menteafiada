@@ -150,6 +150,27 @@
         data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith("data-") || a.name === "role").slice(0, 6).map((a) => [a.name, a.value.slice(0, 40)])),
         text: (el.innerText || "").trim().slice(0, 60),
       }));
+    // Onde está o texto "##meta" (pergunta e resposta de teste o contêm): cadeia de elementos até a raiz.
+    const chain = (el) => {
+      const out = [];
+      for (let n = el, i = 0; n && n.nodeType === 1 && i < 10; n = n.parentElement, i++) {
+        out.push([
+          n.tagName.toLowerCase(),
+          n.id ? `#${n.id}` : "",
+          String(n.className?.baseVal ?? n.className ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 4).map((c) => `.${c}`).join(""),
+          [...n.attributes].filter((a) => a.name.startsWith("data-") || a.name === "role").slice(0, 4).map((a) => `[${a.name}=${a.value.slice(0, 30)}]`).join(""),
+        ].join(""));
+      }
+      return out;
+    };
+    const textHits = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && textHits.length < 4; node = walker.nextNode()) {
+      if (/##meta/i.test(node.nodeValue || "")) textHits.push({ text: node.nodeValue.trim().slice(0, 60), chain: chain(node.parentElement) });
+    }
+    candidates.textHits = textHits;
+    candidates.shadowHosts = [...document.querySelectorAll("*")].filter((el) => el.shadowRoot).slice(0, 5).map((el) => el.tagName.toLowerCase());
+    candidates.iframes = [...document.querySelectorAll("iframe")].slice(0, 5).map((f) => (f.src || "").slice(0, 80));
     return { provider, url: location.href, title: document.title, groups, candidates, status: status() };
   }
   async function pasteTest() {

@@ -37,9 +37,9 @@ test("resumo do diagnóstico aponta o que falhou", () => {
   assert.ok(noMeta.some((l) => l.includes("conversa nova")));
 });
 
-test("extensão: botões do diagnóstico, mensagem diagnose-ai e versão 0.4.10", () => {
+test("extensão: botões do diagnóstico, mensagem diagnose-ai e versão 0.4.11", () => {
   assert.match(read("extension/panel/panel.html"), /id="diagAi"[\s\S]*id="diagAiFull"/);
   assert.match(read("extension/background.js"), /case "diagnose-ai":/);
   assert.match(read("extension/content/ai.js"), /message\.type === "ai-diagnose"/);
-  assert.equal(JSON.parse(read("extension/manifest.json")).version, "0.4.10");
+  assert.equal(JSON.parse(read("extension/manifest.json")).version, "0.4.11");
 });
