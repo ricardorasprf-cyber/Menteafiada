@@ -91,3 +91,10 @@ test("painel do dono: pop-up, aprovar, recusar e aprovar todos", () => {
   assert.match(page, /t\("owner_trial_until", \{ date: formattedUntil \}\)/);
   for (const key of Object.keys(ownerCopy).filter((k) => k.startsWith("owner_trial_"))) assert.equal(ownerCopy[key].length, 4, key);
 });
+
+test("painel do dono não mostra as conversas do WhatsApp dos contatos", () => {
+  const route = read("src/app/api/admin/trials/route.js");
+  assert.doesNotMatch(route, /outreach_messages|feedback/);
+  assert.doesNotMatch(read("src/app/dashboard/owner/page.js"), /trial-feedback|trials.feedback/);
+  assert.equal(ownerCopy.owner_trial_feedback, undefined);
+});

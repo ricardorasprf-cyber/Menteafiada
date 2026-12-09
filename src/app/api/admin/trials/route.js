@@ -1,5 +1,5 @@
 // Testes de 15 dias do Educador Pro (painel do proprietário).
-// GET: pedidos pendentes, testes vigentes e respostas dos contatos em teste (feedback).
+// GET: pedidos pendentes e testes vigentes.
 // POST: approve | reject | approve_all | link. Só o proprietário.
 import { currentUser } from "@clerk/nextjs/server";
 import { getServiceDatabase } from "@/lib/serverPlan";
@@ -44,32 +44,10 @@ export async function GET() {
     ]);
     if (pending.error || active.error) throw pending.error || active.error;
 
-    // Feedback: o que os contatos em teste (vigente ou recente) escreveram depois da aprovação.
-    const { data: decided, error: decidedError } = await db.from("trial_grants")
-      .select("id, prospect_id, decided_at").eq("status", "approved").order("decided_at", { ascending: false }).limit(50);
-    if (decidedError) throw decidedError;
-    const feedback = [];
-    for (const grant of decided.filter((g) => g.prospect_id)) {
-      const { data: messages, error } = await db.from("outreach_messages")
-        .select("id, body, recorded_at").eq("prospect_id", grant.prospect_id).eq("direction", "in")
-        .gte("recorded_at", grant.decided_at).order("id", { ascending: false }).limit(5);
-      if (error) throw error;
-      messages.forEach((m) => feedback.push({ ...m, grant_id: grant.id, prospect_id: grant.prospect_id }));
-    }
-    const prospectIds = [...new Set(feedback.map((f) => f.prospect_id))];
-    const { data: orgs } = prospectIds.length
-      ? await db.from("outreach_prospects").select("id, org, name").in("id", prospectIds)
-      : { data: [] };
-    const orgOf = new Map((orgs ?? []).map((p) => [p.id, p]));
-
     return Response.json({
       days: TRIAL_DAYS,
       pending: await withProspects(db, pending.data),
       active: await withProspects(db, active.data),
-      feedback: feedback
-        .sort((a, b) => String(b.recorded_at).localeCompare(String(a.recorded_at)))
-        .slice(0, 50)
-        .map((f) => ({ ...f, prospect: orgOf.get(f.prospect_id) ?? null })),
     }, { headers: noStore });
   } catch (error) {
     console.error("[Testes] Falha na leitura:", error?.code, error?.message);
