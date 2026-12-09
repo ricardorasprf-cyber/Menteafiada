@@ -15,7 +15,7 @@
       reply: ["[data-message-author-role='assistant']"],
     },
     gemini: {
-      input: ["rich-textarea div[contenteditable='true']", "div.ql-editor[contenteditable='true']", "div[contenteditable='true'][role='textbox']"],
+      input: ["div.ql-editor[contenteditable='true']", "rich-textarea div[contenteditable='true']", "div[contenteditable='true'][role='textbox']"],
       send: ["button[aria-label='Enviar mensagem']", "button[aria-label='Send message']", "button.send-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
       stop: ["button[aria-label='Parar resposta']", "button[aria-label='Stop response']", "button[aria-label*='Parar']", "button[aria-label*='Stop']", "button.stop"],
       reply: ["model-response message-content", "model-response .markdown", "message-content"],
