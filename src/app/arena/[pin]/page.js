@@ -23,6 +23,7 @@ import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
+import QuestionImage from "@/app/components/QuestionImage";
 import { sounds } from "@/lib/soundEffects";
 import { isArenaEntryOpen, ARENA_QUESTION_MS } from "@/lib/arenaEngine";
 
@@ -435,6 +436,15 @@ export default function ArenaBattleRoomPage() {
                 <h2 className="text-lg font-bold text-center">
                   {currentQuestion.question_text}
                 </h2>
+
+                {currentQuestion.image_url && (
+                  <QuestionImage
+                    key={`${currentIdx}-${currentQuestion.image_url}`}
+                    url={currentQuestion.image_url}
+                    alt={t("play_question_image")}
+                    closeLabel={t("courses_close")}
+                  />
+                )}
 
                 <div className="grid grid-cols-1 gap-3">
                   {parsedOptions.map((opt, idx) => (

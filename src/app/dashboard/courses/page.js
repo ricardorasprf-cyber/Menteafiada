@@ -22,6 +22,7 @@ import { saveCourseProgress } from "@/lib/courseProgressApi";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCourseTranslations } from "@/lib/useCourseTranslations";
+import CourseCertificate from "@/app/components/CourseCertificate";
 
 const COURSES_THEMES = {
   "theme-classic": {
@@ -291,6 +292,19 @@ export default function MyCoursesAndMaterialsPage() {
   const completedCourses = enrolledCourses.filter(
     (c) => getCourseProgress(c).isCompleted
   );
+
+  // Código de autenticidade único (lista e certificado) e data de conclusão = última aula concluída.
+  const certificateCode = (course) =>
+    `MA-${String(course.id).toUpperCase().slice(0, 6)}-${String(user?.id || "USER").slice(-6).toUpperCase()}`;
+  const completionDate = (course) => {
+    const times = completedLessons
+      .filter((item) => String(item.course_id) === String(course.id))
+      .map((item) => Date.parse(item.completed_at))
+      .filter(Number.isFinite);
+    return times.length ? new Date(Math.max(...times)) : null;
+  };
+  const formatCertificateDate = (course) =>
+    (completionDate(course) || new Date()).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 
   return (
     <div
@@ -674,11 +688,7 @@ export default function MyCoursesAndMaterialsPage() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {completedCourses.map((course) => {
-                  const verificationCode = `MA-${String(course.id)
-                    .toUpperCase()
-                    .slice(0, 6)}-${String(user?.id || "USER")
-                    .slice(-6)
-                    .toUpperCase()}`;
+                  const verificationCode = certificateCode(course);
 
                   return (
                     <div
@@ -719,64 +729,17 @@ export default function MyCoursesAndMaterialsPage() {
         )}
       </div>
 
-      {/* Modal de Certificado Digital */}
+      {/* Certificado digital (prévia e impressão em uma folha A4 paisagem) */}
       {selectedCertificate && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-2xl w-full bg-white text-slate-900 rounded-3xl p-8 md:p-10 border-4 border-indigo-600 shadow-2xl space-y-6 text-center relative">
-            <button
-              type="button"
-              onClick={() => setSelectedCertificate(null)}
-              className="absolute top-4 right-5 text-sm font-black text-slate-400 hover:text-slate-800 cursor-pointer print:hidden"
-            >
-              ✕
-            </button>
-
-            <div className="space-y-1">
-              <span className="text-xs font-black tracking-[0.25em] uppercase text-indigo-600">
-                {t("courses_platform")}
-              </span>
-              <h2 className="text-2xl md:text-3xl font-black text-slate-900">
-                {t("courses_cert_title")}
-              </h2>
-            </div>
-
-            <p className="text-sm text-slate-600 leading-relaxed max-w-lg mx-auto">
-              {t("courses_cert_statement", {
-                name: studentFullName,
-                course: courseTitle(selectedCertificate),
-                hours: formatNumber(selectedCertificate.workloadHours),
-              })}
-            </p>
-
-            <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-              <span>
-                {t("courses_cert_date", { date: new Date().toLocaleDateString(locale) })}
-              </span>
-              <span className="font-mono font-bold text-slate-700">
-                {t("courses_registration")}: MA-
-                {String(selectedCertificate.id).toUpperCase().slice(0, 6)}-
-                {String(user?.id || "USER").slice(-6).toUpperCase()}
-              </span>
-            </div>
-
-            <div className="flex gap-3 pt-2 print:hidden">
-              <button
-                type="button"
-                onClick={() => setSelectedCertificate(null)}
-                className="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
-              >
-                {t("courses_close")}
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer shadow"
-              >
-                {t("courses_print")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CourseCertificate
+          studentName={studentFullName}
+          courseName={courseTitle(selectedCertificate)}
+          hours={formatNumber(selectedCertificate.workloadHours)}
+          dateText={formatCertificateDate(selectedCertificate)}
+          code={certificateCode(selectedCertificate)}
+          onClose={() => setSelectedCertificate(null)}
+          t={t}
+        />
       )}
     </div>
   );
