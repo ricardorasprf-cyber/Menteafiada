@@ -1,5 +1,6 @@
 // Teste de 15 dias do Educador Pro, aprovado pelo proprietário a partir da Divulgação.
 // Tabela trial_grants (migração 20261214120000): pedido pendente -> aprovado (com prazo) ou recusado.
+import { getCouponAccess } from "./partnerCoupons.js";
 
 export const TRIAL_DAYS = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,11 +74,13 @@ export async function syncTrialRequests(db) {
   }
 }
 
-// Fim do teste vigente de uma conta, ou null.
+// Fim do teste vigente de uma conta, ou null: teste aprovado pelo proprietário ou cupom de parceiro.
 export async function getTrialAccess(db, clerkId, now = new Date()) {
   const { data, error } = await db.from("trial_grants").select("access_until")
     .eq("clerk_id", clerkId).eq("status", "approved").gt("access_until", now.toISOString())
     .order("access_until", { ascending: false }).limit(1).maybeSingle();
-  if (error) return null;
-  return data?.access_until ?? null;
+  const granted = error ? null : data?.access_until ?? null;
+  const coupon = await getCouponAccess(db, clerkId, now);
+  if (!granted || !coupon) return granted || coupon;
+  return Date.parse(coupon) > Date.parse(granted) ? coupon : granted;
 }

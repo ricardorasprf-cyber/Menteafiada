@@ -262,6 +262,7 @@ export default function PlansPage() {
   const [pixError, setPixError] = useState("");
   const [pixConflict, setPixConflict] = useState("");
   const [pixNotice, setPixNotice] = useState("");
+  const [couponCode, setCouponCode] = useState("");
 
   useEffect(() => {
     if (!user?.id) return;
@@ -686,6 +687,29 @@ export default function PlansPage() {
             );
           })}
         </section>
+
+        {/* Cupom de parceiro: leva à página do cupom, que ativa o teste */}
+        <form
+          data-testid="plans-coupon-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const code = couponCode.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            if (code.length >= 3) router.push(`/planos/cupom/${code}`);
+          }}
+          className={`border rounded-3xl p-5 flex flex-col sm:flex-row items-center justify-center gap-3 ${styles.card}`}
+        >
+          <label htmlFor="plans-coupon" className="text-sm font-bold">🎟️ {t("coupon_have")}</label>
+          <input
+            id="plans-coupon"
+            value={couponCode}
+            onChange={(event) => setCouponCode(event.target.value.slice(0, 30))}
+            placeholder={t("coupon_placeholder")}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase"
+          />
+          <button type="submit" className={`px-5 py-2.5 rounded-xl text-xs font-extrabold ${styles.btnPrimary}`}>
+            {t("coupon_apply")}
+          </button>
+        </form>
 
         {/* Destaque de Compra Avulsa */}
         <section
