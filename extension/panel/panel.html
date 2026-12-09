@@ -109,6 +109,16 @@
     <label class="label" for="provider">IA que responde</label>
     <select id="provider"></select>
     <p class="muted">Vale na hora, sem precisar salvar, e é a mesma escolha da aba Conversa. Fique logado nela neste navegador. Cada contato ganha uma conversa própria na IA, retomada nas próximas mensagens.</p>
+    <div class="buttons">
+      <button id="diagAi" title="Abre a IA escolhida, confere se o campo, o botão de enviar e a resposta são encontrados e cola um texto de teste (sem enviar).">🩺 Testar IA</button>
+      <button id="diagAiFull" title="Igual ao teste, e envia uma pergunta curta para medir o tempo e conferir a leitura da resposta.">Teste completo</button>
+      <button id="diagCopy" hidden>Copiar relatório</button>
+    </div>
+    <p id="diagSummary" class="muted" role="status"></p>
+    <details id="diagDetails" hidden>
+      <summary>Relatório técnico</summary>
+      <pre id="diagReport" class="diag"></pre>
+    </details>
     <label class="label" for="attendant">Quem acompanha a conversa (usado se perguntarem se é robô)</label>
     <input id="attendant" type="text">
     <div class="grid">

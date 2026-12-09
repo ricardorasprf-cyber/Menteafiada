@@ -310,6 +310,26 @@ function init() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
+  // Diagnóstico da IA: resumo em linguagem simples + relatório técnico para copiar e enviar.
+  const runDiag = async (full) => {
+    const label = C.PROVIDERS[$("provider").value]?.label || "IA";
+    $("diagSummary").textContent = full ? `Testando ${label} com uma pergunta curta… (até 2 min)` : `Testando ${label}…`;
+    $("diagAi").disabled = $("diagAiFull").disabled = true;
+    const r = await send({ type: "diagnose-ai", provider: $("provider").value, full });
+    $("diagAi").disabled = $("diagAiFull").disabled = false;
+    const report = r?.report;
+    if (!report) { $("diagSummary").textContent = r?.error || "O teste não respondeu."; return; }
+    $("diagSummary").textContent = C.diagnosisSummary(report).join(" · ");
+    $("diagReport").textContent = JSON.stringify(report, null, 2);
+    $("diagDetails").hidden = $("diagCopy").hidden = false;
+  };
+  $("diagAi").addEventListener("click", () => runDiag(false));
+  $("diagAiFull").addEventListener("click", () => runDiag(true));
+  $("diagCopy").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("diagReport").textContent).catch(() => {});
+    $("diagSummary").textContent = "Relatório copiado. Cole na conversa com o suporte.";
+  });
+
   $("syncNow").addEventListener("click", async () => {
     $("syncInfo").textContent = "Sincronizando…";
     const r = await send({ type: "sync-now" });

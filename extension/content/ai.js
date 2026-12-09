@@ -16,8 +16,8 @@
     },
     gemini: {
       input: ["rich-textarea div[contenteditable='true']", "div.ql-editor[contenteditable='true']", "div[contenteditable='true'][role='textbox']"],
-      send: ["button.send-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
-      stop: ["button[aria-label*='Parar']", "button[aria-label*='Stop']", "button.stop"],
+      send: ["button[aria-label='Enviar mensagem']", "button[aria-label='Send message']", "button.send-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
+      stop: ["button[aria-label='Parar resposta']", "button[aria-label='Stop response']", "button[aria-label*='Parar']", "button[aria-label*='Stop']", "button.stop"],
       reply: ["model-response message-content", "model-response .markdown", "message-content"],
     },
     claude: {
@@ -49,6 +49,15 @@
     return [];
   };
   const visible = (el) => !!el && el.getClientRects().length > 0;
+  const usable = (el) => visible(el) && !el.disabled && el.getAttribute("aria-disabled") !== "true" && !/menuitem|option/.test(el.getAttribute("role") || "");
+  // Primeiro botão visível e ativo entre os seletores (ex.: no Gemini, "Enviar arquivos" também casa com "Enviar").
+  const firstUsable = (list) => {
+    for (const selector of list) {
+      const el = [...document.querySelectorAll(selector)].find(usable);
+      if (el) return el;
+    }
+    return null;
+  };
 
   // Texto da resposta: tira avisos só para leitores de tela ("O Claude respondeu:") e botões/resumos
   // expansíveis (ex.: o resumo do raciocínio do Claude, "Identificando quem está enviando...").
@@ -97,8 +106,8 @@
     const filled = input.tagName === "TEXTAREA" ? input.value : input.innerText;
     if (!String(filled || "").trim()) return { ok: false, error: "Não consegui colar o texto na IA." };
     for (let i = 0; i < 25; i++) {
-      const button = first(selectors.send);
-      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
+      const button = firstUsable(selectors.send);
+      if (button) {
         button.click();
         return { ok: true };
       }
@@ -108,7 +117,66 @@
     return { ok: true };
   }
 
+  // Diagnóstico (Ajustes > Testar IA): quais seletores encontram algo nesta página e candidatos
+  // para corrigir os que falharem. Com paste=true, cola um texto de teste e apaga (não envia).
+  const describe = (el) => el && ({
+    tag: el.tagName.toLowerCase(),
+    id: el.id || "",
+    testid: el.getAttribute("data-testid") || "",
+    aria: (el.getAttribute("aria-label") || "").slice(0, 60),
+    role: el.getAttribute("role") || "",
+    cls: String(el.className?.baseVal ?? el.className ?? "").slice(0, 80),
+    visible: visible(el),
+    disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
+  });
+  function probe() {
+    const groups = {};
+    for (const [group, list] of Object.entries(selectors)) {
+      groups[group] = list.map((selector) => {
+        let found = [];
+        try { found = [...document.querySelectorAll(selector)]; } catch { return { selector, error: "seletor inválido" }; }
+        return { selector, count: found.length, visible: found.filter(visible).length, sample: describe(found.at(-1)) };
+      });
+    }
+    const candidates = {
+      inputs: [...document.querySelectorAll("textarea, [contenteditable='true']")].filter(visible).slice(0, 6).map(describe),
+      buttons: [...document.querySelectorAll("button")].filter((b) => visible(b) && /send|enviar|submit|stop|parar|interromper/i.test(`${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.className || ""}`)).slice(0, 10).map(describe),
+    };
+    return { provider, url: location.href, title: document.title, groups, candidates, status: status() };
+  }
+  async function pasteTest() {
+    const input = first(selectors.input);
+    if (!input) return { ok: false, error: "Campo da IA não encontrado." };
+    const sample = "Teste do Copiloto: este texto não será enviado.";
+    const t0 = performance.now();
+    await insert(input, sample);
+    await sleep(400);
+    const filled = String((input.tagName === "TEXTAREA" ? input.value : input.innerText) || "").trim();
+    const button = firstUsable(selectors.send) || first(selectors.send);
+    const sendState = describe(button);
+    // Limpa o campo para não deixar o texto de teste na IA.
+    input.focus();
+    if (input.tagName === "TEXTAREA") {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      document.execCommand("selectAll");
+      document.execCommand("delete");
+    }
+    return {
+      ok: filled.includes("Teste do Copiloto"),
+      duplicated: filled.split("Teste do Copiloto").length > 2,
+      ms: Math.round(performance.now() - t0),
+      sendButton: sendState,
+    };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message.type === "ai-diagnose") {
+      (async () => ({ ...probe(), paste: message.paste ? await pasteTest() : null }))()
+        .then(reply, (e) => reply({ error: e.message }));
+      return true;
+    }
     if (message.type === "ai-ping") {
       reply({ ready: !!first(selectors.input), provider, url: location.href });
     } else if (message.type === "ai-status") {

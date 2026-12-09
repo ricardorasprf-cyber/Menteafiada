@@ -252,6 +252,85 @@ async function openAiTab(providerKey, url) {
   return tab.id;
 }
 
+const secs = (ms) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
+// Só no Registro desta extensão (não vira evento do contato nem vai para o site).
+function addLocalLog(state, phone, text) {
+  state.log.push({ at: Date.now(), phone, text });
+}
+
+// Acompanha a resposta pelo service worker (abas em segundo plano têm timers lentos).
+// A resposta termina com a linha ##meta; sem ela, espera mais (a IA pode pausar no meio do texto).
+async function waitReply(tabId, before, timeoutMs = 180000) {
+  const start = Date.now();
+  const end = start + timeoutMs;
+  let last = "", stable = 0, started = false, status = null, firstMs = null, sawStreaming = false, polls = 0, misses = 0;
+  while (Date.now() < end) {
+    await sleep(1000);
+    polls++;
+    status = await chrome.tabs.sendMessage(tabId, { type: "ai-status" }).catch(() => null);
+    if (!status) { misses++; continue; }
+    if (status.streaming) sawStreaming = true;
+    if (!started) started = status.count > before.count || Boolean(status.last && status.last !== before.last);
+    if (!started) continue;
+    if (firstMs == null) firstMs = Date.now() - start;
+    if (!status.streaming && status.last && status.last === last) stable++;
+    else stable = 0;
+    last = status.last;
+    if (stable >= (/##meta/i.test(last) ? 2 : 10)) break;
+  }
+  return { last, status, started, stable, firstMs, totalMs: Date.now() - start, sawStreaming, polls, misses, hasMeta: /##meta/i.test(last) };
+}
+
+// Ajustes > Testar IA: confere a página da IA escolhida e, no teste completo, envia uma pergunta curta.
+async function diagnoseAi(providerKey, full) {
+  const key = providerKey in C.PROVIDERS ? providerKey : "chatgpt";
+  const provider = C.PROVIDERS[key];
+  const report = { provider: provider.label, version: chrome.runtime.getManifest().version, at: new Date().toISOString(), userAgent: navigator.userAgent, steps: [] };
+  const step = async (name, fn) => {
+    const t = Date.now();
+    try {
+      const result = await fn();
+      report.steps.push({ name, ok: true, ms: Date.now() - t });
+      return result;
+    } catch (error) {
+      report.steps.push({ name, ok: false, ms: Date.now() - t, error: error.message });
+      throw error;
+    }
+  };
+  try {
+    const tabId = await step("abrir a aba da IA", () => openAiTab(key, provider.newChatUrl));
+    report.page = await step("ler a página", () => chrome.tabs.sendMessage(tabId, { type: "ai-diagnose", paste: true }));
+    if (full) {
+      const before = await chrome.tabs.sendMessage(tabId, { type: "ai-status" });
+      const submitted = await step("enviar a pergunta de teste", () => chrome.tabs.sendMessage(tabId, {
+        type: "ai-submit", text: "Teste do Copiloto de Conversa. Responda exatamente com duas linhas: na primeira, a palavra OK; na segunda, ##meta",
+      }));
+      if (!submitted?.ok) throw new Error(submitted?.error || "Envio falhou.");
+      const wait = await step("esperar a resposta", () => waitReply(tabId, before, 120000));
+      report.reply = {
+        started: wait.started, stable: wait.stable, firstMs: wait.firstMs, totalMs: wait.totalMs, sawStreaming: wait.sawStreaming,
+        hasMeta: wait.hasMeta, polls: wait.polls, missedPolls: wait.misses, text: String(wait.last || "").slice(0, 300),
+        parsed: wait.last ? C.parseAiReply(wait.last).bubbles : [], url: wait.status?.url || "",
+        threadSaved: Boolean(wait.status?.url && provider.threadPattern.test(wait.status.url)),
+      };
+    }
+    report.ok = true;
+  } catch (error) {
+    report.ok = false;
+    report.error = error.message;
+    // A IA não ficou pronta: lê a página assim mesmo, para mostrar o que foi (ou não) encontrado.
+    const tabId = aiTabs[key];
+    if (!report.page && tabId) {
+      await chrome.scripting?.executeScript({ target: { tabId }, files: ["content/ai.js"] }).catch(() => {});
+      report.page = await chrome.tabs.sendMessage(tabId, { type: "ai-diagnose", paste: false }).catch((e) => ({ error: e.message }));
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      report.tab = tab ? { url: tab.url, title: tab.title, status: tab.status } : null;
+    }
+  }
+  await update((s) => addLocalLog(s, null, `Teste da IA (${provider.label}${full ? ", completo" : ""}): ${report.ok ? "concluído" : `falhou — ${report.error}`}.`));
+  return report;
+}
+
 async function askAi(phone, purpose) {
   await waitWhileSending(phone);
   const { settings, contacts } = await load();
@@ -275,27 +354,15 @@ async function askAi(phone, purpose) {
 
   await chrome.storage.session.set({ busy: { phone, since: Date.now(), provider: provider.label } });
   try {
+    const t0 = Date.now();
     const tabId = await openAiTab(providerKey, thread || provider.newChatUrl);
     const before = await chrome.tabs.sendMessage(tabId, { type: "ai-status" });
     const submitted = await chrome.tabs.sendMessage(tabId, { type: "ai-submit", text: prompt });
     if (!submitted?.ok) throw new Error(submitted?.error || "Não consegui enviar o texto para a IA.");
-
-    // Acompanha pelo service worker (abas em segundo plano têm timers lentos).
-    const end = Date.now() + 180000;
-    let last = "", stable = 0, started = false, status;
-    while (Date.now() < end) {
-      await sleep(1000);
-      status = await chrome.tabs.sendMessage(tabId, { type: "ai-status" }).catch(() => null);
-      if (!status) continue;
-      if (!started) started = status.count > before.count || (status.last && status.last !== before.last);
-      if (!started) continue;
-      if (!status.streaming && status.last && status.last === last) stable++;
-      else stable = 0;
-      last = status.last;
-      // A resposta termina com a linha ##meta; sem ela, espera mais (a IA pode pausar no meio do texto).
-      if (stable >= (/##meta/i.test(last) ? 2 : 10)) break;
-    }
+    const t1 = Date.now();
+    const { last, status, started, stable, firstMs, totalMs } = await waitReply(tabId, before);
     if (!started || stable < 2) throw new Error("A IA demorou demais. Deixe a janela dela aberta e visível e tente de novo.");
+    await update((s) => addLocalLog(s, phone, `Tempo da IA (${provider.label}): aba e envio ${secs(t1 - t0)} · início da resposta ${secs(firstMs)} · resposta completa ${secs(totalMs)}.`));
 
     const parsed = C.parseAiReply(last);
     if (!parsed.bubbles.length) throw new Error("A IA respondeu vazio.");
@@ -432,6 +499,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         });
         return { ok: true, label };
       }
+      case "diagnose-ai":
+        return { ok: true, report: await diagnoseAi(message.provider, Boolean(message.full)) };
       case "sync-now":
         return await sync();
       case "backup-now":
