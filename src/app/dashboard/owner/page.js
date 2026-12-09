@@ -185,7 +185,7 @@ export default function OwnerDashboard() {
   // Sincronização com o Clerk: prévia das contas sem perfil, depois confirmação.
   const [clerkSync, setClerkSync] = useState({ status: "idle" });
   // Testes de 15 dias: pedidos vindos da Divulgação ("Teste liberado") aguardando aprovação.
-  const [trials, setTrials] = useState({ pending: [], active: [], feedback: [] });
+  const [trials, setTrials] = useState({ pending: [], active: [] });
   const [trialPopup, setTrialPopup] = useState(false);
   const [trialBusy, setTrialBusy] = useState(null);
   const [trialNotice, setTrialNotice] = useState("");
@@ -195,7 +195,7 @@ export default function OwnerDashboard() {
     .catch(() => null);
   const applyTrials = (data, openPopup = false) => {
     if (!data) return;
-    setTrials({ pending: data.pending || [], active: data.active || [], feedback: data.feedback || [] });
+    setTrials({ pending: data.pending || [], active: data.active || [] });
     if (openPopup && data.pending?.length) setTrialPopup(true);
   };
   const loadTrials = async () => applyTrials(await fetchTrials());
@@ -1142,20 +1142,6 @@ export default function OwnerDashboard() {
                   </span>
                 )}
               </div>
-              {trials.feedback.length > 0 && (
-                <details className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4 text-sm" data-testid="trial-feedback">
-                  <summary className="font-bold cursor-pointer">💬 {t("owner_trial_feedback", { count: trials.feedback.length })}</summary>
-                  <ul className="mt-3 space-y-2">
-                    {trials.feedback.map((item) => (
-                      <li key={item.id} className="text-xs">
-                        <span className="font-bold">{item.prospect?.org || item.prospect?.name || "—"}</span>
-                        <span className="opacity-60"> · {new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(item.recorded_at))}</span>
-                        <p className="mt-0.5 opacity-90 break-words">{item.body}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
               {(clerkSync.status === "preview" || clerkSync.status === "syncing") && (
                 <div className="rounded-2xl border border-purple-500/40 bg-purple-500/10 p-4 text-sm">
                   <p className="font-bold mb-2">{t("owner_sync_found", { count: clerkSync.missing.length })}</p>
