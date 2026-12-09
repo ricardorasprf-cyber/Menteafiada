@@ -31,6 +31,7 @@ import AdminRoomsManager from "@/app/components/AdminRoomsManager";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { VisitsAnalyticsPanel } from "@/app/components/VisitsAnalyticsPanel";
 import { OutreachPanel } from "@/app/components/OutreachPanel";
+import { PartnersPanel } from "@/app/components/PartnersPanel";
 import { excluirPerfil } from "./actions";
 
 const OWNER_STYLES = {
@@ -785,6 +786,18 @@ export default function OwnerDashboard() {
               >
                 📣 Divulgação
               </button>
+
+              <button
+                type="button"
+                onClick={() => setCurrentSection("parceiros")}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer ${
+                  currentSection === "parceiros"
+                    ? "bg-pink-600 text-white shadow"
+                    : styles.moduleBtnInactive
+                }`}
+              >
+                🤝 Parceiros
+              </button>
             </div>
           </div>
         </div>
@@ -792,7 +805,9 @@ export default function OwnerDashboard() {
 
       {/* Conteúdo Principal */}
       <main className="max-w-7xl mx-auto px-6 -mt-8 pb-20 relative z-10">
-        {currentSection === "divulgacao" ? (
+        {currentSection === "parceiros" ? (
+          <PartnersPanel />
+        ) : currentSection === "divulgacao" ? (
           <OutreachPanel />
         ) : currentSection === "visitas" ? (
           <VisitsAnalyticsPanel />
