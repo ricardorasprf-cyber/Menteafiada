@@ -173,6 +173,7 @@ export default function ManageQuizzesPage() {
   const [trueFalseAnswer, setTrueFalseAnswer] = useState(0); // 0 = Verdadeiro, 1 = Falso
 
   const currentUserId = user?.id || "anonymous_teacher";
+  const isPlatformOwner = userRole === "owner";
   const authenticatedUserId = user?.id;
   const authorName = user?.firstName
     ? `${user.firstName} ${user.lastName || ""}`.trim()
@@ -215,6 +216,8 @@ export default function ManageQuizzesPage() {
         query = query.eq("is_public", true).eq("is_official", false);
       } else if (activeTab === "official") {
         query = query.eq("is_official", true);
+      } else if (activeTab === "all" && !isPlatformOwner) {
+        query = query.eq("created_by", currentUserId);
       }
 
       const { data, error } = await query.abortSignal(controller.signal);
@@ -225,7 +228,7 @@ export default function ManageQuizzesPage() {
 
     queueMicrotask(loadQuizList);
     return () => controller.abort();
-  }, [activeTab, currentUserId, isLoaded, quizListRevision]);
+  }, [activeTab, currentUserId, isLoaded, isPlatformOwner, quizListRevision]);
 
   const canCreateAnotherQuiz = myQuizCount < userPlan.maxQuizzes;
 
@@ -675,8 +678,14 @@ export default function ManageQuizzesPage() {
     if (editingQuestionId === id) resetQuestionForm();
   };
 
-  const handleDeleteQuiz = async (quizId) => {
-    if (!confirm(t("confirm_del_quiz") || "Deseja eliminar este quiz?")) return;
+  const handleDeleteQuiz = async (quiz) => {
+    const quizId = quiz.id;
+    const ownQuiz = quiz.created_by === currentUserId;
+    // Moderação: o proprietário pode excluir quizzes de outros autores; o aviso cita o autor e o que some junto.
+    const message = ownQuiz
+      ? t("confirm_del_quiz") || "Deseja eliminar este quiz?"
+      : t("qz_owner_delete_confirm", { title: quiz.title || "—", author: quiz.author_name || t("qz_no_author") });
+    if (!confirm(message)) return;
     try {
       await quizApi("delete", { quizId });
     } catch (error) {
@@ -684,7 +693,7 @@ export default function ManageQuizzesPage() {
       return;
     }
     setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
-    setMyQuizCount((prev) => Math.max(0, prev - 1));
+    if (ownQuiz) setMyQuizCount((prev) => Math.max(0, prev - 1));
     if (selectedQuiz?.id === quizId) {
       setSelectedQuiz(null);
       setQuestions([]);
@@ -777,7 +786,7 @@ export default function ManageQuizzesPage() {
             className={`lg:col-span-4 border rounded-3xl p-5 space-y-4 transition-colors duration-300 ${styles.cardPanel}`}
           >
             <div
-              className={`grid grid-cols-3 gap-1 p-1 rounded-2xl border ${styles.tabsContainer}`}
+              className={`grid ${isPlatformOwner ? "grid-cols-4" : "grid-cols-3"} gap-1 p-1 rounded-2xl border ${styles.tabsContainer}`}
             >
               <button
                 type="button"
@@ -821,6 +830,24 @@ export default function ManageQuizzesPage() {
               >
                 {t("qz_tab_official")}
               </button>
+              {isPlatformOwner && (
+                <button
+                  type="button"
+                  data-testid="quiz-tab-all"
+                  title={t("qz_tab_all_title")}
+                  onClick={() => {
+                    setActiveTab("all");
+                    setSelectedQuiz(null);
+                  }}
+                  className={`py-2 text-[11px] font-bold rounded-xl transition cursor-pointer text-center ${
+                    activeTab === "all"
+                      ? "bg-purple-600 text-white shadow"
+                      : styles.tabInactive
+                  }`}
+                >
+                  {t("qz_tab_all")}
+                </button>
+              )}
             </div>
 
             <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
@@ -877,17 +904,22 @@ export default function ManageQuizzesPage() {
                           }`}
                         >
                           <span>{t("qz_question_count", { count: questionCount })}</span>
-                          {q.author_name && <span>{t("qz_by_author", { name: q.author_name })}</span>}
+                          {q.author_name ? (
+                            <span>{t("qz_by_author", { name: q.author_name })}</span>
+                          ) : activeTab === "all" ? (
+                            <span>{t("qz_no_author")}</span>
+                          ) : null}
                         </p>
                       </div>
 
                       <div className="flex items-center gap-1">
-                        {activeTab === "my" && (
+                        {(activeTab === "my" || (activeTab === "all" && isPlatformOwner)) && (
                           <button
+                            data-testid="quiz-delete"
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleDeleteQuiz(q.id);
+                              handleDeleteQuiz(q);
                             }}
                             className={`${
                               isSelected

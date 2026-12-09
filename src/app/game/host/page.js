@@ -322,10 +322,17 @@ function HostGameContent() {
   };
 
   const fetchQuizzes = async () => {
-    const { data } = await supabase
+    let query = supabase
       .from("quizzes")
       .select("*")
       .order("created_at", { ascending: false });
+    // Cada professor vê os próprios quizzes, os públicos e os oficiais; o proprietário vê todos.
+    if (userRole !== "owner") {
+      query = /^user_[A-Za-z0-9]+$/.test(user?.id || "")
+        ? query.or(`created_by.eq.${user.id},is_public.eq.true,is_official.eq.true`)
+        : query.or("is_public.eq.true,is_official.eq.true");
+    }
+    const { data } = await query;
     if (data && data.length > 0) {
       setQuizzes(data);
       const validPreselected = data.find((q) => q.id === preselectedQuizId);

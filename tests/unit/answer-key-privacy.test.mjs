@@ -62,7 +62,7 @@ test("leitura completa do professor exige login e permissão", () => {
   const route = read("src/app/api/quizzes/route.js");
   const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
   assert.match(get, /if \(!requester\) return fail\("unauthenticated", 401\);/);
-  assert.match(get, /const allowed = quiz\.created_by === requester\.userId \|\| requester\.isOwner \|\| quiz\.is_public \|\| quiz\.is_official;\s*if \(!allowed\) return fail\("forbidden", 403\);/);
+  assert.match(get, /const allowed = quiz\.created_by === requester\.userId \|\| requester\.isOwner \|\| quiz\.is_public \|\| quiz\.is_official \|\| quiz\.id === DEMO_QUIZ_ID;\s*if \(!allowed\) return fail\("forbidden", 403\);/);
 });
 
 test("navegador não lê mais o gabarito direto do banco", () => {
