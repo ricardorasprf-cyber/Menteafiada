@@ -310,6 +310,32 @@ function init() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
+  // Diagnóstico da IA: resumo em linguagem simples + relatório técnico para copiar e enviar.
+  const runDiag = async (full) => {
+    const label = C.PROVIDERS[$("provider").value]?.label || "IA";
+    $("diagSummary").textContent = full ? `Testando ${label} com uma pergunta curta… (até 2 min)` : `Testando ${label}…`;
+    $("diagAi").disabled = $("diagAiFull").disabled = true;
+    // Esconde o relatório anterior, para não copiar um resultado antigo enquanto o teste roda.
+    $("diagReport").textContent = "";
+    $("diagDetails").hidden = $("diagCopy").hidden = true;
+    const r = await send({ type: "diagnose-ai", provider: $("provider").value, full });
+    $("diagAi").disabled = $("diagAiFull").disabled = false;
+    const report = r?.report;
+    if (!report) { $("diagSummary").textContent = r?.error || "O teste não respondeu."; return; }
+    const when = new Date(report.at).toLocaleTimeString("pt-BR");
+    $("diagSummary").textContent = `${full ? "Teste completo" : "Teste"} das ${when}: ${C.diagnosisSummary(report).join(" · ")}`;
+    $("diagReport").textContent = JSON.stringify(report, null, 2);
+    $("diagDetails").hidden = $("diagCopy").hidden = false;
+  };
+  $("diagAi").addEventListener("click", () => runDiag(false));
+  $("diagAiFull").addEventListener("click", () => runDiag(true));
+  $("diagCopy").addEventListener("click", async () => {
+    const copied = await navigator.clipboard.writeText($("diagReport").textContent).then(() => true, () => false);
+    $("diagSummary").textContent = copied
+      ? "Relatório copiado. Cole na conversa com o suporte."
+      : "Não consegui copiar. Abra \"Relatório técnico\", selecione o texto e copie com Ctrl+C.";
+  });
+
   $("syncNow").addEventListener("click", async () => {
     $("syncInfo").textContent = "Sincronizando…";
     const r = await send({ type: "sync-now" });

@@ -442,8 +442,41 @@ Use status=humano quando a conversa exigir uma decisão minha (negociação, rec
     return contact;
   }
 
+  // Resumo do diagnóstico da IA (Ajustes > Testar IA) em frases curtas.
+  function diagnosisSummary(report) {
+    const out = [];
+    const page = report?.page;
+    if (!page || page.error) {
+      out.push(`❌ ${report?.provider || "IA"}: ${report?.error || page?.error || "a página não respondeu"}`);
+      return out;
+    }
+    const found = (group) => (page.groups?.[group] || []).find((s) => s.count > 0);
+    const input = found("input");
+    out.push(input ? "✅ campo de texto encontrado" : "❌ campo de texto não encontrado (você está logado?)");
+    const sendBtn = page.paste?.sendButton || (found("send") && found("send").sample);
+    out.push(sendBtn ? (sendBtn.disabled ? "⚠️ botão de enviar encontrado, mas desativado" : "✅ botão de enviar encontrado") : "❌ botão de enviar não encontrado");
+    if (page.paste) {
+      out.push(!page.paste.ok ? "❌ não consegui colar o texto" : page.paste.duplicated ? "⚠️ o texto foi colado duas vezes" : `✅ colar funcionou (${(page.paste.ms / 1000).toFixed(1)} s)`);
+    }
+    const r = report.reply;
+    if (r) {
+      if (!r.started) out.push("❌ a resposta da IA não foi detectada na página (seletor de resposta)");
+      else if (r.stable < 2) out.push("❌ a resposta começou, mas o fim não foi detectado");
+      else {
+        out.push(`✅ resposta lida: início em ${((r.firstMs || 0) / 1000).toFixed(1)} s, completa em ${(r.totalMs / 1000).toFixed(1)} s`);
+        if (!r.hasMeta) out.push("⚠️ a linha ##meta não chegou no texto lido (a extensão espera 10 s a mais)");
+        if (!r.parsed?.length) out.push("❌ a resposta foi lida, mas veio vazia depois de interpretada");
+        if (!r.threadSaved) out.push("⚠️ o endereço da conversa na IA não foi reconhecido (cada pedido abre conversa nova)");
+      }
+      if (r.missedPolls > 2) out.push(`⚠️ a página da IA deixou de responder ${r.missedPolls} vezes durante a espera`);
+    }
+    if (report.ok === false && report.error) out.push(`❌ ${report.error}`);
+    if (report.ok === false && page.title) out.push(`página aberta: «${String(page.title).slice(0, 60)}»`);
+    return out;
+  }
+
   const api = {
-    mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
+    diagnosisSummary, mergeCatalog, isTracked, pruneUntracked, trackContact, parseMessageIdLoose,
     STATUSES, STATUS_KEYS, DEFAULT_SCRIPT, DEFAULT_SETTINGS, PROVIDERS, CSV_FIELDS,
     normalizePhone, parseMessageId, mergeMessages, lastMessage, awaitingReply, detectOptOut,
     buildPrompt, parseAiReply, isSystemNotice, contextMessages, resolveSettings, upgradeScript, textKey, rememberSent, markOwnMessages, looksTruncated, CONTEXT_LIMIT, canAutoSend, humanDelayMs, nextFollowUpAt, suggestNextContacts,

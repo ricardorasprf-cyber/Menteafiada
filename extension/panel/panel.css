@@ -55,3 +55,5 @@ summary { cursor: pointer; font-weight: 600; }
 .toast { padding: 8px 12px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .opening { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
 .hint { background: var(--brand-soft); color: var(--brand); padding: 8px; border-radius: 8px; margin: 8px 0; }
+
+.diag { max-height: 260px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,.05); padding: 8px; border-radius: 8px; }
