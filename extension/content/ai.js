@@ -12,7 +12,7 @@
       input: ["#prompt-textarea", "div[contenteditable='true'][id='prompt-textarea']", "div.ProseMirror[contenteditable='true']", "div[contenteditable='true'][role='textbox']", "form textarea"],
       send: ["button[data-testid='send-button']", "#composer-submit-button", "button[aria-label*='Enviar']", "button[aria-label*='Send']"],
       stop: ["button[data-testid='stop-button']", "button[aria-label*='Parar']", "button[aria-label*='Stop']"],
-      reply: ["[data-message-author-role='assistant']"],
+      reply: ["[data-message-author-role='assistant']", "article[data-turn='assistant'] .markdown", "[data-turn='assistant'] .markdown", "article[data-turn='assistant']", "[data-turn='assistant']"],
     },
     gemini: {
       input: ["div.ql-editor[contenteditable='true']", "rich-textarea div[contenteditable='true']", "div[contenteditable='true'][role='textbox']"],
@@ -142,6 +142,14 @@
       inputs: [...document.querySelectorAll("textarea, [contenteditable='true']")].filter(visible).slice(0, 6).map(describe),
       buttons: [...document.querySelectorAll("button")].filter((b) => visible(b) && /send|enviar|submit|stop|parar|interromper/i.test(`${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.className || ""}`)).slice(0, 10).map(describe),
     };
+    // Possíveis blocos de resposta (marcas de autor/turno, markdown): mostra atributos data-* e o começo do texto.
+    candidates.replies = [...document.querySelectorAll("article, [data-turn], [data-message-author-role], [data-testid*='turn'], [data-testid*='message'], .markdown")]
+      .filter(visible).slice(-8).map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        cls: String(el.className?.baseVal ?? el.className ?? "").slice(0, 60),
+        data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith("data-") || a.name === "role").slice(0, 6).map((a) => [a.name, a.value.slice(0, 40)])),
+        text: (el.innerText || "").trim().slice(0, 60),
+      }));
     return { provider, url: location.href, title: document.title, groups, candidates, status: status() };
   }
   async function pasteTest() {

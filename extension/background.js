@@ -313,6 +313,8 @@ async function diagnoseAi(providerKey, full) {
         parsed: wait.last ? C.parseAiReply(wait.last).bubbles : [], url: wait.status?.url || "",
         threadSaved: Boolean(wait.status?.url && provider.threadPattern.test(wait.status.url)),
       };
+      // Resposta não lida: relê a página já com a resposta na tela, para achar o seletor certo.
+      if (!wait.started) report.after = await chrome.tabs.sendMessage(tabId, { type: "ai-diagnose", paste: false }).catch((e) => ({ error: e.message }));
     }
     report.ok = true;
   } catch (error) {
