@@ -35,7 +35,7 @@ export const PLAN_LIMITS = {
     key: "student_pro",
     label: "Aluno Pro",
     badgeColor: "indigo",
-    maxQuizzes: 20,
+    maxQuizzes: 5,
     maxQuestionsPerQuiz: 25,
     canUseAiGenerator: true,
     maxAiQuestionsPerRequest: 10,
