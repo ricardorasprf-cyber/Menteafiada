@@ -1386,6 +1386,11 @@ export default function ManageQuizzesPage() {
                 ✕
               </button>
             </div>
+            {Number.isFinite(userPlan.maxQuizzes) && (
+              <p data-testid="quiz-quota" className="text-xs font-bold px-3 py-2 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                {t("qz_quota_used", { used: myQuizCount, max: userPlan.maxQuizzes, plan: userPlan.label })}
+              </p>
+            )}
 
             <form onSubmit={handleCreateQuiz} className="space-y-4">
               <div>
