@@ -4,12 +4,12 @@ Ponto de retomada atualizado em 10/12/2026, à noite. Comece pelo ponto de retom
 
 ## Ponto de retomada
 
-### Passagem mais recente — 10/12/2026 (noite), 100 questões da PRF e sorteio da Arena só com quizzes elegíveis (Claude Code)
+### Passagem mais recente — 10/12/2026 (noite), 100 questões da PRF, sorteio da Arena só com quizzes elegíveis e Arena de Questões no menu do perfil (Claude Code)
 
 **Estado do Git.**
-- `main` em `dc07e20` (PR #81 mesclado às 21h03, fora das janelas das batalhas). O deploy da Vercel foi conferido: o status ficou `success`, a home e `/planos` respondem 200, `/api/cron/arena-battle` sem token responde 401, e as rotas com login respondem 404 sem sessão, como `/dashboard`.
+- `main` em `98cfc39`: PR #81 mesclado às 21h03, fora das janelas das batalhas, e PR #82 às 21h25. O deploy da Vercel foi conferido: o status ficou `success`, a home e `/planos` respondem 200, `/api/cron/arena-battle` sem token responde 401, e as rotas com login respondem 404 sem sessão, como `/dashboard`.
 - Esta passagem está na branch `docs/passagem-prf-2026-12-10`.
-- A branch `feat/arena-so-elegiveis` já foi mesclada e aguarda a limpeza, com o OK do usuário.
+- As branches `feat/arena-so-elegiveis` e `feat/menu-perfil-arena-questoes` já foram mescladas e aguardam a limpeza, com o OK do usuário.
 - Continuam valendo as observações da passagem anterior (logo abaixo):
   - a passagem do Codex está em `docs/passagem-codex-2026-12-10`, sem merge, e vai conflitar no topo deste arquivo; mantenha as duas seções;
   - as worktrees `menteafiada-img` e `menteafiada-creditos` têm trabalho não mesclado;
@@ -20,6 +20,7 @@ Ponto de retomada atualizado em 10/12/2026, à noite. Comece pelo ponto de retom
 | Item | O que mudou |
 |---|---|
 | #81 | Sorteio da batalha: o cron `arena-battle` ignorava `is_arena_eligible` e sorteava qualquer quiz oficial. Agora usa `arenaQuizPool` (`src/lib/arenaEngine.js`): só quizzes oficiais elegíveis e, sem nenhum, até 5 elegíveis quaisquer. Há 2 testes novos em `tests/unit/arena-engine.test.mjs`. Sem migração. |
+| #82 | Menu do perfil ("Olá, nome"): novo item "🎯 Arena de Questões" para todas as contas logadas, logo antes de "Criar Sala Ao Vivo", que continua no menu (`data-testid="user-menu-practice"`, texto `nav_practice`). Deploy conferido: o item está no bundle de produção. |
 | Dados | **100 questões preparatórias da PRF**, geradas no Gemini e revisadas pelo Claude. São 15 quizzes oficiais com `is_arena_eligible = false`, 60 s por questão e `explanation` preenchido (comentário mais "Base legal:"). Os títulos levam o prefixo "PRF ·": Legislação de Trânsito I, II e III (9, 8 e 8 questões, no tema "PRF · Legislação de Trânsito"), Língua Portuguesa (10), Direito Constitucional, Direito Administrativo e Raciocínio Lógico-Matemático (8 cada), Informática e Direito Processual Penal (7 cada), Direito Penal e Legislação Especial (6 cada), Direitos Humanos e Física (5 cada), Ética e Cidadania (3) e Geopolítica (2). No total, 62 questões de múltipla escolha e 38 de verdadeiro/falso (21 verdadeiras e 17 falsas), com as respostas certas distribuídas assim: A 15, B 15, C 16 e D 16. |
 | Dados | O quiz "Legislação de Trânsito - CTB Simulado Oficial" (`6b21bf35-b948-4e32-afbf-9f48af5cea67`, 10 questões) passou para o tema "PRF · Legislação de Trânsito" e saiu das batalhas. |
 
@@ -46,6 +47,7 @@ A produção ficou com 13 temas PRF na Arena de Questões (16 quizzes e 110 ques
 - `arenaQuizPool` contra o Supabase de QA: devolve os 9 quizzes oficiais de antes e nenhum dos quizzes PRF.
 - QA da Arena de Questões (Edge, Clerk de desenvolvimento, Supabase de QA, conta sintética `student_pro` removida no fim): 7 de 7 verificações passaram. Os 13 temas PRF somam 100 questões, as 100 foram respondidas (62 de múltipla escolha e 38 de verdadeiro/falso), todas mostram o comentário e nenhuma traz o gabarito no GET.
 - SQL de produção validado no PGlite: cria 15 quizzes e 100 questões, e uma segunda execução aborta.
+- QA do #82 (Edge, Clerk de desenvolvimento, contas sintéticas removidas): 7 de 7 verificações passaram. No Aluno Pro (computador e celular de 390 px) e no Explorador, o item fica logo antes de "Criar Sala Ao Vivo" e abre a Arena de Questões. O lint e o build passaram.
 
 **Continuação**
 - Importar os próximos lotes do Gemini com o mesmo fluxo.
