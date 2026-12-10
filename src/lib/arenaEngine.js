@@ -125,6 +125,24 @@ export async function advanceArenaRoom(supabase, room, now = new Date()) {
   return { ...room, ...patch };
 }
 
+// Quizzes que podem ser sorteados para a batalha: os oficiais marcados como elegíveis.
+// Sem nenhum, usa até 5 quizzes elegíveis quaisquer. Quizzes fora da Arena (como os da PRF)
+// ficam com is_arena_eligible = false e nunca entram no sorteio.
+export async function arenaQuizPool(supabase) {
+  const { data: official } = await supabase
+    .from("quizzes")
+    .select("id, title, category")
+    .eq("is_official", true)
+    .eq("is_arena_eligible", true);
+  if (official?.length) return official;
+  const { data: anyEligible } = await supabase
+    .from("quizzes")
+    .select("id, title, category")
+    .eq("is_arena_eligible", true)
+    .limit(5);
+  return anyEligible || [];
+}
+
 // ---------- Temporadas mensais ----------
 // Cada mês (horário de Brasília) tem a sua temporada e o seu ranking; as anteriores ficam arquivadas.
 export const ARENA_REWARDS_TEXT =
