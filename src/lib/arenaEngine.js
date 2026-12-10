@@ -1,10 +1,13 @@
 // Motor da Arena: avança as salas pelo relógio, sem depender de agendamentos.
 // A sala é criada 5 minutos antes da rodada; a entrada fica aberta até o horário
-// oficial (created_at + 5 min), e cada pergunta dura 60 segundos a partir daí.
+// oficial (created_at + 5 min). Cada pergunta aceita respostas por 60 segundos (o mesmo prazo
+// que record_arena_answer confere no banco) e fica mais 10 segundos com a resposta certa à mostra.
 // Todas as funções são idempotentes: podem ser chamadas por vários jogadores ao mesmo tempo.
 
 export const ARENA_PRE_OPEN_MS = 5 * 60 * 1000;
 export const ARENA_QUESTION_MS = 60 * 1000;
+export const ARENA_REVEAL_MS = 10 * 1000;
+export const ARENA_SLOT_MS = ARENA_QUESTION_MS + ARENA_REVEAL_MS;
 export const ARENA_HOURS = [14, 16, 18, 20];
 
 // Horário oficial de início da sala (fim da janela de entrada).
@@ -86,6 +89,12 @@ async function finishRoom(supabase, room) {
   return true;
 }
 
+// A resposta certa da pergunta atual só pode ser mostrada depois que o prazo de resposta acabou.
+export function arenaAnswerClosed(room, now = new Date()) {
+  if (!room?.question_started_at) return false;
+  return now.getTime() >= new Date(room.question_started_at).getTime() + ARENA_QUESTION_MS;
+}
+
 // Ajusta uma sala ao estado que o relógio determina e devolve a sala atualizada.
 export async function advanceArenaRoom(supabase, room, now = new Date()) {
   if (!room || !["waiting", "in_progress"].includes(room.status)) return room;
@@ -95,7 +104,7 @@ export async function advanceArenaRoom(supabase, room, now = new Date()) {
 
   const total = await countQuestions(supabase, room.quiz_id);
   const elapsed = now.getTime() - startsAt.getTime();
-  const idx = Math.floor(elapsed / ARENA_QUESTION_MS);
+  const idx = Math.floor(elapsed / ARENA_SLOT_MS);
 
   if (total === 0 || idx >= total) {
     await finishRoom(supabase, room);
@@ -106,7 +115,7 @@ export async function advanceArenaRoom(supabase, room, now = new Date()) {
     return room;
   }
 
-  const questionStartedAt = new Date(startsAt.getTime() + idx * ARENA_QUESTION_MS).toISOString();
+  const questionStartedAt = new Date(startsAt.getTime() + idx * ARENA_SLOT_MS).toISOString();
   const patch = {
     status: "in_progress",
     current_question_index: idx,

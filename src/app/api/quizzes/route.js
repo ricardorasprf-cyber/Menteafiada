@@ -11,6 +11,18 @@ const DEMO_QUIZ_ID = "11111111-1111-1111-1111-111111111111";
 const QUESTION_COLUMNS = "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order, explanation";
 const fail = (code, status, extra = {}) => NextResponse.json({ error: code, ...extra }, { status });
 const limitOf = (value) => (value === Infinity ? Number.MAX_SAFE_INTEGER : value);
+// Uma batalha dura no máximo uns 25 minutos (5 de entrada + 70 s por questão); a janela
+// limita a trava a salas recentes, mesmo que alguma fique sem ser encerrada.
+const ARENA_LOCK_WINDOW_MS = 40 * 60 * 1000;
+
+// Quiz oficial sorteado para uma batalha da Arena aberta ou em andamento.
+async function inActiveArena(db, quizId) {
+  const since = new Date(Date.now() - ARENA_LOCK_WINDOW_MS).toISOString();
+  const { count, error } = await db.from("game_rooms").select("id", { count: "exact", head: true })
+    .eq("quiz_id", quizId).eq("is_arena", true).in("status", ["waiting", "in_progress"]).gte("created_at", since);
+  if (error) throw error;
+  return (count || 0) > 0;
+}
 
 function cleanTitle(value) {
   const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -155,6 +167,10 @@ export async function GET(request) {
     if (!quiz) return fail("not_found", 404);
     const allowed = quiz.created_by === requester.userId || requester.isOwner || quiz.is_public || quiz.is_official || quiz.id === DEMO_QUIZ_ID;
     if (!allowed) return fail("forbidden", 403);
+    // Durante a batalha, o gabarito do quiz sorteado não sai para quem joga.
+    if (quiz.is_official && quiz.created_by !== requester.userId && !requester.isOwner && await inActiveArena(db, quiz.id)) {
+      return fail("quiz_in_arena", 423);
+    }
     const { data, error: questionsError } = await db.from("questions").select(QUESTION_COLUMNS)
       .eq("quiz_id", quiz.id).order("question_order", { ascending: true });
     if (questionsError) throw questionsError;

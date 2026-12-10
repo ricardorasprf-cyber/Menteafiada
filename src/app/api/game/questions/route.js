@@ -1,9 +1,12 @@
 // Perguntas de uma partida ao vivo (?sessionId=) ou de uma sala da Arena (?roomId=), sem gabarito.
 // Com ?sessionId=&reveal=N, devolve a alternativa certa da questão N só depois que o tempo
 // dela acabou (a mesma regra da tela do aluno: answerRevealed).
+// Com ?roomId=&reveal=N (Arena), a alternativa certa da questão N sai só depois dos 60 s de
+// resposta dela; com ?roomId=&reveal=all, todas saem quando a batalha termina.
 import { NextResponse } from "next/server";
 import { getServiceDatabase } from "@/lib/serverPlan";
 import { answerRevealed } from "@/lib/answerReveal";
+import { arenaAnswerClosed } from "@/lib/arenaEngine";
 import { PUBLIC_QUESTION_FIELDS, publicQuestion, revealedOption } from "@/lib/questionPrivacy";
 
 export const dynamic = "force-dynamic";
@@ -56,11 +59,30 @@ export async function GET(request) {
 
     if (roomId) {
       if (!ID.test(roomId)) return fail("invalid_room", 400);
-      const { data: room, error } = await db.from("game_rooms").select("id, quiz_id").eq("id", roomId).maybeSingle();
+      const { data: room, error } = await db.from("game_rooms")
+        .select("id, quiz_id, is_arena, status, current_question_index, question_started_at").eq("id", roomId).maybeSingle();
       if (error) throw error;
       if (!room) return fail("not_found", 404);
       if (!room.quiz_id) return NextResponse.json({ quizId: null, questions: [] }, { headers: noStore });
       const questions = await quizQuestions(db, room.quiz_id, true);
+
+      if (params.has("reveal")) {
+        if (!room.is_arena) return fail("not_revealed", 403);
+        const finished = ["finished", "FINALIZADO"].includes(room.status);
+        if (params.get("reveal") === "all") {
+          if (!finished) return fail("not_revealed", 403);
+          return NextResponse.json({ correctOptions: questions.map(revealedOption) }, { headers: noStore });
+        }
+        const index = Number(params.get("reveal"));
+        if (!Number.isInteger(index) || index < 0) return fail("invalid_question", 400);
+        const current = Number(room.current_question_index || 0);
+        const closed = finished || index < current ||
+          (index === current && room.status === "in_progress" && arenaAnswerClosed(room));
+        if (!closed) return fail("not_revealed", 403);
+        if (!questions[index]) return fail("not_found", 404);
+        return NextResponse.json({ questionIndex: index, correctOption: revealedOption(questions[index]) }, { headers: noStore });
+      }
+
       return NextResponse.json({ quizId: room.quiz_id, questions: questions.map(publicQuestion) }, { headers: noStore });
     }
 
