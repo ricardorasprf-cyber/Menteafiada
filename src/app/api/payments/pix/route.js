@@ -3,10 +3,25 @@ import { getArenaRewardAccess } from "@/lib/arenaEngine";
 import { getTrialAccess } from "@/lib/trials";
 import { normalizeSchoolName } from "@/lib/schoolName";
 import { acceptPendingInstitutionalInvitations, cancelPixOrder, getPaymentsDatabase, getInstitutionalEducatorAccess, getPixEntitlement, getPixAccess, isInstitutionalPixEnabled, isPixCheckoutEnabled, isPixSimulationEnabled, requestPixOrder, settlePixOrder } from "@/lib/pixCheckout";
+import { PIX_ORDER_ID, pixChargeStatus } from "@/lib/pixStatus";
 
 export async function GET(request) {
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
+  // Consulta leve da tela do QR Code (a cada 3 s): só lê a cobrança da própria conta no banco.
+  const orderId = new URL(request.url).searchParams.get("orderId");
+  if (orderId !== null) {
+    if (!PIX_ORDER_ID.test(orderId)) return new Response(null, { status: 400 });
+    try {
+      const { data, error } = await getPaymentsDatabase().from("pix_charges")
+        .select("access_until, pending").eq("clerk_id", user.id).eq("order_id", orderId).maybeSingle();
+      if (error) throw error;
+      if (!data) return new Response(null, { status: 404 });
+      return Response.json(pixChargeStatus(data), { headers: { "Cache-Control": "private, no-store" } });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+  }
   try {
     const entitlement = await getPixEntitlement(user.id);
     let seatAccessUntil = !entitlement ? await getInstitutionalEducatorAccess(user.id) : null;

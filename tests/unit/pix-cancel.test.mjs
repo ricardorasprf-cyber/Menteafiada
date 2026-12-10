@@ -4,6 +4,7 @@ import test from "node:test";
 import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 
 const routeSource = await readFile(new URL("../../src/app/api/payments/pix/route.js", import.meta.url), "utf8");
+const pixStatusSource = await readFile(new URL("../../src/lib/pixStatus.js", import.meta.url), "utf8");
 const reference = "11111111-2222-4333-8444-555555555555";
 
 function createDatabase(charges) {
@@ -40,6 +41,9 @@ async function setup({ userId = "user_a", charges = [], enabled = true, created,
   const modules = {
     "@clerk/nextjs/server": synthetic({ currentUser: async () => (userId ? { id: userId } : null) }),
     "@/lib/arenaEngine": synthetic({ getArenaRewardAccess: async () => null }),
+    // Teste de 15 dias (src/lib/trials.js): sem teste ativo nesta suíte.
+    "@/lib/trials": synthetic({ getTrialAccess: async () => null }),
+    "@/lib/pixStatus": new SourceTextModule(pixStatusSource, { context }),
     "@/lib/schoolName": synthetic({ normalizeSchoolName: (typed, owner) => typed || "Escola de " + owner }),
     "@/lib/pixCheckout": synthetic({
       acceptPendingInstitutionalInvitations: async () => false,
@@ -66,7 +70,12 @@ async function setup({ userId = "user_a", charges = [], enabled = true, created,
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   };
-  return { del, db, calls, charges };
+  const status = async (orderId) => {
+    const response = await route.namespace.GET(new Request(`http://fixture.invalid/api/payments/pix?orderId=${orderId}`));
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  return { del, status, db, calls, charges };
 }
 
 const pending = (extra = {}) => ({ reference, clerk_id: "user_a", pending: true, access_until: null, order_id: "ORDA1", amount: "29.90", plan_id: "manager", billing_cycle: "annual", ...extra });
@@ -120,4 +129,18 @@ test("cobrança sem ordem vinculada recupera a ordem idempotente, vincula e canc
   const failed = await setup({ charges: [pending({ order_id: null })], created: { id: "ORDF", status: "failed" } });
   assert.deepEqual((await failed.del()).body, { status: "canceled" });
   assert.deepEqual(failed.calls, [["request", null]]);
+});
+
+test("tela do QR Code: consulta leve lê só a cobrança da própria conta, sem chamar o Mercado Pago", async () => {
+  const other = pending({ reference: "99999999-2222-4333-8444-555555555555", clerk_id: "user_b", order_id: "ORDB1", access_until: "2027-01-01T00:00:00.000Z" });
+  const { status, calls, charges } = await setup({ charges: [other, pending()] });
+  assert.deepEqual((await status("ORDA1")).body, { status: "pending" });
+  charges[1].access_until = "2027-12-06T00:00:00.000Z";
+  assert.deepEqual((await status("ORDA1")).body, { status: "paid", accessUntil: "2027-12-06T00:00:00.000Z" });
+  assert.equal((await status("ORDB1")).status, 404, "cobrança de outra conta");
+  assert.equal((await status("nao-e-ordem")).status, 400);
+  assert.deepEqual(calls, []);
+  const closed = await setup({ charges: [pending({ pending: false })] });
+  assert.deepEqual((await closed.status("ORDA1")).body, { status: "closed" });
+  assert.equal((await (await setup({ userId: null })).status("ORDA1")).status, 401);
 });
