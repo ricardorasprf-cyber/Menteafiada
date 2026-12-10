@@ -13,7 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { advanceArenaRoom, awardArenaChampions, currentArenaSlotStart, ensureArenaSeason, ARENA_PRE_OPEN_MS } from "@/lib/arenaEngine";
+import { advanceArenaRoom, arenaQuizPool, awardArenaChampions, currentArenaSlotStart, ensureArenaSeason, ARENA_PRE_OPEN_MS } from "@/lib/arenaEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -115,19 +115,8 @@ export async function GET(req) {
       });
     }
 
-    // 2. Busca questionários cadastrados como oficiais
-    let { data: officialQuizzes } = await supabaseAdmin
-      .from("quizzes")
-      .select("id, title, category")
-      .eq("is_official", true);
-
-    if (!officialQuizzes || officialQuizzes.length === 0) {
-      const { data: allQuizzes } = await supabaseAdmin
-        .from("quizzes")
-        .select("id, title, category")
-        .limit(5);
-      officialQuizzes = allQuizzes || [];
-    }
+    // 2. Busca os questionários que podem ir para a batalha (oficiais e elegíveis)
+    const officialQuizzes = await arenaQuizPool(supabaseAdmin);
 
     if (officialQuizzes.length === 0) {
       return NextResponse.json({
