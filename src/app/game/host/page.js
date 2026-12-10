@@ -206,6 +206,8 @@ function HostGameContent() {
 
   // Estados principais da sessão
   const [quizzes, setQuizzes] = useState([]);
+  // "all": próprios, públicos e oficiais; "mine": só os criados pela conta. Lembrado neste navegador.
+  const [quizScope, setQuizScope] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedQuizId, setSelectedQuizId] = useState("");
   const [session, setSession] = useState(null);
@@ -321,6 +323,11 @@ function HostGameContent() {
     }, 250);
   };
 
+  // Ordem alfabética pelo texto exibido ("[Categoria] Título"), no idioma da tela.
+  const quizLabel = (q) => `[${categoryLabel(q.category, q.category || t("host_general"))}] ${q.title}`;
+  const compareQuizzes = (a, b) =>
+    quizLabel(a).localeCompare(quizLabel(b), locale, { sensitivity: "base", numeric: true });
+
   const fetchQuizzes = async () => {
     let query = supabase
       .from("quizzes")
@@ -336,7 +343,7 @@ function HostGameContent() {
     if (data && data.length > 0) {
       setQuizzes(data);
       const validPreselected = data.find((q) => q.id === preselectedQuizId);
-      const defaultId = validPreselected ? validPreselected.id : data[0].id;
+      const defaultId = validPreselected ? validPreselected.id : [...data].sort(compareQuizzes)[0].id;
       setSelectedQuizId(defaultId);
       setNextQuizId(defaultId);
     } else {
@@ -353,10 +360,31 @@ function HostGameContent() {
     }
   };
 
-  const filteredQuizzes = quizzes.filter((q) => {
+  const sortedQuizzes = [...quizzes].sort(compareQuizzes);
+  const myQuizzes = sortedQuizzes.filter((q) => user?.id && q.created_by === user.id);
+  const scopedQuizzes = quizScope === "mine" ? myQuizzes : sortedQuizzes;
+  const filteredQuizzes = scopedQuizzes.filter((q) => {
     if (selectedCategory === "all") return true;
     return (q.category || "Conhecimentos Gerais") === selectedCategory;
   });
+  const firstFilteredId = filteredQuizzes[0]?.id ?? "";
+  const selectedIsVisible = filteredQuizzes.some((q) => q.id === selectedQuizId);
+
+  // Última escolha "Todos" / "Meus quizzes". Um quiz escolhido pelo link abre sempre em "Todos".
+  useEffect(() => {
+    if (preselectedQuizId) return;
+    if (window.localStorage.getItem("host_quiz_scope") === "mine") queueMicrotask(() => setQuizScope("mine"));
+  }, [preselectedQuizId]);
+
+  const changeQuizScope = (scope) => {
+    setQuizScope(scope);
+    window.localStorage.setItem("host_quiz_scope", scope);
+  };
+
+  // Ao trocar um filtro, a seleção acompanha a lista visível: nunca fica um quiz escondido selecionado.
+  useEffect(() => {
+    if (firstFilteredId && !selectedIsVisible) queueMicrotask(() => setSelectedQuizId(firstFilteredId));
+  }, [firstFilteredId, selectedIsVisible]);
 
   const handleCreateSession = async () => {
     if (!selectedQuizId)
@@ -1429,6 +1457,26 @@ function HostGameContent() {
 
             <div className="space-y-4 text-left">
               <div>
+                <div role="group" aria-label={t("host_scope_label")} className="grid grid-cols-2 gap-2 mb-3" data-testid="quiz-scope">
+                  {[
+                    { id: "all", text: t("host_scope_all") },
+                    { id: "mine", text: t("host_scope_mine", { count: number(myQuizzes.length) }) },
+                  ].map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={quizScope === option.id}
+                      onClick={() => changeQuizScope(option.id)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                        quizScope === option.id
+                          ? "bg-purple-600 border-purple-600 text-white shadow"
+                          : `${styles.input} opacity-80 hover:opacity-100`
+                      }`}
+                    >
+                      {option.text}
+                    </button>
+                  ))}
+                </div>
                 <label className="text-xs font-bold opacity-80 block mb-1">
                   {t("host_category_filter")}
                 </label>
@@ -1438,7 +1486,7 @@ function HostGameContent() {
                   className={`w-full border rounded-xl p-3 text-xs font-bold focus:outline-none cursor-pointer mb-2 ${styles.input}`}
                 >
                   <option value="all">
-                    📂 {t("host_all_categories", { count: number(quizzes.length) })}
+                    📂 {t("host_all_categories", { count: number(scopedQuizzes.length) })}
                   </option>
                   {QUIZ_CATEGORIES.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -1453,22 +1501,28 @@ function HostGameContent() {
                   {t("selected_quiz_label") || "Quiz Selecionado"}
                 </label>
                 <select
-                  value={selectedQuizId}
+                  value={filteredQuizzes.length === 0 ? "" : selectedQuizId}
                   onChange={(e) => setSelectedQuizId(e.target.value)}
+                  data-testid="quiz-select"
                   className={`w-full border rounded-xl p-3.5 text-sm font-bold focus:outline-none cursor-pointer shadow-sm ${styles.input}`}
                 >
                   {filteredQuizzes.length === 0 ? (
                     <option disabled value="">
-                      {t("host_empty_category")}
+                      {quizScope === "mine" && myQuizzes.length === 0 ? t("host_no_own_quizzes") : t("host_empty_category")}
                     </option>
                   ) : (
                     filteredQuizzes.map((q) => (
                       <option key={q.id} value={q.id}>
-                        [{categoryLabel(q.category, q.category || t("host_general"))}] {q.title}
+                        {quizLabel(q)}
                       </option>
                     ))
                   )}
                 </select>
+                {quizScope === "mine" && myQuizzes.length === 0 && (
+                  <Link href="/dashboard/quizzes" className="inline-block mt-2 text-xs font-bold text-purple-600 hover:underline">
+                    ➕ {t("host_create_own_quiz")}
+                  </Link>
+                )}
               </div>
 
               <div
@@ -1506,7 +1560,7 @@ function HostGameContent() {
               <button
                 type="button"
                 onClick={handleCreateSession}
-                disabled={loading || !selectedQuizId || Boolean(roomQuota?.reached)}
+                disabled={loading || !selectedQuizId || !selectedIsVisible || Boolean(roomQuota?.reached)}
                 className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-600/20 transition cursor-pointer mt-2 disabled:opacity-50"
               >
                 {loading
@@ -2518,9 +2572,9 @@ function HostGameContent() {
                     onChange={(e) => setNextQuizId(e.target.value)}
                     className={`w-full border rounded-xl p-3 text-sm font-bold focus:outline-none cursor-pointer ${styles.input}`}
                   >
-                    {quizzes.map((q) => (
+                    {sortedQuizzes.map((q) => (
                       <option key={q.id} value={q.id}>
-                        [{q.category || t("host_general")}] {q.title}
+                        {quizLabel(q)}
                       </option>
                     ))}
                   </select>
