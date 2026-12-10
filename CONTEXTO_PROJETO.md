@@ -1,10 +1,60 @@
 # Contexto do projeto Mente Afiada
 
-Ponto de retomada atualizado em 10/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
+Ponto de retomada atualizado em 10/12/2026, à noite. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
 
 ## Ponto de retomada
 
-### Passagem mais recente — 10/12/2026, gabarito etapa 2, Aluno Pro, Arena de Questões, revelação na Arena e Pix automático (Claude Code)
+### Passagem mais recente — 10/12/2026 (noite), 100 questões da PRF, sorteio da Arena só com quizzes elegíveis e Arena de Questões no menu do perfil (Claude Code)
+
+**Estado do Git.**
+- `main` em `98cfc39`: PR #81 mesclado às 21h03, fora das janelas das batalhas, e PR #82 às 21h25. O deploy da Vercel foi conferido: o status ficou `success`, a home e `/planos` respondem 200, `/api/cron/arena-battle` sem token responde 401, e as rotas com login respondem 404 sem sessão, como `/dashboard`.
+- Esta passagem está na branch `docs/passagem-prf-2026-12-10`.
+- As branches `feat/arena-so-elegiveis` e `feat/menu-perfil-arena-questoes` já foram mescladas e aguardam a limpeza, com o OK do usuário.
+- Continuam valendo as observações da passagem anterior (logo abaixo):
+  - a passagem do Codex está em `docs/passagem-codex-2026-12-10`, sem merge, e vai conflitar no topo deste arquivo; mantenha as duas seções;
+  - as worktrees `menteafiada-img` e `menteafiada-creditos` têm trabalho não mesclado;
+  - `.vscode/launch.json` e `supabase/.temp/` seguem sem rastrear.
+
+**Entregas em produção**
+
+| Item | O que mudou |
+|---|---|
+| #81 | Sorteio da batalha: o cron `arena-battle` ignorava `is_arena_eligible` e sorteava qualquer quiz oficial. Agora usa `arenaQuizPool` (`src/lib/arenaEngine.js`): só quizzes oficiais elegíveis e, sem nenhum, até 5 elegíveis quaisquer. Há 2 testes novos em `tests/unit/arena-engine.test.mjs`. Sem migração. |
+| #82 | Menu do perfil ("Olá, nome"): novo item "🎯 Arena de Questões" para todas as contas logadas, logo antes de "Criar Sala Ao Vivo", que continua no menu (`data-testid="user-menu-practice"`, texto `nav_practice`). Deploy conferido: o item está no bundle de produção. |
+| Dados | **100 questões preparatórias da PRF**, geradas no Gemini e revisadas pelo Claude. São 15 quizzes oficiais com `is_arena_eligible = false`, 60 s por questão e `explanation` preenchido (comentário mais "Base legal:"). Os títulos levam o prefixo "PRF ·": Legislação de Trânsito I, II e III (9, 8 e 8 questões, no tema "PRF · Legislação de Trânsito"), Língua Portuguesa (10), Direito Constitucional, Direito Administrativo e Raciocínio Lógico-Matemático (8 cada), Informática e Direito Processual Penal (7 cada), Direito Penal e Legislação Especial (6 cada), Direitos Humanos e Física (5 cada), Ética e Cidadania (3) e Geopolítica (2). No total, 62 questões de múltipla escolha e 38 de verdadeiro/falso (21 verdadeiras e 17 falsas), com as respostas certas distribuídas assim: A 15, B 15, C 16 e D 16. |
+| Dados | O quiz "Legislação de Trânsito - CTB Simulado Oficial" (`6b21bf35-b948-4e32-afbf-9f48af5cea67`, 10 questões) passou para o tema "PRF · Legislação de Trânsito" e saiu das batalhas. |
+
+A produção ficou com 13 temas PRF na Arena de Questões (16 quizzes e 110 questões). O sorteio das batalhas usa os 8 quizzes oficiais de conhecimentos gerais. O usuário rodou o SQL no SQL Editor de produção, com o resultado `16 | 110 | true`. Depois, conferi com a chave pública: 16 quizzes PRF, nenhum elegível.
+
+**Decisões do usuário (10/12/2026)**
+- Questões da PRF agrupadas por disciplina, com o prefixo "PRF ·", e fora das batalhas da Arena.
+- Na revisão, as alternativas podem ser reordenadas para equilibrar as letras, e afirmações verdadeiras podem ser convertidas em falsas com uma troca sutil, no estilo Cebraspe. Nos dois casos, o comentário é reescrito. Neste lote, 7 afirmações viraram falsas: 052, 066, 079, 082, 083, 087 e 098.
+- As questões 051 (produtos perigosos, sem base no CTB) e 077 (efeito suspensivo, com a alternativa certa contraditória) foram trocadas por questões novas sobre o art. 165 (embriaguez) e o art. 218, III (excesso de velocidade acima de 50%).
+- As questões 033 e 053 citavam pontos que não confirmei (a natureza da infração do art. 233 e as medidas do art. 244 depois da Lei 14.071/2020). Elas foram reescritas para cobrar só o que é certo.
+- Outras correções: gabarito da 004 e da 039 (passaram a falsas); alternativas da 011 e da 037, para evitar duas respostas certas; enunciados da 028, 043, 071 (pistola .380 no lugar da 9 mm, que voltou a ser de uso restrito pelo Decreto 11.615/2023), 074 e 095; comentários e bases legais da 008, 009, 017, 029 e 059.
+- As questões de verdadeiro/falso usam os botões padrão "Verdadeiro" e "Falso". Trocar para "Certo" e "Errado" ficou como sugestão, não aprovada.
+
+**Como importar os próximos lotes**
+1. O usuário pede ao Gemini, com o prompt-padrão, um MD com o formato `### Questão NNN` e os campos Disciplina, Assunto, Dificuldade, Tipo (`multipla_escolha` ou `certo_errado`), Enunciado, A) a D), Resposta, Comentário, Base legal, Imagem e Crédito.
+2. O Claude revisa gabarito, base legal, alternativas, equilíbrio de letras e de verdadeiro/falso e o quadro final. O quadro do Gemini costuma vir errado: neste lote, ele declarou 70 e 30 nos tipos, mas eram 62 e 38. O Claude apresenta as correções e só grava com aprovação.
+3. QA: um script Node com `service_role` grava `quizzes` e `questions` direto no Supabase de QA. Antes, confere se a URL é a do QA. O formato de verdadeiro/falso é `options = {"type":"true_false","choices":["Verdadeiro","Falso"],"correctIndex":0|1}`, com `correct_option` igual. Na múltipla escolha, `options` é a lista das 4 alternativas. Depois, roda o roteiro no Edge com conta sintética: temas, todas as questões respondidas pela API, comentário presente e sem gabarito no GET.
+4. Produção: o Claude gera um SQL único, um bloco `do $` que aborta se os quizzes do lote já existirem, e o valida no PGlite. O usuário roda no SQL Editor de produção. Os scripts deste lote ficaram no scratchpad da sessão (`prf/build.mjs`, `prf/import.mjs`, `prf/sql.mjs`, `pg/prfsql.mjs`, `prf_qa.mjs`), que é temporário. Recrie os scripts a partir desta descrição, se for preciso.
+5. `created_by` dos quizzes oficiais: `user_3MWmNdpT6T35uxv7CtCdkqaWW0h`, o mesmo id em QA e produção. `author_name`: "MenteAfiada".
+
+**Validação**
+- Unitários na `main`: 209 de 210. A única falha continua sendo a antiga de `course-translations`, que também falha sem esta mudança.
+- `npx eslint` nos arquivos alterados: sem problemas. `next build --webpack`: ok.
+- `arenaQuizPool` contra o Supabase de QA: devolve os 9 quizzes oficiais de antes e nenhum dos quizzes PRF.
+- QA da Arena de Questões (Edge, Clerk de desenvolvimento, Supabase de QA, conta sintética `student_pro` removida no fim): 7 de 7 verificações passaram. Os 13 temas PRF somam 100 questões, as 100 foram respondidas (62 de múltipla escolha e 38 de verdadeiro/falso), todas mostram o comentário e nenhuma traz o gabarito no GET.
+- SQL de produção validado no PGlite: cria 15 quizzes e 100 questões, e uma segunda execução aborta.
+- QA do #82 (Edge, Clerk de desenvolvimento, contas sintéticas removidas): 7 de 7 verificações passaram. No Aluno Pro (computador e celular de 390 px) e no Explorador, o item fica logo antes de "Criar Sala Ao Vivo" e abre a Arena de Questões. O lint e o build passaram.
+
+**Continuação**
+- Importar os próximos lotes do Gemini com o mesmo fluxo.
+- Acompanhar a batalha das 14h de 11/12: a sala deve sortear um dos 8 quizzes de conhecimentos gerais.
+- Os demais itens da continuação abaixo seguem valendo: o primeiro Pix real com verificação automática, o plano dos influenciadores, o relatório da extensão, o cartão de crédito na semana de 14/12 e a limpeza de branches e worktrees.
+
+### Passagem anterior — 10/12/2026, gabarito etapa 2, Aluno Pro, Arena de Questões, revelação na Arena e Pix automático (Claude Code)
 
 **Estado do Git.**
 - `main` em `40f100f` (PR #79 mesclado). Tudo o que está na tabela abaixo está em produção, com o deploy da Vercel conferido (17:10 de 10/12, horário de Brasília).
@@ -47,7 +97,7 @@ Ponto de retomada atualizado em 10/12/2026. Comece pelo ponto de retomada e conf
 
 **Continuação**
 - Acompanhar a primeira batalha com o relógio novo (18h de 10/12) e o primeiro Pix real com a verificação automática.
-- Importar os lotes de questões do Gemini com comentários, depois da revisão e da aprovação de cada lote.
+- Importar os lotes de questões do Gemini com comentários, depois da revisão e da aprovação de cada lote. O primeiro lote, de 100 questões da PRF, entrou em produção (ver a passagem acima).
 - Merges que mexem no relógio da Arena devem sair fora das janelas das batalhas (14h, 16h, 18h e 20h, de 5 min antes até uns 15 min depois).
 - Plano dos influenciadores no painel de Divulgação: ainda não apresentado (ver pedido abaixo).
 - Extensão: aguarda o relatório do "Teste completo" do ChatGPT.
