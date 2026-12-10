@@ -1,10 +1,60 @@
 # Contexto do projeto Mente Afiada
 
-Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
+Ponto de retomada atualizado em 10/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
 
 ## Ponto de retomada
 
-### Passagem mais recente — 08 e 09/12/2026, teste de 15 dias, quizzes, cupons, troca do Mercado Pago e extensão (Claude Code)
+### Passagem mais recente — 10/12/2026, gabarito etapa 2, Aluno Pro, Arena de Questões, revelação na Arena e Pix automático (Claude Code)
+
+**Estado do Git.**
+- `main` em `40f100f` (PR #79 mesclado). Tudo o que está na tabela abaixo está em produção, com o deploy da Vercel conferido (17:10 de 10/12, horário de Brasília).
+- Esta passagem está na branch `docs/passagem-2026-12-10`, rebaseada sobre `40f100f`. Ela inclui o commit anterior com o pedido dos influenciadores e a tarefa F.
+- O Codex tem a própria passagem em `docs/passagem-codex-2026-12-10` (worktree `menteafiada-passagem-codex`, base `52dc513`, sem merge), que também insere uma seção no topo deste arquivo. Quem mesclar a segunda resolve o conflito mantendo as duas seções.
+- Worktrees com trabalho não mesclado: `menteafiada-img` (`feat/extensao-diagnostico`, extensão 0.4.11 em uso; não remover antes do merge) e `menteafiada-creditos` (`fix/creditos-txt`, do Codex). As worktrees em `AppData\Local\Temp` (`qa/mercado-pago-webhook`, `qa/diagnostico-pix-20261203`, `release/salas-ao-vivo-preview`) continuam aguardando decisão do usuário.
+- Na pasta principal seguem sem rastrear `.vscode/launch.json` e `supabase/.temp/`, fora dos commits.
+- O merge `52dc513` (`docs/divisao-codex`) foi feito localmente com a mensagem "#71", mas não teve PR próprio. O PR #71 real é o da etapa 2 do gabarito (`3f91b0e`).
+
+**Entregas em produção (10/12/2026)**
+
+| PR | O que mudou |
+|---|---|
+| #71 | Gabarito, etapa 2: migração `20261216120000_questions_hide_answer_key.sql`. `anon` e `authenticated` só leem `id`, `quiz_id` e `image_url` de `questions`. Aplicada em QA e produção, conferida com a chave pública do site. |
+| #72 | Aluno Pro: o modal "Novo Questionário" mostra quantos quizzes a pessoa já criou e o limite do plano (`qz_quota_used`). O limite final ficou em 5 quizzes. |
+| #73 | Aluno Pro: até 3 salas ao vivo criadas no total, como o Explorador (`maxLiveRooms: 3`). |
+| #74 | Tela de criar sala: quizzes em ordem alfabética e filtro "Meus quizzes", lembrado no navegador. |
+| #75 | `/planos`: linha "Salas Ao Vivo Criadas (no total)" na tabela comparativa, com teste de consistência. |
+| #76 | Gerador com IA só a partir do Educador Pro (`canUseAiGenerator: false` no Aluno Pro); mensagens e testes ajustados. |
+| #77 | **Arena de Questões** (`/dashboard/arena-de-questoes`): treino por tema com as questões oficiais (múltipla escolha e verdadeiro/falso). Modos Novas, Revisar erros e Todas. A correção é feita no servidor (`/api/practice`), que devolve a alternativa certa e o comentário depois da resposta. Explorador: 10 respostas por dia (Brasília); Aluno Pro e acima sem limite (`practiceDailyLimit`). Campo "Comentário (opcional)" no editor (`questions.explanation`). Item no menu, cartão na Minha Central, cartão do Aluno Pro e linha nova em `/planos`. Migração `20261217120000_practice_arena.sql` (coluna `explanation` e tabela `practice_answers`, RLS, só `service_role`), aplicada em QA e produção, roteiro `tests/sql/practice-arena.sql` com 10/10. |
+| #78 | **Batalha da Arena**: cada questão aceita respostas por 60 s (prazo de `record_arena_answer`, sem migração) e fica mais 10 s mostrando a certa em verde e a do jogador em vermelho. Cronômetro visível e revisão final. `/api/game/questions?roomId=&reveal=N` só libera depois do prazo; `reveal=all`, com a batalha encerrada. `/api/quizzes` recusa (423) o gabarito do quiz oficial em batalha aberta ou em andamento, exceto para o autor e o proprietário. A batalha de 10 questões passou a durar cerca de 11,5 min. |
+| #79 | **Pix automático**: com o QR Code na tela, a página confere o banco a cada 3 s (`GET /api/payments/pix?orderId=`) e o Mercado Pago a cada 15 s. Para depois de 30 min. Pago: o botão vira "✓ Pagamento confirmado" e abre `/planos/bem-vindo`, que confere a cobrança no servidor e mostra os benefícios do plano. Sem migração. |
+
+**Decisões do usuário (10/12/2026)**
+- Aluno Pro: 5 quizzes e 3 salas ao vivo no total, sem gerador com IA, com foco em resolver questões.
+- Arena de Questões: nome aprovado, só questões oficiais, Explorador com 10 por dia. As questões novas serão geradas pelo usuário no Gemini, em MD, e revisadas e importadas pelo Claude Code, com aprovação por lote.
+- Gabarito durante a batalha: em vez de limitar a rota a educadores, o que quebraria salas do Explorador e do Aluno Pro com quizzes oficiais, ele fica fechado só enquanto o quiz está em batalha. Colar na Arena de Questões não foi bloqueado, porque não dá prêmio.
+- Cartão de crédito: adiado para a semana de 14/12.
+
+**Validação**
+- Unitários na `main` combinada: 207 de 208. A única falha é a antiga de `course-translations` ("somente o autor edita traduções..."). As 6 falhas de `pix-cancel` foram corrigidas em #79: faltava o módulo `@/lib/trials` no teste. Rode a suíte com `node --experimental-vm-modules --test tests/unit/`; sem a flag, os testes com `vm` falham em bloco.
+- `npx eslint src tests`: 40 problemas, os mesmos da base. `npm run lint` também varre `.playwright-app/` (artefatos antigos do e2e) e acusa mais de mil problemas que não são do código.
+- `next build --webpack` ok em cada branch e na `main` combinada.
+- QA no Edge (Clerk de desenvolvimento, Supabase de QA, contas sintéticas removidas):
+  - #77: 24/24;
+  - #78: 12/12, com quiz oficial de 2 questões e sala sintéticos, removidos;
+  - #79: 11/11, com a criação do Pix simulada no navegador. A consulta de status, a mudança de plano e as boas-vindas rodaram de verdade.
+- Produção, depois do deploy: home, `/planos` (com "Arena de Questões"), `/arena` e `/api/quizzes/official` respondem 200. As rotas novas recusam quem não tem login. `/planos/bem-vindo` sem login leva à entrada.
+- A cobrança sintética do QA de #79 ficou encerrada e vencida em `pix_charges` do QA, porque o `service_role` não tem permissão de apagar cobranças.
+
+**Continuação**
+- Acompanhar a primeira batalha com o relógio novo (18h de 10/12) e o primeiro Pix real com a verificação automática.
+- Importar os lotes de questões do Gemini com comentários, depois da revisão e da aprovação de cada lote.
+- Merges que mexem no relógio da Arena devem sair fora das janelas das batalhas (14h, 16h, 18h e 20h, de 5 min antes até uns 15 min depois).
+- Plano dos influenciadores no painel de Divulgação: ainda não apresentado (ver pedido abaixo).
+- Extensão: aguarda o relatório do "Teste completo" do ChatGPT.
+- Semana de 14/12: plano do cartão de crédito. O item "Gabarito, etapa 2" da agenda abaixo já está concluído (#71).
+- Limpar as branches já mescladas e decidir sobre as worktrees antigas, com o OK do usuário.
+
+### Passagem anterior — 08 e 09/12/2026, teste de 15 dias, quizzes, cupons, troca do Mercado Pago e extensão (Claude Code)
 
 **Estado do Git.**
 - `main` em `aa0867f` (PR #68 mesclado). Tudo o que está na tabela de entregas está em produção, com deploy da Vercel conferido.
@@ -29,7 +79,7 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
 
 **Divulgação**
 - Lotes 2 a 5 do catálogo (pesquisados pelo Codex): 120 escolas validadas e importadas em produção. O catálogo tem 171 escolas. Falta registrar esses lotes em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md).
-- Lista de 30 influenciadores de educação, com alcance aproximado de 20 a 50 mil seguidores, no YouTube, Instagram e TikTok, mais o texto do convite (licença Educador Pro para testar e percentual por assinatura via cupom). O CSV ficou **fora do Git**, em `C:\Users\santos.ricardo_prf\AppData\Local\Temp\menteafiada-influenciadores-lote-1.csv`. Como a pasta Temp pode ser limpa, o usuário deve movê-lo para um lugar seguro. O contato com os influenciadores é feito pelo usuário.
+- Lista de 30 influenciadores de educação, com alcance aproximado de 20 a 50 mil seguidores, no YouTube, Instagram e TikTok, mais o texto do convite (licença Educador Pro para testar e percentual por assinatura via cupom). O CSV ficou **fora do Git** e já foi movido para `C:\Users\santos.ricardo_prf\Documents\MenteAfiada\influenciadores-lote-1.csv`. O contato com os influenciadores é feito pelo usuário.
 
 **Troca da conta do Mercado Pago (09/12/2026, concluída)**
 - Os Pix passaram a cair numa conta nova do Mercado Pago. A aplicação nova, "Mente Afiada", usa Checkout Transparente com a API de Orders e credenciais de produção.
@@ -106,6 +156,15 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
 | Registrar os lotes 2 a 5 em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md) | Codex |
 | Erros "Assinatura inválida" no webhook do Clerk (só investigação e relatório) | Codex |
 | Novos lotes do catálogo ou de influenciadores (pesquisa) | Codex |
+| Influenciadores no painel de Divulgação, com acompanhamento pela extensão (pedido de 10/12/2026) | Claude Code |
+| **Tarefa F:** buscar os e-mails comerciais dos 30 influenciadores do lote 1 | Codex |
+
+**Pedido novo de 10/12/2026: influenciadores no painel de Divulgação (Claude Code; plano antes de implementar)**
+- Os influenciadores entram no painel de Divulgação numa categoria própria, separada das escolas, e o acompanhamento é feito pela extensão.
+- Quem tem e-mail recebe o convite como rascunho no Gmail; o usuário revisa e envia com um clique. Quem só tem Instagram ou TikTok recebe o texto pronto para copiar.
+- O CSV foi movido para `C:\Users\santos.ricardo_prf\Documents\MenteAfiada\influenciadores-lote-1.csv` (fora do Git). São 30 nomes, 27 do YouTube e 3 do Instagram; só 2 têm e-mail, nenhum tem WhatsApp e 12 têm Instagram.
+- Restrição técnica: `outreach_prospects.phone` é `not null unique`, então os influenciadores não cabem na tabela atual sem migração. A migração só é feita com aprovação específica.
+- **Tarefa F (Codex):** buscar os e-mails comerciais dos 30 influenciadores (aba Sobre do YouTube, site, bio do Instagram) e devolver o CSV com a coluna `email` e a fonte de cada e-mail. Só contatos comerciais publicados pelo próprio influenciador. O Codex não altera `extension/` nem o código do painel de Divulgação enquanto o Claude Code trabalha neles.
 
 Regras para não haver conflito:
 - Nesta semana, só o Claude Code cria migrações, para que as datas das migrações não se cruzem.
