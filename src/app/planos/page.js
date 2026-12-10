@@ -218,7 +218,7 @@ const COMPARISON_MATRIX = [
   {
     feature: "plans_matrix_quizzes",
     free: "plans_up_to_3",
-    student: "plans_up_to_5",
+    student: "plans_up_to_20",
     creator: "shared_unlimited",
     school: "shared_unlimited",
   },

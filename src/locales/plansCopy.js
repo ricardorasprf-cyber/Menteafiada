@@ -86,7 +86,7 @@ export const plansCopy = {
   plans_custom_logo: ["Personalizado com Logo","Custom logo","Con logotipo personalizado","Logo personnalisé"],
   plans_matrix_quizzes: ["Quizzes Criados pelo Usuário","User-created quizzes","Quizzes creados por el usuario","Quiz créés par l’utilisateur"],
   plans_up_to_3: ["Até 3 quizzes","Up to 3 quizzes","Hasta 3 quizzes","Jusqu’à 3 quiz"],
-  plans_up_to_5: ["Até 5 quizzes","Up to 5 quizzes","Hasta 5 quizzes","Jusqu’à 5 quiz"],
+  plans_up_to_20: ["Até 20 quizzes","Up to 20 quizzes","Hasta 20 quizzes","Jusqu’à 20 quiz"],
   plans_matrix_limit: ["Limite de Alunos por Sala Ao Vivo","Student limit per live room","Límite de alumnos por sala","Nombre maximal d’élèves par salle"],
   plans_up_to_25: ["Até 25 alunos","Up to 25 students","Hasta 25 alumnos","Jusqu’à 25 élèves"],
   plans_up_to_300: ["Até 300 alunos","Up to 300 students","Hasta 300 alumnos","Jusqu’à 300 élèves"],

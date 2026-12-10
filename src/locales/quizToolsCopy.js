@@ -92,6 +92,7 @@ export const quizToolsCopy = {
   qz_type_mc: ["Múltipla Escolha","Multiple choice","Opción múltiple","Choix multiple"],
   qz_edit_question_title: ["Editar questão","Edit question","Editar pregunta","Modifier la question"],
   qz_delete_question_title: ["Excluir questão","Delete question","Eliminar pregunta","Supprimer la question"],
+  qz_quota_used: ["Você já criou {used} de {max} questionários do plano {plan}.","You have created {used} of {max} quizzes on the {plan} plan.","Ya creaste {used} de {max} cuestionarios del plan {plan}.","Vous avez créé {used} quiz sur {max} avec l’offre {plan}."],
   qz_new_quiz: ["➕ Novo Questionário","➕ New quiz","➕ Nuevo cuestionario","➕ Nouveau quiz"],
   qz_quiz_title: ["Título do Questionário:","Quiz title:","Título del cuestionario:","Titre du quiz :"],
   qz_quiz_title_ph: ["Ex: Simulado de Direito Constitucional","E.g. Constitutional Law practice test","Ej.: Simulacro de Derecho Constitucional","Ex. : Examen blanc de droit constitutionnel"],
