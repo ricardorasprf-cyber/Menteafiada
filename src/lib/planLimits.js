@@ -41,7 +41,8 @@ export const PLAN_LIMITS = {
     maxAiQuestionsPerRequest: 10,
     canImportBulk: true,
     maxPlayersPerRoom: 25,
-    maxLiveRooms: Infinity,
+    // Salas ao vivo criadas no total da conta, como no Explorador.
+    maxLiveRooms: 3,
     canCreateCourses: false,
     maxCourses: 0,
     hasProCoursesAccess: true,
