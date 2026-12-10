@@ -630,6 +630,16 @@ export default function PlatformHeader() {
                     </button>
                   )}
 
+                  <button
+                    type="button"
+                    data-testid="user-menu-practice"
+                    onClick={() => handleNavigate('/dashboard/arena-de-questoes')}
+                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-indigo-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
+                  >
+                    <span className="w-5 text-center shrink-0">🎯</span>
+                    <span>{translate('nav_practice')}</span>
+                  </button>
+
                   {/* Toda conta logada cria salas ao vivo (o Explorador com limite de 3 no total). */}
                   <button
                     type="button"
