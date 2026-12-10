@@ -181,7 +181,17 @@ export default function PlayerHub() {
           </Link>
         </section>
 
-        <section aria-labelledby="hub-public-rooms" className={`rounded-2xl border p-5 ${styles.card}`}>
+        <section aria-labelledby="hub-practice" className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${styles.card}`}>
+          <div>
+            <h2 id="hub-practice" className="text-lg font-extrabold">🎯 {t("hub_practice_title")}</h2>
+            <p className={`mt-1 text-sm ${styles.muted}`}>{t("hub_practice_text")}</p>
+          </div>
+          <Link href="/dashboard/arena-de-questoes" data-testid="hub-practice-link" className={`shrink-0 rounded-xl px-5 py-3 text-center font-bold transition ${styles.primary}`}>
+            {t("hub_practice_go")}
+          </Link>
+        </section>
+
+        <section aria-labelledby="hub-public-rooms"className={`rounded-2xl border p-5 ${styles.card}`}>
           <div className="flex items-center justify-between gap-3">
             <h2 id="hub-public-rooms" className="text-lg font-extrabold">🧑‍🏫 {t("hub_public_rooms")}</h2>
             <Link href="/arena#arena-public-classes" className={`text-sm font-semibold ${styles.accent}`}>{t("hub_see_all")} →</Link>

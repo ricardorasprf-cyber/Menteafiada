@@ -244,6 +244,9 @@ export default function PlatformHeader() {
     { key: 'arena', href: '/arena', label: 'nav_arena', icon: '⚔️', active: pathname === '/arena' || pathname?.startsWith('/arena/') },
     { key: 'pin', href: '/game/play', label: 'join_pin', icon: '🔢', active: pathname?.startsWith('/game/play') },
     ...(showAuthenticatedMenu ? [{
+      key: 'practice', href: '/dashboard/arena-de-questoes', label: 'nav_practice', icon: '🎯',
+      active: pathname?.startsWith('/dashboard/arena-de-questoes'),
+    }, {
       key: 'achievements', href: '/dashboard/achievements', label: 'nav_achievements', icon: '🏅',
       active: pathname?.startsWith('/dashboard/achievements') || pathname?.startsWith('/dashboard/participant'),
     }] : []),

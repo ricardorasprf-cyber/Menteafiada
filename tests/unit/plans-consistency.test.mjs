@@ -45,6 +45,15 @@ test("página de planos: o limite de salas ao vivo criadas é o mesmo que o site
   }
 });
 
+test("página de planos: o limite diário da Arena de Questões é o mesmo que o site aplica", () => {
+  const row = matrixRow("plans_matrix_practice");
+  assert.equal(number(ptText(row.free)), PLAN_LIMITS[PLANS.free].practiceDailyLimit, `free: tabela diz "${ptText(row.free)}"`);
+  for (const column of ["student", "creator", "school"]) {
+    assert.equal(row[column], "shared_unlimited");
+    assert.equal(PLAN_LIMITS[PLANS[column]].practiceDailyLimit, Infinity);
+  }
+});
+
 test("página de planos: o gerador com IA aparece só para os planos que o site libera", () => {
   const row = matrixRow("plans_matrix_ai");
   for (const [column, plan] of Object.entries(PLANS)) {

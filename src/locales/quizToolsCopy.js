@@ -72,6 +72,8 @@ export const quizToolsCopy = {
   qz_statement_label: ["Enunciado da Questão:","Question:","Enunciado de la pregunta:","Énoncé de la question :"],
   qz_blanks_placeholder: ["Ex: A capital do Brasil é ___ e fica localizada na região ___.","E.g. The capital of Brazil is ___ and it is in the ___ region.","Ej.: La capital de Brasil es ___ y está en la región ___.","Ex. : La capitale du Brésil est ___ et se trouve dans la région ___."],
   qz_statement_placeholder: ["Digite a pergunta aqui...","Type the question here...","Escribe la pregunta aquí...","Saisissez la question ici..."],
+  qz_explanation_label: ["Comentário (opcional):","Explanation (optional):","Comentario (opcional):","Commentaire (facultatif) :"],
+  qz_explanation_placeholder: ["Explique por que a alternativa certa está correta. Aparece na Arena de Questões depois da resposta.","Explain why the right answer is correct. Shown in the Question Arena after answering.","Explica por qué la alternativa correcta es la correcta. Aparece en la Arena de Preguntas después de responder.","Expliquez pourquoi la bonne réponse est correcte. Affiché dans l’Arène de Questions après la réponse."],
   qz_image_url: ["URL da Imagem (Opcional):","Image URL (optional):","URL de la imagen (opcional):","URL de l’image (facultatif) :"],
   qz_time_limit: ["Tempo Limite (segundos):","Time limit (seconds):","Tiempo límite (segundos):","Temps limite (secondes) :"],
   qz_options_label: ["Alternativas (marque a bolinha da resposta correta):","Answer options (select the correct one):","Alternativas (marca la respuesta correcta):","Propositions (cochez la bonne réponse) :"],
