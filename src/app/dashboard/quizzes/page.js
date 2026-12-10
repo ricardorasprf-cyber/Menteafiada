@@ -25,7 +25,7 @@ import ImportQuizModal from "@/app/components/ImportQuizModal";
 import { QUIZ_CATEGORIES } from "@/constants/categories";
 import { formatLimitValue } from "@/lib/planLimits";
 import { usePixPlan } from "@/lib/usePixPlan";
-import { fetchQuizQuestions } from "@/lib/quizQuestionsClient";
+import { loadQuizQuestions } from "@/lib/quizQuestionsClient";
 
 const QUIZZES_PAGE_STYLES = {
   "theme-classic": {
@@ -410,9 +410,12 @@ export default function ManageQuizzesPage() {
     setEditingQuestionId(null);
     resetQuestionForm();
 
-    const data = await fetchQuizQuestions(quiz.id);
+    const { questions: data, error: loadError } = await loadQuizQuestions(quiz.id);
     if (data) {
       setQuestions(data);
+    } else if (loadError === "quiz_in_arena") {
+      setQuestions([]);
+      alert(t("host_quiz_in_arena"));
     }
   };
 

@@ -25,7 +25,7 @@ import confetti from "canvas-confetti";
 import ArenaChat from "@/app/components/ArenaChat";
 import QuestionImage from "@/app/components/QuestionImage";
 import { sounds } from "@/lib/soundEffects";
-import { isArenaEntryOpen, ARENA_QUESTION_MS } from "@/lib/arenaEngine";
+import { isArenaEntryOpen, ARENA_QUESTION_MS, ARENA_SLOT_MS } from "@/lib/arenaEngine";
 
 const ARENA_ROOM_STYLES = {
   "theme-classic": {
@@ -67,6 +67,12 @@ export default function ArenaBattleRoomPage() {
   const [selectedOption, setSelectedOption] = useState(null);
   const [scoreGained, setScoreGained] = useState(0);
   const [timeLeft, setTimeLeft] = useState(15);
+  const [revealLeft, setRevealLeft] = useState(0);
+  // Alternativa certa de cada questão, liberada pelo servidor depois dos 60 s de resposta.
+  const [revealed, setRevealed] = useState({});
+  // Respostas deste competidor por questão, para a revisão no fim da batalha.
+  const [myAnswers, setMyAnswers] = useState({});
+  const [review, setReview] = useState(null);
   // Credencial do convidado (sem login), emitida pelo servidor ao entrar na sala.
   const guestTokenRef = useRef(null);
   const questionsRef = useRef([]);
@@ -110,6 +116,8 @@ export default function ArenaBattleRoomPage() {
         setHasAnswered(true);
         setAlreadyLocked(true);
         setSelectedOption(Number(data.selectedOption));
+        const idx = questionsRef.current.findIndex((q) => q.id === questionId);
+        if (idx >= 0) setMyAnswers((prev) => ({ ...prev, [idx]: Number(data.selectedOption) }));
       }
     } catch {
       // sem rede: o servidor recusa respostas duplicadas de qualquer forma
@@ -241,12 +249,44 @@ export default function ArenaBattleRoomPage() {
   useEffect(() => {
     if (room?.status !== "in_progress" || !room?.question_started_at) return;
     const startedAt = new Date(room.question_started_at).getTime();
-    const update = () =>
+    const update = () => {
       setTimeLeft(Math.max(0, Math.ceil((startedAt + ARENA_QUESTION_MS - Date.now()) / 1000)));
+      setRevealLeft(Math.max(0, Math.ceil((startedAt + ARENA_SLOT_MS - Date.now()) / 1000)));
+    };
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [room?.status, room?.question_started_at]);
+
+  // Fim do prazo da questão: busca a alternativa certa (o servidor só libera depois dos 60 s).
+  const answerWindowClosed = room?.status === "in_progress" && timeLeft === 0;
+  useEffect(() => {
+    if (!answerWindowClosed || !room?.id || revealed[currentIdx] !== undefined) return;
+    let cancelled = false;
+    const fetchReveal = async () => {
+      const res = await fetch(`/api/game/questions?roomId=${encodeURIComponent(room.id)}&reveal=${currentIdx}`, { cache: "no-store" }).catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      if (cancelled || !data || data.correctOption === undefined) return;
+      setRevealed((prev) => ({ ...prev, [currentIdx]: data.correctOption }));
+    };
+    fetchReveal();
+    // Relógios ligeiramente diferentes: tenta de novo até o servidor liberar.
+    const retry = setInterval(fetchReveal, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(retry);
+    };
+  }, [answerWindowClosed, room?.id, currentIdx, revealed]);
+
+  // Batalha encerrada: revisão com a resposta certa de todas as questões.
+  const roomFinished = room?.status === "finished" || room?.status === "FINALIZADO";
+  useEffect(() => {
+    if (!roomFinished || !room?.id || review) return;
+    fetch(`/api/game/questions?roomId=${encodeURIComponent(room.id)}&reveal=all`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (Array.isArray(data?.correctOptions)) setReview(data.correctOptions); })
+      .catch(() => {});
+  }, [roomFinished, room?.id, review]);
 
   // Realtime da sala da Arena
   useEffect(() => {
@@ -308,6 +348,7 @@ export default function ArenaBattleRoomPage() {
     sounds.playClick();
     setHasAnswered(true);
     setSelectedOption(optIdx);
+    setMyAnswers((prev) => ({ ...prev, [currentIdx]: Number(optIdx) }));
 
     // O servidor confere a questão ativa, o prazo e calcula os pontos.
     try {
@@ -325,6 +366,7 @@ export default function ArenaBattleRoomPage() {
       if (!res.ok || !data) {
         setHasAnswered(false);
         setSelectedOption(null);
+        setMyAnswers((prev) => { const next = { ...prev }; delete next[currentIdx]; return next; });
         return;
       }
       if (!data.accepted) {
@@ -379,11 +421,24 @@ export default function ArenaBattleRoomPage() {
   }
 
   const currentQuestion = questions[currentIdx];
-  const parsedOptions = Array.isArray(currentQuestion?.options)
-    ? currentQuestion.options
-    : typeof currentQuestion?.options === "string"
-    ? JSON.parse(currentQuestion.options || "[]")
-    : [];
+  const parseOptions = (question) => {
+    if (Array.isArray(question?.options)) return question.options;
+    if (typeof question?.options === "string") {
+      try { return JSON.parse(question.options || "[]"); } catch { return []; }
+    }
+    return [];
+  };
+  const parsedOptions = parseOptions(currentQuestion);
+  const correctNow = revealed[currentIdx];
+  const isRevealing = correctNow !== undefined && correctNow !== null;
+  const optionTone = (idx) => {
+    if (!isRevealing) {
+      return `${["bg-rose-600 hover:bg-rose-500", "bg-blue-600 hover:bg-blue-500", "bg-amber-600 hover:bg-amber-500", "bg-emerald-600 hover:bg-emerald-500"][idx % 4]} ${hasAnswered || timeLeft === 0 ? "opacity-60 cursor-not-allowed" : ""}`;
+    }
+    if (idx === correctNow) return "bg-emerald-600 ring-4 ring-emerald-300";
+    if (idx === selectedOption) return "bg-rose-700 opacity-90";
+    return "bg-slate-500 opacity-40";
+  };
 
   return (
     <div
@@ -430,7 +485,9 @@ export default function ArenaBattleRoomPage() {
                   <span>
                     {t("arena_room_question_of", { current: currentIdx + 1, total: questions.length })}
                   </span>
-                  <span>{t("arena_room_one_answer")}</span>
+                  <span data-testid="arena-timer" className="tabular-nums">
+                    {timeLeft > 0 ? `⏱️ ${timeLeft}s` : t("arena_room_next_in", { seconds: revealLeft })}
+                  </span>
                 </div>
 
                 <h2 className="text-lg font-bold text-center">
@@ -451,25 +508,37 @@ export default function ArenaBattleRoomPage() {
                     <button
                       key={idx}
                       type="button"
-                      disabled={hasAnswered}
+                      data-testid="arena-option"
+                      data-state={isRevealing ? (idx === correctNow ? "correct" : idx === selectedOption ? "wrong" : "idle") : "open"}
+                      disabled={hasAnswered || timeLeft === 0}
                       onClick={() => handleArenaAnswer(idx)}
-                      className={`w-full p-4 rounded-2xl text-left text-sm font-bold text-white transition cursor-pointer ${
-                        [
-                          "bg-rose-600 hover:bg-rose-500",
-                          "bg-blue-600 hover:bg-blue-500",
-                          "bg-amber-600 hover:bg-amber-500",
-                          "bg-emerald-600 hover:bg-emerald-500",
-                        ][idx % 4]
-                      } ${hasAnswered ? "opacity-60 cursor-not-allowed" : ""} ${
-                        selectedOption === idx ? "ring-4 ring-white" : ""
+                      className={`w-full p-4 rounded-2xl text-left text-sm font-bold text-white transition cursor-pointer ${optionTone(idx)} ${
+                        !isRevealing && selectedOption === idx ? "ring-4 ring-white" : ""
                       }`}
                     >
+                      {isRevealing && idx === correctNow ? "✓ " : isRevealing && idx === selectedOption ? "✗ " : ""}
                       {String.fromCharCode(65 + idx)}. {opt}
                     </button>
                   ))}
                 </div>
 
-                {hasAnswered && (
+                {isRevealing && (
+                  <div
+                    data-testid="arena-reveal"
+                    role="status"
+                    className={`p-4 rounded-2xl border text-center text-xs font-bold ${styles.subBox}`}
+                  >
+                    {selectedOption === null || selectedOption === undefined ? (
+                      <span className="text-amber-500">{t("arena_room_reveal_none", { letter: String.fromCharCode(65 + correctNow) })}</span>
+                    ) : selectedOption === correctNow ? (
+                      <span className="text-emerald-500">{t("arena_room_reveal_right")}</span>
+                    ) : (
+                      <span className="text-rose-500">{t("arena_room_reveal_wrong", { letter: String.fromCharCode(65 + correctNow) })}</span>
+                    )}
+                  </div>
+                )}
+
+                {hasAnswered && !isRevealing && (
                   <div
                     className={`p-4 rounded-2xl border text-center text-xs font-bold ${styles.subBox}`}
                   >
@@ -512,6 +581,30 @@ export default function ArenaBattleRoomPage() {
                   </div>
                 ))}
               </div>
+              {review && questions.length > 0 && (
+                <div data-testid="arena-review" className="space-y-2 text-left">
+                  <h3 className="text-sm font-black">{t("arena_room_review_title")}</h3>
+                  {questions.map((question, idx) => {
+                    const options = parseOptions(question);
+                    const correct = review[idx];
+                    const mine = myAnswers[idx];
+                    const right = mine !== undefined && mine === correct;
+                    return (
+                      <div key={question.id || idx} className={`p-3 rounded-xl border text-xs space-y-1 ${styles.subBox}`}>
+                        <p className="font-bold">{idx + 1}. {question.question_text}</p>
+                        <p className="text-emerald-500 font-bold">
+                          ✓ {correct !== null && correct !== undefined ? `${String.fromCharCode(65 + correct)}. ${options[correct] ?? ""}` : "—"}
+                        </p>
+                        <p className={right ? "text-emerald-500" : "text-rose-500"}>
+                          {mine === undefined
+                            ? t("arena_room_review_skipped")
+                            : t(right ? "arena_room_review_you_right" : "arena_room_review_you_wrong", { answer: `${String.fromCharCode(65 + mine)}. ${options[mine] ?? ""}` })}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <Link
                 href="/arena"
                 className="inline-block w-full py-3 rounded-xl bg-purple-600 text-white font-bold text-xs"

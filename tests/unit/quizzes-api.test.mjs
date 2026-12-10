@@ -11,6 +11,7 @@ const [routeSource, validationSource] = await Promise.all([
 const OWN_QUIZ = '00000000-0000-4000-8000-00000000a001';
 const OTHER_QUIZ = '00000000-0000-4000-8000-00000000a002';
 const PUBLIC_QUIZ = '00000000-0000-4000-8000-00000000a003';
+const OFFICIAL_QUIZ = "00000000-0000-4000-8000-00000000a004";
 const OTHER_QUESTION = '00000000-0000-4000-8000-00000000b002';
 const question = (text = 'Pergunta sintética') => ({ question_text: text, options: ['A', 'B'], correct_option: 0, time_seconds: 20 });
 
@@ -21,9 +22,12 @@ function createDatabase() {
       { id: OWN_QUIZ, created_by: 'user-a', title: 'Meu quiz', category: 'Geral', is_public: false, is_official: false },
       { id: OTHER_QUIZ, created_by: 'user-b', title: 'Quiz alheio', category: 'Geral', is_public: false, is_official: false },
       { id: PUBLIC_QUIZ, created_by: 'user-b', title: 'Quiz público', category: 'Geral', is_public: true, is_official: false },
+      { id: OFFICIAL_QUIZ, created_by: 'owner', title: 'Quiz oficial', category: 'Geral', is_public: false, is_official: true },
     ],
+    game_rooms: [],
     questions: [
       { id: OTHER_QUESTION, quiz_id: OTHER_QUIZ, question_order: 1, ...question('Alheia') },
+      { id: 'q-official-1', quiz_id: OFFICIAL_QUIZ, question_order: 1, ...question('Oficial') },
       ...[1, 2, 3].map((n) => ({ id: `q-public-${n}`, quiz_id: PUBLIC_QUIZ, question_order: n, ...question(`Pública ${n}`) })),
     ],
   };
@@ -33,7 +37,8 @@ function createDatabase() {
     let op = 'select';
     let payload = null;
     let head = false;
-    const match = (row) => filters.every(([column, value]) => row[column] === value);
+    const match = (row) => filters.every(([column, value, kind]) =>
+      kind === 'in' ? value.includes(row[column]) : kind === 'gte' ? row[column] >= value : row[column] === value);
     const run = () => {
       const rows = tables[table];
       if (op === 'insert') {
@@ -52,6 +57,8 @@ function createDatabase() {
       update(patch) { op = 'update'; payload = patch; return builder; },
       delete() { op = 'delete'; return builder; },
       eq(column, value) { filters.push([column, value]); return builder; },
+      in(column, values) { filters.push([column, values, 'in']); return builder; },
+      gte(column, value) { filters.push([column, value, 'gte']); return builder; },
       order() { return builder; },
       maybeSingle: async () => { const { data, error } = run(); return { data: data?.[0] ?? null, error }; },
       single: async () => { const { data, error } = run(); return { data: data?.[0] ?? null, error }; },
@@ -63,7 +70,7 @@ function createDatabase() {
 }
 
 async function setup({ userId = 'user-a', isOwner = false, maxQuizzes = 10, maxQuestionsPerQuiz = 2 } = {}) {
-  const context = createContext({ console: { error: () => {} } });
+  const context = createContext({ console: { error: () => {} }, URL });
   const db = createDatabase();
   const stubs = {
     'next/server': { NextResponse: Response },
@@ -90,7 +97,11 @@ async function setup({ userId = 'user-a', isOwner = false, maxQuizzes = 10, maxQ
     const response = await route.namespace.POST(new Request('http://fixture.invalid/api/quizzes', { method: 'POST', body: JSON.stringify(body) }));
     return { status: response.status, body: await response.json() };
   };
-  return { post, db };
+  const get = async (quizId) => {
+    const response = await route.namespace.GET(new Request(`http://fixture.invalid/api/quizzes?quizId=${quizId}`));
+    return { status: response.status, body: await response.json() };
+  };
+  return { post, get, db };
 }
 
 test('recusa quem não está autenticado', async () => {
@@ -150,4 +161,27 @@ test('rejeita questões malformadas e ações desconhecidas', async () => {
   assert.equal(bad.status, 400);
   assert.equal((await post({ action: 'drop_table' })).body.error, 'invalid_action');
   assert.equal((await post({ action: 'delete', quizId: 'nao-e-uuid' })).body.error, 'invalid_quiz');
+});
+
+test('gabarito do quiz oficial fica fechado durante a batalha da Arena, só para quem joga', async () => {
+  const { get, db } = await setup({ userId: 'user-a' });
+  assert.equal((await get(OFFICIAL_QUIZ)).status, 200);
+  db.tables.game_rooms.push({ id: 1, quiz_id: OFFICIAL_QUIZ, is_arena: true, status: 'in_progress', created_at: new Date().toISOString() });
+  const locked = await get(OFFICIAL_QUIZ);
+  assert.equal(locked.status, 423);
+  assert.equal(locked.body.error, 'quiz_in_arena');
+  assert.equal(locked.body.questions, undefined);
+  // O quiz público alheio continua liberado.
+  assert.equal((await get(PUBLIC_QUIZ)).status, 200);
+  // O proprietário da plataforma continua vendo.
+  const owner = await setup({ userId: 'user-c', isOwner: true });
+  owner.db.tables.game_rooms.push({ id: 1, quiz_id: OFFICIAL_QUIZ, is_arena: true, status: 'waiting', created_at: new Date().toISOString() });
+  assert.equal((await owner.get(OFFICIAL_QUIZ)).status, 200);
+});
+
+test('batalha encerrada ou sala antiga esquecida não trava o gabarito', async () => {
+  const { get, db } = await setup({ userId: 'user-a' });
+  db.tables.game_rooms.push({ id: 1, quiz_id: OFFICIAL_QUIZ, is_arena: true, status: 'finished', created_at: new Date().toISOString() });
+  db.tables.game_rooms.push({ id: 2, quiz_id: OFFICIAL_QUIZ, is_arena: true, status: 'in_progress', created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() });
+  assert.equal((await get(OFFICIAL_QUIZ)).status, 200);
 });

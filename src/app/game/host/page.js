@@ -37,7 +37,7 @@ import { useRoomPresence } from "@/lib/useRoomPresence";
 import { useSoundPreference } from "@/lib/useSoundPreference";
 import { usePixPlan } from "@/lib/usePixPlan";
 import { liveApi, updateLiveSession } from "@/lib/liveApi";
-import { fetchQuizQuestions } from "@/lib/quizQuestionsClient";
+import { loadQuizQuestions } from "@/lib/quizQuestionsClient";
 
 // Atualiza a rodada (nuvem ou termômetro) pelo roundId ou acrescenta uma nova, mantendo a ordem.
 function upsertRound(rounds, report) {
@@ -392,7 +392,11 @@ function HostGameContent() {
 
     setLoading(true);
     let qData = [];
-    const data = await fetchQuizQuestions(selectedQuizId);
+    const { questions: data, error: loadError } = await loadQuizQuestions(selectedQuizId);
+    if (loadError === "quiz_in_arena") {
+      setLoading(false);
+      return alert(t("host_quiz_in_arena"));
+    }
 
     if (data && data.length > 0) {
       qData = data;
@@ -755,7 +759,11 @@ function HostGameContent() {
     setLoading(true);
 
     let newQuestions = [];
-    const qData = await fetchQuizQuestions(nextQuizId);
+    const { questions: qData, error: loadError } = await loadQuizQuestions(nextQuizId);
+    if (loadError === "quiz_in_arena") {
+      setLoading(false);
+      return alert(t("host_quiz_in_arena"));
+    }
 
     if (qData && qData.length > 0) {
       newQuestions = qData;

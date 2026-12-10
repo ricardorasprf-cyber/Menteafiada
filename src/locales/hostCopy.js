@@ -40,6 +40,7 @@ export const hostCopy = {
   host_category_filter: ["Filtrar por Categoria:","Filter by Category:","Filtrar por categoría:","Filtrer par catégorie :"],
   host_all_categories: ["Todas as Categorias ({count})","All categories ({count})","Todas las categorías ({count})","Toutes les catégories ({count})"],
   host_empty_category: ["Nenhum quiz nesta categoria","No quizzes in this category","No hay quizzes en esta categoría","Aucun quiz dans cette catégorie"],
+  host_quiz_in_arena: ["Este quiz oficial está numa batalha da Arena agora. Tente de novo em alguns minutos.","This official quiz is in an Arena battle right now. Try again in a few minutes.","Este quiz oficial está en una batalla de la Arena ahora. Inténtalo de nuevo en unos minutos.","Ce quiz officiel est en pleine bataille de l’Arène. Réessayez dans quelques minutes."],
   host_scope_label: ["Quais quizzes mostrar","Which quizzes to show","Qué quizzes mostrar","Quels quiz afficher"],
   host_scope_all: ["Todos","All","Todos","Tous"],
   host_scope_mine: ["Meus quizzes ({count})","My quizzes ({count})","Mis quizzes ({count})","Mes quiz ({count})"],
