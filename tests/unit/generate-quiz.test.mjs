@@ -10,10 +10,10 @@ const [routeSource, planSource] = await Promise.all([
 
 async function setup({
   userId = 'synthetic-user',
-  planTier = 'student_pro',
+  planTier = 'creator_pro',
   providerText = JSON.stringify({
     title: 'Quiz sintético',
-    questions: Array.from({ length: 35 }, (_, index) => ({
+    questions: Array.from({ length: 50 }, (_, index) => ({
       question: `Pergunta ${index + 1}`,
       type: 'true_false',
       isTrue: true,
@@ -65,14 +65,16 @@ test('exige autenticação antes de chamar o Gemini', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('bloqueia o plano gratuito antes de chamar o Gemini', async () => {
-  const { post, calls } = await setup({ planTier: 'free' });
-  const response = await post({ amount: 3 });
-  assert.equal(response.status, 403);
-  const body = await response.json();
-  assert.equal(body.code, 'PLAN_UPGRADE_REQUIRED');
-  assert.equal(body.currentPlan, 'free');
-  assert.equal(calls.length, 0);
+test('bloqueia o plano gratuito e o Aluno Pro antes de chamar o Gemini', async () => {
+  for (const planTier of ['free', 'student_pro']) {
+    const { post, calls } = await setup({ planTier });
+    const response = await post({ amount: 3 });
+    assert.equal(response.status, 403, planTier);
+    const body = await response.json();
+    assert.equal(body.code, 'PLAN_UPGRADE_REQUIRED');
+    assert.equal(body.currentPlan, planTier);
+    assert.equal(calls.length, 0);
+  }
 });
 
 test('rejeita quantidades inválidas sem gerar perguntas', async () => {
@@ -97,7 +99,7 @@ test('encaminha a quantidade escolhida e mantém o campo legado', async () => {
 });
 
 test('aplica o teto do plano ao pedido e à resposta do Gemini', async () => {
-  for (const [planTier, limit] of [['student_pro', 10], ['creator_pro', 30]]) {
+  for (const [planTier, limit] of [['creator_pro', 30], ['institutional', 40]]) {
     const { post, calls } = await setup({ planTier });
     const response = await post({ amount: 100 });
     assert.equal(response.status, 200);

@@ -31,12 +31,12 @@ export async function POST(req) {
     }
     const { plan } = requester;
 
-    // 2. Bloqueio do perfil Explorador (Grátis) no Gerador IA
+    // 2. Bloqueio do Gerador IA para Explorador (Grátis) e Aluno Pro
     if (!plan.canUseAiGenerator) {
       return NextResponse.json(
         {
           error:
-            "O Gerador de Quizzes com IA é exclusivo para assinantes Aluno Pro, Professor Pro ou Institucional.",
+            "O Gerador de Quizzes com IA é exclusivo para assinantes Educador Pro ou Institucional.",
           code: "PLAN_UPGRADE_REQUIRED",
           currentPlan: plan.key,
         },

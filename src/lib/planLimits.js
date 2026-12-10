@@ -37,8 +37,9 @@ export const PLAN_LIMITS = {
     badgeColor: "indigo",
     maxQuizzes: 5,
     maxQuestionsPerQuiz: 25,
-    canUseAiGenerator: true,
-    maxAiQuestionsPerRequest: 10,
+    // Gerador com IA só a partir do Educador Pro (decisão de 10/12/2026).
+    canUseAiGenerator: false,
+    maxAiQuestionsPerRequest: 0,
     canImportBulk: true,
     maxPlayersPerRoom: 25,
     // Salas ao vivo criadas no total da conta, como no Explorador.

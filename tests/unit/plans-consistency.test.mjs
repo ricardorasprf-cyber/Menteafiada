@@ -45,6 +45,13 @@ test("página de planos: o limite de salas ao vivo criadas é o mesmo que o site
   }
 });
 
+test("página de planos: o gerador com IA aparece só para os planos que o site libera", () => {
+  const row = matrixRow("plans_matrix_ai");
+  for (const [column, plan] of Object.entries(PLANS)) {
+    assert.equal(row[column] !== undefined, PLAN_LIMITS[plan].canUseAiGenerator, `${column}: tabela e regra divergem`);
+  }
+});
+
 test("cards dos planos: os itens de participantes repetem o limite aplicado", () => {
   const cardKeys = [...page.matchAll(/"(plans_feature_\d+)"/g)].map((m) => m[1]);
   const limits = new Set(Object.values(PLANS).map((plan) => PLAN_LIMITS[plan].maxPlayersPerRoom));
