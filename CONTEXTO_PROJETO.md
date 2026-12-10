@@ -29,7 +29,7 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
 
 **Divulgação**
 - Lotes 2 a 5 do catálogo (pesquisados pelo Codex): 120 escolas validadas e importadas em produção. O catálogo tem 171 escolas. Falta registrar esses lotes em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md).
-- Lista de 30 influenciadores de educação, com alcance aproximado de 20 a 50 mil seguidores, no YouTube, Instagram e TikTok, mais o texto do convite (licença Educador Pro para testar e percentual por assinatura via cupom). O CSV ficou **fora do Git**, em `C:\Users\santos.ricardo_prf\AppData\Local\Temp\menteafiada-influenciadores-lote-1.csv`. Como a pasta Temp pode ser limpa, o usuário deve movê-lo para um lugar seguro. O contato com os influenciadores é feito pelo usuário.
+- Lista de 30 influenciadores de educação, com alcance aproximado de 20 a 50 mil seguidores, no YouTube, Instagram e TikTok, mais o texto do convite (licença Educador Pro para testar e percentual por assinatura via cupom). O CSV ficou **fora do Git** e já foi movido para `C:\Users\santos.ricardo_prf\Documents\MenteAfiada\influenciadores-lote-1.csv`. O contato com os influenciadores é feito pelo usuário.
 
 **Troca da conta do Mercado Pago (09/12/2026, concluída)**
 - Os Pix passaram a cair numa conta nova do Mercado Pago. A aplicação nova, "Mente Afiada", usa Checkout Transparente com a API de Orders e credenciais de produção.
@@ -106,6 +106,15 @@ Ponto de retomada atualizado em 09/12/2026. Comece pelo ponto de retomada e conf
 | Registrar os lotes 2 a 5 em [docs/divulgacao-catalogo.md](docs/divulgacao-catalogo.md) | Codex |
 | Erros "Assinatura inválida" no webhook do Clerk (só investigação e relatório) | Codex |
 | Novos lotes do catálogo ou de influenciadores (pesquisa) | Codex |
+| Influenciadores no painel de Divulgação, com acompanhamento pela extensão (pedido de 10/12/2026) | Claude Code |
+| **Tarefa F:** buscar os e-mails comerciais dos 30 influenciadores do lote 1 | Codex |
+
+**Pedido novo de 10/12/2026: influenciadores no painel de Divulgação (Claude Code; plano antes de implementar)**
+- Os influenciadores entram no painel de Divulgação numa categoria própria, separada das escolas, e o acompanhamento é feito pela extensão.
+- Quem tem e-mail recebe o convite como rascunho no Gmail; o usuário revisa e envia com um clique. Quem só tem Instagram ou TikTok recebe o texto pronto para copiar.
+- O CSV foi movido para `C:\Users\santos.ricardo_prf\Documents\MenteAfiada\influenciadores-lote-1.csv` (fora do Git). São 30 nomes, 27 do YouTube e 3 do Instagram; só 2 têm e-mail, nenhum tem WhatsApp e 12 têm Instagram.
+- Restrição técnica: `outreach_prospects.phone` é `not null unique`, então os influenciadores não cabem na tabela atual sem migração. A migração só é feita com aprovação específica.
+- **Tarefa F (Codex):** buscar os e-mails comerciais dos 30 influenciadores (aba Sobre do YouTube, site, bio do Instagram) e devolver o CSV com a coluna `email` e a fonte de cada e-mail. Só contatos comerciais publicados pelo próprio influenciador. O Codex não altera `extension/` nem o código do painel de Divulgação enquanto o Claude Code trabalha neles.
 
 Regras para não haver conflito:
 - Nesta semana, só o Claude Code cria migrações, para que as datas das migrações não se cruzem.
