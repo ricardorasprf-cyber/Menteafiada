@@ -12,10 +12,11 @@
 
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Script from "next/script";
 import { pixAccessChangedEvent } from "@/lib/usePixPlan";
+import { PIX_POLL_INTERVAL_MS, pixPollStep } from "@/lib/pixStatus";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { resolveUserPlan } from "@/lib/planLimits";
@@ -269,6 +270,8 @@ export default function PlansPage() {
   const [pixError, setPixError] = useState("");
   const [pixConflict, setPixConflict] = useState("");
   const [pixNotice, setPixNotice] = useState("");
+  const [pixAutoStopped, setPixAutoStopped] = useState(false);
+  const submitPixRef = useRef(null);
   const [couponCode, setCouponCode] = useState("");
 
   useEffect(() => {
@@ -305,11 +308,15 @@ export default function PlansPage() {
     dateStyle, timeZone: "America/Sao_Paulo",
   }).format(new Date(date));
 
-  async function submitPix() {
-    setPixBusy(true);
-    setPixError("");
-    setPixConflict("");
-    setPixNotice("");
+  // silent: consulta automática ao Mercado Pago, sem travar o botão nem mostrar erros passageiros.
+  async function submitPix({ silent = false } = {}) {
+    if (!silent) {
+      setPixBusy(true);
+      setPixError("");
+      setPixConflict("");
+      setPixNotice("");
+      setPixAutoStopped(false);
+    }
     try {
       const response = await fetch("/api/payments/pix", {
         method: "POST",
@@ -322,6 +329,7 @@ export default function PlansPage() {
           orderId: pix?.status === "pending" ? pix.orderId : undefined,
         }),
       });
+      if (silent && !response.ok) return;
       if (response.status === 409) {
         const { reason } = await response.json();
         const errors = {
@@ -340,11 +348,62 @@ export default function PlansPage() {
         window.dispatchEvent(new Event(pixAccessChangedEvent));
       }
     } catch {
-      setPixError(t("plans_pix_error"));
+      if (!silent) setPixError(t("plans_pix_error"));
     } finally {
-      setPixBusy(false);
+      if (!silent) setPixBusy(false);
     }
   }
+
+  useEffect(() => {
+    submitPixRef.current = submitPix;
+  });
+
+  // QR Code na tela: confere o pagamento sozinho enquanto a aba estiver aberta e visível.
+  const pixPendingOrder = selectedPlan && pix?.status === "pending" ? pix.orderId : null;
+  useEffect(() => {
+    if (!pixPendingOrder) return;
+    let stopped = false;
+    let tick = 0;
+    const startedAt = Date.now();
+    const poll = async () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      tick += 1;
+      const step = pixPollStep(tick, Date.now() - startedAt);
+      if (step === "stop") {
+        stopped = true;
+        clearInterval(timer);
+        setPixAutoStopped(true);
+        return;
+      }
+      if (step === "gateway") {
+        await submitPixRef.current?.({ silent: true });
+        return;
+      }
+      const response = await fetch(`/api/payments/pix?orderId=${encodeURIComponent(pixPendingOrder)}`, { cache: "no-store" }).catch(() => null);
+      const data = response?.ok ? await response.json().catch(() => null) : null;
+      if (stopped || !data) return;
+      if (data.status === "paid") {
+        setPix({ orderId: pixPendingOrder, status: "paid", accessUntil: data.accessUntil });
+        setSummaryRevision((revision) => revision + 1);
+        window.dispatchEvent(new Event(pixAccessChangedEvent));
+      } else if (data.status === "closed") {
+        // Encerrada no banco: o servidor confirma com o Mercado Pago se venceu ou foi cancelada.
+        await submitPixRef.current?.({ silent: true });
+      }
+    };
+    const timer = setInterval(poll, PIX_POLL_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [pixPendingOrder]);
+
+  // Pagamento confirmado: mostra o ✓ e abre a página de boas-vindas com o resumo do plano.
+  useEffect(() => {
+    if (pix?.status !== "paid") return;
+    const timer = setTimeout(() => router.push("/planos/bem-vindo"), 1800);
+    return () => clearTimeout(timer);
+  }, [pix?.status, router]);
 
   function closeCheckout() {
     setSelectedPlan(null);
@@ -909,6 +968,9 @@ export default function PlansPage() {
             {pix?.status === "pending" && (
               <div className="space-y-2 text-sm">
                 <p role="status">{t("plans_pix_waiting", { amount: formatBRL(pix.amount) })}</p>
+                <p data-testid="pix-auto-check" aria-live="polite" className="text-xs opacity-80">
+                  {t(pixAutoStopped ? "plans_pix_auto_stopped" : "plans_pix_auto_check")}
+                </p>
                 {pix.image && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img className="mx-auto" width="160" height="160"
@@ -930,7 +992,10 @@ export default function PlansPage() {
               </div>
             )}
             {pix?.status === "paid" && (
-              <p role="status">{t("plans_pix_paid", { date: new Date(pix.accessUntil).toLocaleDateString(locale) })}</p>
+              <div role="status" className="space-y-1">
+                <p>{t("plans_pix_paid", { date: new Date(pix.accessUntil).toLocaleDateString(locale) })}</p>
+                <p className="text-xs opacity-80">{t("plans_pix_redirecting")}</p>
+              </div>
             )}
             {pix?.status === "failed" && (
               <p role="status">{t("plans_pix_failed")}</p>
@@ -950,12 +1015,15 @@ export default function PlansPage() {
 
               <button
                 type="button"
-                onClick={submitPix}
+                onClick={() => submitPix()}
                 data-mp-checkout-cta="create-order"
+                data-testid="pix-submit"
                 disabled={!canPayPix || pixBusy || pix?.status === "paid"}
-                className={`flex-1 py-3 rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-50 ${styles.btnPrimary}`}
+                className={`flex-1 py-3 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  pix?.status === "paid" ? "bg-emerald-600 text-white cursor-default" : `disabled:opacity-50 ${styles.btnPrimary}`
+                }`}
               >
-                {pixBusy ? t("plans_pix_loading") : pix?.status === "pending" ? t("plans_pix_verify") : t("plans_payment_cta")}
+                {pix?.status === "paid" ? t("plans_pix_confirmed") : pixBusy ? t("plans_pix_loading") : pix?.status === "pending" ? t("plans_pix_verify") : t("plans_payment_cta")}
               </button>
             </div>
           </div>
