@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 // Quiz de exemplo "Conhecimentos Gerais - MenteAfiada": qualquer educador pode apresentá-lo.
 const DEMO_QUIZ_ID = "11111111-1111-1111-1111-111111111111";
-const QUESTION_COLUMNS = "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order";
+const QUESTION_COLUMNS = "id, quiz_id, question_text, image_url, options, correct_option, time_seconds, question_order, explanation";
 const fail = (code, status, extra = {}) => NextResponse.json({ error: code, ...extra }, { status });
 const limitOf = (value) => (value === Infinity ? Number.MAX_SAFE_INTEGER : value);
 

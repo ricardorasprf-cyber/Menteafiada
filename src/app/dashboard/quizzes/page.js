@@ -157,6 +157,7 @@ export default function ManageQuizzesPage() {
   const [questionFormat, setQuestionFormat] = useState("multiple_choice");
   const [questionText, setQuestionText] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [explanation, setExplanation] = useState("");
   const [options, setOptions] = useState(["", "", "", ""]);
   const [correctOption, setCorrectOption] = useState(0);
   const [timeSeconds, setTimeSeconds] = useState(20);
@@ -594,6 +595,7 @@ export default function ManageQuizzesPage() {
         options: structuredOptions,
         correct_option: resolvedCorrectOption,
         time_seconds: Number(timeSeconds) || 20,
+        explanation: explanation.trim() || null,
       };
 
       try {
@@ -618,6 +620,7 @@ export default function ManageQuizzesPage() {
     setEditingQuestionId(q.id);
     setQuestionText(q.question_text || "");
     setImageUrl(q.image_url || "");
+    setExplanation(q.explanation || "");
     setTimeSeconds(q.time_seconds || 20);
 
     if (q.options && typeof q.options === "object" && !Array.isArray(q.options)) {
@@ -656,6 +659,7 @@ export default function ManageQuizzesPage() {
     setQuestionFormat("multiple_choice");
     setQuestionText("");
     setImageUrl("");
+    setExplanation("");
     setOptions(["", "", "", ""]);
     setCorrectOption(0);
     setCorrectBlanksText("");
@@ -1279,6 +1283,21 @@ export default function ManageQuizzesPage() {
                           ))}
                         </div>
                       )}
+
+                      <div>
+                        <label htmlFor="question-explanation" className="block text-xs font-bold mb-1.5 opacity-80">
+                          {t("qz_explanation_label")}
+                        </label>
+                        <textarea
+                          id="question-explanation"
+                          rows={2}
+                          maxLength={2000}
+                          value={explanation}
+                          onChange={(e) => setExplanation(e.target.value)}
+                          placeholder={t("qz_explanation_placeholder")}
+                          className={`w-full px-4 py-3 rounded-2xl border text-sm outline-none focus:ring-2 ${styles.inputField}`}
+                        />
+                      </div>
 
                       <button
                         type="submit"

@@ -25,6 +25,8 @@ export const PLAN_LIMITS = {
     maxPlayersPerRoom: 25,
     // Salas ao vivo criadas no total da conta (o Explorador experimenta com até 3).
     maxLiveRooms: 3,
+    // Arena de Questões: o Explorador treina até 10 questões por dia (horário de Brasília).
+    practiceDailyLimit: 10,
     canCreateCourses: false,
     maxCourses: 0,
     hasProCoursesAccess: false,
@@ -44,6 +46,7 @@ export const PLAN_LIMITS = {
     maxPlayersPerRoom: 25,
     // Salas ao vivo criadas no total da conta, como no Explorador.
     maxLiveRooms: 3,
+    practiceDailyLimit: Infinity,
     canCreateCourses: false,
     maxCourses: 0,
     hasProCoursesAccess: true,
@@ -61,6 +64,7 @@ export const PLAN_LIMITS = {
     canImportBulk: true,
     maxPlayersPerRoom: 300,
     maxLiveRooms: Infinity,
+    practiceDailyLimit: Infinity,
     canCreateCourses: true,
     maxCourses: 20,
     hasProCoursesAccess: true,
@@ -78,6 +82,7 @@ export const PLAN_LIMITS = {
     canImportBulk: true,
     maxPlayersPerRoom: 500,
     maxLiveRooms: Infinity,
+    practiceDailyLimit: Infinity,
     canCreateCourses: true,
     maxCourses: Infinity,
     hasProCoursesAccess: true,
@@ -95,6 +100,7 @@ export const PLAN_LIMITS = {
     canImportBulk: true,
     maxPlayersPerRoom: Infinity,
     maxLiveRooms: Infinity,
+    practiceDailyLimit: Infinity,
     canCreateCourses: true,
     maxCourses: Infinity,
     hasProCoursesAccess: true,

@@ -12,5 +12,7 @@ export function cleanQuestion(raw) {
   if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600) return null;
   const image = typeof raw.image_url === "string" && raw.image_url.trim() ? raw.image_url.trim() : null;
   if (image && (image.length > 2000 || !/^https?:\/\//i.test(image))) return null;
-  return { question_text: text, options, correct_option: correct, time_seconds: seconds, image_url: image };
+  const explanation = typeof raw.explanation === "string" && raw.explanation.trim() ? raw.explanation.trim() : null;
+  if (explanation && explanation.length > 2000) return null;
+  return { question_text: text, options, correct_option: correct, time_seconds: seconds, image_url: image, explanation };
 }

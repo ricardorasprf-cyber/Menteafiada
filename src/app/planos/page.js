@@ -230,6 +230,13 @@ const COMPARISON_MATRIX = [
     school: "shared_unlimited",
   },
   {
+    feature: "plans_matrix_practice",
+    free: "plans_practice_daily",
+    student: "shared_unlimited",
+    creator: "shared_unlimited",
+    school: "shared_unlimited",
+  },
+  {
     feature: "plans_matrix_limit",
     free: "plans_up_to_25",
     student: "plans_up_to_25",
