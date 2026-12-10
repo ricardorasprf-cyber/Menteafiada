@@ -1491,12 +1491,12 @@ function HostGameContent() {
 
               {roomQuota && !roomQuota.reached && (
                 <p className="text-xs font-semibold opacity-75 text-center" data-testid="room-quota">
-                  {t("host_room_quota", { used: roomQuota.used, max: roomQuota.max })}
+                  {t("host_room_quota", { used: roomQuota.used, max: roomQuota.max, plan: planName })}
                 </p>
               )}
               {roomQuota?.reached && (
                 <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-300 space-y-2 text-center">
-                  <p>{t("host_room_limit", { max: roomQuota.max })}</p>
+                  <p>{t("host_room_limit", { max: roomQuota.max, plan: planName })}</p>
                   <Link href="/planos" className="inline-block rounded-lg bg-amber-500 px-3 py-1.5 font-bold text-slate-950 hover:bg-amber-400">
                     💎 {t("host_room_limit_cta")}
                   </Link>
