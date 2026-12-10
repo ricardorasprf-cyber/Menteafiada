@@ -87,6 +87,8 @@ export const plansCopy = {
   plans_matrix_quizzes: ["Quizzes Criados pelo Usuário","User-created quizzes","Quizzes creados por el usuario","Quiz créés par l’utilisateur"],
   plans_up_to_3: ["Até 3 quizzes","Up to 3 quizzes","Hasta 3 quizzes","Jusqu’à 3 quiz"],
   plans_up_to_5: ["Até 5 quizzes","Up to 5 quizzes","Hasta 5 quizzes","Jusqu’à 5 quiz"],
+  plans_matrix_rooms: ["Salas Ao Vivo Criadas (no total)","Live rooms created (in total)","Salas en directo creadas (en total)","Salles en direct créées (au total)"],
+  plans_up_to_3_rooms: ["Até 3 salas","Up to 3 rooms","Hasta 3 salas","Jusqu’à 3 salles"],
   plans_matrix_limit: ["Limite de Alunos por Sala Ao Vivo","Student limit per live room","Límite de alumnos por sala","Nombre maximal d’élèves par salle"],
   plans_up_to_25: ["Até 25 alunos","Up to 25 students","Hasta 25 alumnos","Jusqu’à 25 élèves"],
   plans_up_to_300: ["Até 300 alunos","Up to 300 students","Hasta 300 alumnos","Jusqu’à 300 élèves"],

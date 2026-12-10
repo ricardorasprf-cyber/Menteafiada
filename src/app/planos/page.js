@@ -223,6 +223,13 @@ const COMPARISON_MATRIX = [
     school: "shared_unlimited",
   },
   {
+    feature: "plans_matrix_rooms",
+    free: "plans_up_to_3_rooms",
+    student: "plans_up_to_3_rooms",
+    creator: "shared_unlimited",
+    school: "shared_unlimited",
+  },
+  {
     feature: "plans_matrix_limit",
     free: "plans_up_to_25",
     student: "plans_up_to_25",

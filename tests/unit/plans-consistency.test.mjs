@@ -34,6 +34,17 @@ test("página de planos: o limite de quizzes dos planos com cota é o mesmo que 
   for (const column of ["creator", "school"]) assert.equal(PLAN_LIMITS[PLANS[column]].maxQuizzes, Infinity);
 });
 
+test("página de planos: o limite de salas ao vivo criadas é o mesmo que o site aplica", () => {
+  const row = matrixRow("plans_matrix_rooms");
+  for (const column of ["free", "student"]) {
+    assert.equal(number(ptText(row[column])), PLAN_LIMITS[PLANS[column]].maxLiveRooms, `${column}: tabela diz "${ptText(row[column])}"`);
+  }
+  for (const column of ["creator", "school"]) {
+    assert.equal(row[column], "shared_unlimited");
+    assert.equal(PLAN_LIMITS[PLANS[column]].maxLiveRooms, Infinity);
+  }
+});
+
 test("cards dos planos: os itens de participantes repetem o limite aplicado", () => {
   const cardKeys = [...page.matchAll(/"(plans_feature_\d+)"/g)].map((m) => m[1]);
   const limits = new Set(Object.values(PLANS).map((plan) => PLAN_LIMITS[plan].maxPlayersPerRoom));
