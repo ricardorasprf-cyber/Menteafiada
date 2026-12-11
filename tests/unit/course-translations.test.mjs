@@ -31,6 +31,7 @@ test("somente o autor edita traduções e publicar preserva a separação do ras
     "@supabase/supabase-js": { createClient: () => db },
     "@/lib/planLimits": { resolveUserPlan: () => null },
     "@/lib/pixCheckout": { getPixAccess: async () => null, getPixEntitlement: async () => null, getInstitutionalEducatorAccess: async () => null },
+    "@/lib/trials": { getTrialAccess: async () => null },
   };
   const context = createContext({ process: { env: {} }, URL, Response });
   const route = new SourceTextModule(source, { context });
