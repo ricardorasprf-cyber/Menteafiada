@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/app/components/ThemeProvider";
+import SeatLimitForm from "./SeatLimitForm";
 
 const badgeStyles = {
   active: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
@@ -27,14 +28,27 @@ export default function OwnerInstitutions({ institutions = [], unavailable }) {
   const { theme } = useTheme();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const [confirmedLimits, setConfirmedLimits] = useState({});
   const dark = theme === "theme-dark" || theme === "theme-synthwave";
   const surface = dark ? "border-slate-700 bg-slate-900 text-slate-100" : "border-stone-200 bg-[#fffaf3] text-stone-900";
   const pane = `min-w-0 rounded-2xl border p-4 sm:p-6 ${surface}`;
   const term = normalize(query.trim());
-  const visible = institutions.filter(({ name, manager }) =>
-    [name, manager?.email].some((value) => normalize(value).includes(term))
-  );
+  const visible = institutions
+    .filter(({ name, manager }) => [name, manager?.email].some((value) => normalize(value).includes(term)))
+    .map((institution) => {
+      const seatLimit = confirmedLimits[institution.id];
+      if (!institution.canExpand || !seatLimit || seatLimit <= institution.seatLimit) return institution;
+      return {
+        ...institution,
+        seatLimit,
+        available: Math.max(0, seatLimit - institution.occupied - institution.pending),
+      };
+    });
   const selected = visible.find(({ id }) => id === selectedId) ?? visible[0];
+  const updateSeatLimit = (id, limit) => setConfirmedLimits((previous) => ({
+    ...previous,
+    [id]: Math.max(limit, previous[id] ?? 0),
+  }));
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "America/Sao_Paulo" });
   const formatDate = (value) => value ? dates.format(new Date(value)) : "—";
   const summary = (institution) => t("owner_institutions_seat_summary", institution);
@@ -107,9 +121,11 @@ export default function OwnerInstitutions({ institutions = [], unavailable }) {
                 </div>
                 <div>
                   <dt className="font-semibold">{t("owner_institutions_licenses")}</dt>
+                  <dd>{t("owner_seat_limit_total", { limit: selected.seatLimit })}</dd>
                   <dd>{summary(selected)}</dd>
                 </div>
               </dl>
+              <SeatLimitForm key={selected.id} institution={selected} onLimitChange={updateSeatLimit} />
               <h3 className="border-t border-current/15 pt-4 font-bold">{t("owner_institutions_members")}</h3>
               {selected.members.length ? (
                 <ul className="mt-2 divide-y divide-current/15">

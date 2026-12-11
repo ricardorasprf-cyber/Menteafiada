@@ -2,7 +2,7 @@ import "server-only";
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
 import { getPaymentsDatabase } from "@/lib/pixCheckout";
 
-const seatLimit = 5;
+const defaultSeatLimit = 5;
 const pageSize = 500;
 
 async function readRows(query) {
@@ -33,6 +33,17 @@ async function readDirectory(ids) {
   return directory;
 }
 
+async function readOrganizations(db) {
+  const fields = "id::text, name, manager_id";
+  const query = (columns) => readRows(db.from("organizations").select(columns).order("id"));
+  try {
+    return await query(fields + ", educator_seat_limit");
+  } catch (error) {
+    if (error?.code !== "42703" || !error.message?.includes("educator_seat_limit")) throw error;
+    return query(fields);
+  }
+}
+
 export async function loadOwnerInstitutions() {
   const user = await currentUser();
   if (!user) return { state: "signedOut" };
@@ -40,14 +51,14 @@ export async function loadOwnerInstitutions() {
 
   try {
     const db = getPaymentsDatabase();
-    const organizations = await readRows(db.from("organizations").select("id, name, manager_id").order("id"));
+    const organizations = await readOrganizations(db);
     if (!organizations.length) return { state: "ready", institutions: [] };
 
     const [seats, charges] = await Promise.all([
       readRows(db.from("institutional_educator_seats")
-        .select("organization_id, seat_number, educator_clerk_id, invitation_email")
+        .select("organization_id::text, seat_number, educator_clerk_id, invitation_email")
         .order("organization_id").order("seat_number")),
-      readRows(db.from("pix_charges").select("organization_id, clerk_id, access_until, source")
+      readRows(db.from("pix_charges").select("organization_id::text, clerk_id, access_until, source")
         .eq("plan_id", "manager").not("organization_id", "is", null).not("access_until", "is", null)
         .order("access_until", { ascending: false }).order("reference")),
     ]);
@@ -72,8 +83,12 @@ export async function loadOwnerInstitutions() {
     }
 
     const now = Date.now();
-    const institutions = organizations.map(({ id, name, manager_id }) => {
+    const institutions = organizations.map(({ id, name, manager_id, educator_seat_limit }) => {
       const key = String(id);
+      const hasSeatLimit = Number.isInteger(educator_seat_limit) &&
+        educator_seat_limit >= defaultSeatLimit && educator_seat_limit <= 100;
+      const seatLimit = hasSeatLimit ? educator_seat_limit : defaultSeatLimit;
+      const canExpand = hasSeatLimit && /^[1-9]\d{0,17}$/.test(key);
       const access = accessByInstitution.get(key);
       const accessUntil = access?.access_until ?? null;
       const status = !accessUntil ? "none" : Date.parse(accessUntil) > now ? "active" : "expired";
@@ -95,6 +110,8 @@ export async function loadOwnerInstitutions() {
         accessUntil,
         source: access?.source ?? null,
         status,
+        seatLimit,
+        canExpand,
         members,
         occupied: members.filter((member) => member.status !== "pending").length,
         pending: members.filter((member) => member.status === "pending").length,

@@ -42,19 +42,19 @@ test("instituições exigem proprietário antes de consultar dados", async () =>
 test("consulta distingue vigência, convites e vagas ocupadas de cada instituição", async () => {
   const tables = {
     organizations: [
-      { id: 1, name: "Colégio Síntese", manager_id: "manager-1" },
+      { id: "123456789012345678", name: "Colégio Síntese", manager_id: "manager-1", educator_seat_limit: 8 },
       { id: 2, name: "Instituto Modelo", manager_id: "manager-2" },
-      { id: 3, name: "Escola Exemplo", manager_id: null },
+      { id: "1234567890123456789", name: "Escola Exemplo", manager_id: null, educator_seat_limit: 7 },
     ],
     institutional_educator_seats: [
-      { organization_id: 1, seat_number: 1, educator_clerk_id: "educator-1", invitation_email: "convite@example.test" },
-      { organization_id: 1, seat_number: 2, invitation_email: "pendente@example.test" },
+      { organization_id: "123456789012345678", seat_number: 1, educator_clerk_id: "educator-1", invitation_email: "convite@example.test" },
+      { organization_id: "123456789012345678", seat_number: 2, invitation_email: "pendente@example.test" },
       { organization_id: 2, seat_number: 3, educator_clerk_id: "educator-2", invitation_email: "anterior@example.test" },
     ],
     pix_charges: [
       { organization_id: 2, clerk_id: "old-manager", access_until: "2099-01-01T00:00:00Z", source: "pix" },
-      { organization_id: 1, clerk_id: "manager-1", access_until: "2098-01-01T00:00:00Z", source: "owner_grant" },
-      { organization_id: 1, clerk_id: "manager-1", access_until: "2097-01-01T00:00:00Z", source: "pix" },
+      { organization_id: "123456789012345678", clerk_id: "manager-1", access_until: "2098-01-01T00:00:00Z", source: "owner_grant" },
+      { organization_id: "123456789012345678", clerk_id: "manager-1", access_until: "2097-01-01T00:00:00Z", source: "pix" },
       { organization_id: 2, clerk_id: "manager-2", access_until: "2020-01-01T00:00:00Z", source: "pix" },
     ],
   };
@@ -87,8 +87,11 @@ test("consulta distingue vigência, convites e vagas ocupadas de cada instituiç
   const [active, expired, empty] = result.institutions;
   assert.equal(active.status, "active");
   assert.equal(active.source, "owner_grant");
+  assert.equal(active.id, "123456789012345678");
+  assert.equal(active.seatLimit, 8);
+  assert.equal(active.canExpand, true);
   assert.equal(active.manager.email, "gestor@example.test");
-  assert.deepEqual([active.occupied, active.pending, active.available], [1, 1, 3]);
+  assert.deepEqual([active.occupied, active.pending, active.available], [1, 1, 6]);
   assert.equal(active.members[0].email, "atual@example.test");
   assert.equal(active.members[0].invitedEmail, "convite@example.test");
   assert.equal(active.members[0].status, "active");
@@ -99,5 +102,37 @@ test("consulta distingue vigência, convites e vagas ocupadas de cada instituiç
   assert.equal(empty.status, "none");
   assert.equal(empty.hasManager, false);
   assert.equal(empty.members.length, 0);
-  assert.equal(empty.available, 5);
+  assert.equal(empty.available, 7);
+  assert.equal(empty.canExpand, false);
+});
+
+test("banco anterior à migração permite consultar sem habilitar ampliação", async () => {
+  const orgSelects = [];
+  const result = await loadWith({
+    user: { publicMetadata: { role: "owner" } },
+    db: () => ({
+      from(table) {
+        let columns;
+        return {
+          select(selection) { columns = selection; return this; },
+          order() { return this; },
+          eq() { return this; },
+          not() { return this; },
+          async range() {
+            if (table !== "organizations") return { data: [] };
+            orgSelects.push(columns);
+            if (columns.includes("educator_seat_limit")) {
+              return { error: { code: "42703", message: "column organizations.educator_seat_limit does not exist" } };
+            }
+            return { data: [{ id: "1", name: "Escola anterior à migração" }] };
+          },
+        };
+      },
+    }),
+  });
+  assert.equal(result.state, "ready");
+  assert.deepEqual(orgSelects, ["id::text, name, manager_id, educator_seat_limit", "id::text, name, manager_id"]);
+  assert.equal(result.institutions[0].seatLimit, 5);
+  assert.equal(result.institutions[0].available, 5);
+  assert.equal(result.institutions[0].canExpand, false);
 });
