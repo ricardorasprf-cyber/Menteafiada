@@ -1,8 +1,16 @@
 # Contexto do projeto Mente Afiada
 
-Ponto de retomada atualizado em 10/12/2026, à noite. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
+Ponto de retomada atualizado em 11/12/2026. Comece pelo ponto de retomada e confirme os dados locais no Git. O [guia de governança](docs/governanca.md) descreve o protocolo de passagem.
 
 ## Ponto de retomada
+
+### Passagem do Codex — 11/12/2026, testes unitários e contatos de influenciadores
+
+- **Git.** Tarefa B em `fix/testes-antigos`, worktree irmã `menteafiada-testes-antigos`, a partir de `origin/main` em `640e7c3`. Esta passagem fica em `docs/passagem-codex-testes-contatos`, worktree irmã `menteafiada-passagem-testes-contatos`. A passagem da Tarefa A está no commit local `8028437` de `docs/passagem-codex-2026-12-10`.
+- **Testes unitários.** As 12 falhas de carregamento da base anterior se reproduzem quando a opção `--experimental-vm-modules` é omitida. Na base atual, o mesmo erro afeta também o teste de revelação de respostas da Arena. Com a opção, a única falha restante vinha da dependência simulada ausente de `@/lib/trials` no teste de traduções. A branch adiciona `npm run test:unit`, documenta o comando e completa a simulação. A suíte local passou com 210 testes.
+- **Tarefa F.** O arquivo `influenciadores-lote-1-contatos.csv` está ao lado do original em `Documents/MenteAfiada`, fora do Git. Foram validadas 30 linhas, com 11 e-mails e 11 WhatsApps (4 perfis com ambos), 8 perfis só com mensagem direta e 4 sem canal direto confirmado. As fontes estão na coluna `observacao`. A importação aguarda o OK do usuário e fica com o Claude Code.
+- **Validação e publicação da Tarefa B.** O lint retornou os mesmos 27 erros e 13 avisos da base, conferidos mensagem por mensagem. O commit `5a9ef90` foi enviado ao GitHub e está disponível para [abrir o PR](https://github.com/ricardorasprf-cyber/Menteafiada/pull/new/fix/testes-antigos).
+- **Continuação.** Os merges das tarefas A e B aguardam o OK do usuário. A próxima entrega do Codex é o diff da Tarefa C, com os lotes 2 a 5 do catálogo, para aprovação antes de gravar.
 
 ### Passagem mais recente — 10/12/2026 (noite), 100 questões da PRF, sorteio da Arena só com quizzes elegíveis e Arena de Questões no menu do perfil (Claude Code)
 
