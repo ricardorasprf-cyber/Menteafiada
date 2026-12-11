@@ -727,6 +727,13 @@ export default function OwnerDashboard() {
             <div
               className={`flex flex-wrap items-center p-1.5 rounded-2xl border gap-1.5 self-start lg:self-auto ${styles.moduleSwitchBox}`}
             >
+              <Link
+                href="/dashboard/owner/instituicoes"
+                prefetch={false}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${styles.moduleBtnInactive}`}
+              >
+                🏫 {t("owner_institutions_title")}
+              </Link>
               <button
                 type="button"
                 onClick={() => setCurrentSection("perfis")}
