@@ -56,6 +56,12 @@ O `next.config.mjs` impede iniciar o Next.js fora da Vercel com chave de teste d
 
 O provisionamento de QA depende de uma definição revisável do esquema, incluindo funções, permissões e políticas RLS. Ainda não há migrações versionadas que permitam reconstruí-lo. Obtenha uma fonte de esquema aprovada, revise-a e prepare migrações e seed sintético antes de executar a suíte. Antes de habilitar os fluxos autenticados, comprove com duas contas de QA o isolamento entre usuários e o acesso legítimo por papel. Para recuperar QA, revogue as credenciais afetadas e recrie o projeto descartável por migrações e seed. Mantenha proteção de rede compatível com os destinos permitidos.
 
+## Testes unitários
+
+Execute `npm run test:unit` para rodar a suíte de `tests/unit/`. O comando inclui
+`--experimental-vm-modules`, necessário para os testes que simulam as
+dependências das rotas com `node:vm`.
+
 ## Testes de interface com Microsoft Edge
 
 O Playwright usa o canal `msedge` do Edge instalado no Windows. Execute
