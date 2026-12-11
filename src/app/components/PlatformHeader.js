@@ -22,6 +22,7 @@ import {
 import { useTheme } from '@/app/components/ThemeProvider';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { usePixPlan } from '@/lib/usePixPlan';
+import { getProfileMenu } from '@/lib/profileMenu';
 import { LANGUAGES } from '@/locales/interfaceCopy';
 
 const HEADER_THEMES = {
@@ -236,6 +237,7 @@ export default function PlatformHeader() {
   };
 
   const isHomePage = pathname === '/';
+  const profileMenu = getProfileMenu({ plan: effectivePlan.key, isOwner, isManager, isEducator, isHomePage });
   const showAuthenticatedMenu = Boolean(isLoaded && isSignedIn);
 
   // Menu principal: Arena e PIN para todos; Conquistas e "Aprender mais" só para quem está logado
@@ -527,6 +529,7 @@ export default function PlatformHeader() {
           <div className="relative" ref={userMenuRef}>
             <button
               type="button"
+              aria-expanded={userMenuOpen}
               onClick={() => setUserMenuOpen((prev) => !prev)}
               className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full border text-sm font-semibold whitespace-nowrap shadow-sm transition-all cursor-pointer ${t.pillButton}`}
             >
@@ -553,7 +556,7 @@ export default function PlatformHeader() {
 
             {userMenuOpen && (
               <div
-                className={`absolute right-0 mt-2.5 w-72 rounded-2xl border py-3 z-50 overflow-hidden ${t.dropdown}`}
+                className={`absolute right-0 mt-2.5 w-[min(18rem,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border py-3 z-50 ${t.dropdown}`}
               >
                 <div className={`px-4 pb-3 border-b ${t.dropdownDivider}`}>
                   <p className="text-[10px] font-bold tracking-widest opacity-60 uppercase whitespace-nowrap">
@@ -569,157 +572,30 @@ export default function PlatformHeader() {
                   </span>
                 </div>
 
-                {/* Bloco 1: Gestão Administrativa, Cursos e Quizzes */}
-                {(isOwner || isManager || isEducator) && (
-                  <div className={`py-1.5 border-b ${t.dropdownDivider}`}>
-                    {isOwner && (
+                {profileMenu.map((group, index) => (
+                  <div
+                    key={group[0].href}
+                    className={`py-1.5 ${index ? `border-t ${t.dropdownDivider}` : ''}`}
+                  >
+                    {group.map(({ href, label, icon, testId }) => (
                       <button
+                        key={href}
                         type="button"
-                        onClick={() => handleNavigate('/dashboard/owner')}
-                        className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-bold text-amber-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
+                        data-testid={testId}
+                        onClick={() => handleNavigate(href)}
+                        className={`w-full flex items-center gap-3 px-4 py-2 text-start text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${index === 0 ? 'font-semibold' : 'font-medium'} ${t.dropdownItem}`}
                       >
-                        <span className="w-5 text-center shrink-0">👑</span>
-                        <span>{translate('owner_panel')}</span>
+                        <span aria-hidden="true" className="w-5 text-center shrink-0">{icon}</span>
+                        <span className="min-w-0 flex-1">{translate(label)}</span>
+                        {label === 'plans_subscriptions' && !isPaidPlan && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+                            PRO
+                          </span>
+                        )}
                       </button>
-                    )}
-
-                    {isManager && !isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('/dashboard/manager')}
-                        className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-bold text-cyan-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                      >
-                        <span className="w-5 text-center shrink-0">🏫</span>
-                        <span>{translate('manager_panel')}</span>
-                      </button>
-                    )}
-
-                    {isEducator && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleNavigate('/dashboard/creator')}
-                          className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-emerald-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                        >
-                          <span className="w-5 text-center shrink-0">🎬</span>
-                          <span>{translate('creator_studio')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleNavigate('/dashboard/quizzes')}
-                          className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-purple-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                        >
-                          <span className="w-5 text-center shrink-0">📝</span>
-                          <span>{translate('manage_quizzes')}</span>
-                        </button>
-                      </>
-                    )}
+                    ))}
                   </div>
-                )}
-
-                {/* Bloco 2: Navegação Principal & Conteúdos */}
-                <div className="py-1.5">
-                  {!isHomePage && (
-                    <button
-                      type="button"
-                      onClick={() => handleNavigate('/')}
-                      className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                    >
-                      <span className="w-5 text-center shrink-0">🏠</span>
-                      <span>{translate('home_nav')}</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    data-testid="user-menu-practice"
-                    onClick={() => handleNavigate('/dashboard/arena-de-questoes')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-indigo-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🎯</span>
-                    <span>{translate('nav_practice')}</span>
-                  </button>
-
-                  {/* Toda conta logada cria salas ao vivo (o Explorador com limite de 3 no total). */}
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/game/host')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-indigo-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🎮</span>
-                    <span>{translate('create_live_room')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/dashboard')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🎮</span>
-                    <span>{translate('nav_player_hub')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/arena')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold text-indigo-600 whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">⚔️</span>
-                    <span>{translate('monthly_arena')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/game/play')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🔢</span>
-                    <span>{translate('join_pin')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/dashboard/courses')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🎓</span>
-                    <span>{translate('courses_materials')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/dashboard/achievements')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">🏅</span>
-                    <span>{translate('my_achievements')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/planos')}
-                    className={`w-full flex items-center justify-between px-4 py-2 text-sm font-bold whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="flex items-center gap-3 text-emerald-600">
-                      <span className="w-5 text-center shrink-0">💎</span>
-                      <span>{translate('plans_subscriptions')}</span>
-                    </span>
-                    {!isPaidPlan && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
-                        PRO
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('/completar-perfil')}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${t.dropdownItem}`}
-                  >
-                    <span className="w-5 text-center shrink-0">⚙️</span>
-                    <span>{translate('settings')}</span>
-                  </button>
-                </div>
+                ))}
 
                 <div className={`pt-1.5 border-t ${t.dropdownDivider}`}>
                   <button
