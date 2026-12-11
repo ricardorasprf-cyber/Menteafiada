@@ -26,6 +26,15 @@ if (process.env.VERCEL !== "1" &&
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    return [
+      {
+        source: "/creditos.txt",
+        destination: "/quiz/creditos.txt",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

@@ -46,7 +46,7 @@ export default clerkMiddleware(
 
 export const config = {
   matcher: [
-    "/((?!api/webhooks/mercado-pago/?$|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/((?!(?:quiz/)?creditos\\.txt$|api/webhooks/mercado-pago/?$|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
     "/((?!api/webhooks/mercado-pago/?$)(?:api|trpc).*)",
   ],
 };
