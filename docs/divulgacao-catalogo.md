@@ -78,6 +78,48 @@ Descartados por não publicarem WhatsApp ou por bloquearem o acesso: faculdadeun
 
 Candidatos encontrados e ainda não incluídos: unifsa.com.br (Teresina/PI), faculdadeuninorte.com.br (PA), unifacema.edu.br (MA), unirb.edu.br (BA).
 
+### Lote 2 — 50 instituições
+
+Distribuição: 1 com 5★, 11 com 4★, 35 com 3★ e 3 com 2★. Regiões: Nordeste 19, Centro-Oeste 18, Norte 8 e Sudeste 2. Sem UF informada: 3.
+
+UFs: AC 1, AL 1, AM 1, BA 3, CE 3, DF 3, GO 9, MA 4, MS 3, MT 3, PA 3, PB 1, PE 4, PI 1, RN 2, RO 1, SP 2 e TO 2.
+
+Sites já catalogados: unichristus.edu.br, unifor.br, ucb.catolica.edu.br, faculdadesensu.edu.br, unievangelica.edu.br, undb.edu.br, laboro.edu.br, unifacema.edu.br, faculdadeunibras.com.br, everestconcursos.com, asces-unita.edu.br, inetepcursos.com.br, colegiotecnicouniversal.com.br, cpet.com.br, uninorteac.edu.br, cesmac.edu.br, unijorge.edu.br, unirios.edu.br, ucsal.br, uninta.edu.br, iesb.br, uniprojecao.edu.br, colegiovitoria.net, escolamontecarlo.com.br, facunicamps.edu.br, cetegeducacao.com.br, unialfa.com.br, uniaraguaia.edu.br, unigoias.com.br, florence.edu.br, insted.edu.br, novoeste.edu.br, faculdadeprime.com.br, famaeducacional.edu.br, univagead.com.br, colegiosolucoes.com.br, escolatecnicadelta.com.br, niveltecnico.com.br, faculdadeide.edu.br, portal.unicap.br, unifsa.com.br, unirn.edu.br, fsantoantonio.edu.br, colegiomajorepaula.com.br, institutotecnicopaulista.com.br, fasuleducacional.edu.br, vocenacatolica.com.br, grancursosonline.com.br, uninorte.com.br, unp.br.
+
+### Lote 3 — 50 instituições
+
+Distribuição: 8 com 4★, 35 com 3★ e 7 com 2★. Regiões: Centro-Oeste 10, Sudeste 10, Nordeste 9, Norte 7 e Sul 1. Sem UF informada: 13.
+
+UFs: AM 2, AP 1, BA 1, CE 2, DF 4, ES 1, GO 4, MA 1, MG 1, MS 1, MT 1, PA 2, PE 3, PR 1, RJ 2, RN 1, RO 1, RR 1, SE 1 e SP 6.
+
+Sites já catalogados: esmac.edu.br, ceap.br, vilhena.fimca.com.br, ceterr.com.br, literatus.edu.br, poseadniltonlins.com.br, vest.unama.br, unit.br, udf.edu.br, uniderp.com.br, extranet.ceuma.br, unigrande.edu.br, esuda.edu.br, metropolitana.edu.br, colegiopolivalente.com.br, cefaep.com.br, integracursos.com, fegoiania.online, faculdadefocus.com.br, processus.edu.br, wrcursosonline.com.br, cbead.com.br, escolasequencial.com.br, univc.com.br, colegiosantaizildinha.com.br, metacursosrecife.com.br, ejatec.com.br, sejabrasilead.com.br, ceiinovar.com.br, arctempos.com.br, maranathaedu.com.br, detonline.com.br, cursosprepare.com, cursinhodapoli.com.br, preparatorio.rgbconcursos.com.br, preparatorioagora.com, mqr.com.br, ceisc.com.br, cenbrap.edu.br, fecap.br, fipecafi.org, saoluis.br, fbb.br, unifacex.com.br, unisuam.edu.br, univassouras.edu.br, unieducar.org.br, unifan.edu.br, icec.edu.br, finom.edu.br.
+
+### Lote 4 — 10 instituições
+
+Distribuição: 6 com 4★ e 4 com 3★. Regiões: Centro-Oeste 3, Sudeste 3, Nordeste 2, Norte 1 e Sul 1.
+
+UFs: AM 1, BA 1, MA 1, MT 3, RJ 1, RS 1 e SP 2.
+
+Sites já catalogados: bpetecnologia.com.br, unec.com.br, fatodigital.com.br, edufor.com.br, unifacemp.edu.br, faculdadeajes.edu.br, santamarcelina.edu.br, jazzvestibular.com.br, conceitovestibulares.com.br, castelobranco.br.
+
+### Lote 5 — 10 instituições
+
+Distribuição: 1 com 5★, 1 com 4★, 4 com 3★ e 4 com 2★. Regiões: Nordeste 4, Sul 3, Centro-Oeste 1, Norte 1 e Sudeste 1.
+
+UFs: BA 1, GO 1, MG 1, PI 1, PR 3, RO 1 e SE 2.
+
+Sites já catalogados: fcr.edu.br, faculdademalta.edu.br, portal.fanese.edu.br, unidesc.edu.br, estacio.br, focotecnicoead.com.br, federalonline.com.br, oportunna.com.br, ensin-e.edu.br, faculdaderhema.com.br.
+
+### Cobertura e método dos lotes 2 a 5
+
+Os quatro lotes foram validados e importados em produção em 09/12/2026, com 120 instituições. A distribuição foi de 34 no Nordeste, 32 no Centro-Oeste, 17 no Norte, 16 no Sudeste e 5 no Sul, com 16 registros sem UF informada.
+
+Os lotes 1 a 5 documentam 170 registros e cobrem as 27 UFs. São 40 no Nordeste, 36 no Centro-Oeste, 30 no Sudeste, 30 no Sul e 18 no Norte, além dos 16 sem UF. O catálogo de produção foi informado com 171 registros após a importação. O registro adicional fica fora desta distribuição, pois sua origem e UF não aparecem nas fontes usadas para este guia.
+
+- Os domínios e as UFs vieram dos CSVs validados. Foram preservados os subdomínios usados como sites institucionais, e os campos de UF vazios ficaram sem classificação regional.
+- O recorte incluiu 65 faculdades EAD, 14 instituições de pós-graduação EAD, 15 de ensino técnico EAD, 15 preparatórios online e 11 escolas básicas EAD ou híbridas. Em 82 registros, o CSV indica portal do aluno ou AVA.
+- Os dois registros com 5★ foram `unichristus.edu.br` e `fcr.edu.br`. Ambos têm Kahoot registrado no CSV como evidência para a classificação.
+
 ### Próximos lotes
 
 - Equilibrar as regiões: priorizar Norte, Nordeste e Centro-Oeste.
