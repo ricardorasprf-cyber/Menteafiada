@@ -22,14 +22,14 @@ function SubmitButton({ children, className, ...props }) {
   );
 }
 
-function Notice({ message, t }) {
+function Notice({ message, t, seatLimit = 5 }) {
   if (!message) return null;
   const error = errorResults.has(message);
   return (
     <p role="status" className={`rounded-2xl border px-5 py-3 text-sm font-semibold ${error
       ? "border-rose-300 bg-rose-50 text-rose-900"
       : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
-      {error ? "⚠️ " : "✅ "}{t("manager_result_" + message)}
+      {error ? "⚠️ " : "✅ "}{t("manager_result_" + message, { count: seatLimit })}
     </p>
   );
 }
@@ -129,22 +129,22 @@ export default function ManagerPanel({
           {[["manager_stat_active", active], ["manager_stat_pending", pending], ["manager_stat_free", free]].map(([key, value]) => (
             <div key={key} className="rounded-2xl bg-white/15 px-3 py-4">
               <dt className="text-xs font-semibold uppercase tracking-wide text-white/80">{t(key)}</dt>
-              <dd className="mt-1 text-3xl font-extrabold">{value}<span className="text-base font-semibold text-white/70">/5</span></dd>
+              <dd className="mt-1 text-3xl font-extrabold">{value}<span className="text-base font-semibold text-white/70">/{seats.length}</span></dd>
             </div>
           ))}
         </dl>
         <div className="relative mt-4 h-2 overflow-hidden rounded-full bg-white/20" aria-hidden="true">
-          <div className="h-full rounded-full bg-emerald-300" style={{ width: `${(active / 5) * 100}%` }} />
+          <div className="h-full rounded-full bg-emerald-300" style={{ width: `${seats.length ? (active / seats.length) * 100 : 0}%` }} />
         </div>
       </header>
 
-      <Notice message={message} t={t} />
+      <Notice message={message} t={t} seatLimit={seats.length} />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
         <section aria-labelledby="seats-title" className="space-y-4">
           <div>
             <h2 id="seats-title" className="text-2xl font-extrabold">{t("manager_seats_title")}</h2>
-            <p className="text-sm opacity-75">{t("manager_seats_intro")}</p>
+            <p className="text-sm opacity-75">{t("manager_seats_intro", { count: seats.length })}</p>
           </div>
 
           {accessUntil && free > 0 && (

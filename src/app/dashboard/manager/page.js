@@ -1,6 +1,7 @@
 ﻿/**
  * Painel do Gestor (plano Institucional): o gestor administra a escola e as
- * 5 licenças de Educador Pro por e-mail; convidados aceitam o convite aqui.
+ * licenças de Educador Pro por e-mail (5 por padrão; o proprietário pode ampliar o limite
+ * da escola em organizations.educator_seat_limit); convidados aceitam o convite aqui.
  * Os dados e as ações ficam no servidor; o texto é traduzido em ManagerPanel.
  */
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
@@ -25,9 +26,20 @@ function daysUntil(date) {
   return date ? Math.max(0, Math.ceil((new Date(date) - Date.now()) / 86_400_000)) : 0;
 }
 
+const DEFAULT_SEAT_LIMIT = 5;
+
+// Escola do gestor com o limite de vagas. Sem a coluna (migração ainda não aplicada), vale o padrão.
+async function readManagedOrganization(database, managerId, columns) {
+  const query = (fields) => database.from("organizations").select(fields).eq("manager_id", managerId).maybeSingle();
+  let result = await query(columns + ", educator_seat_limit");
+  if (result.error?.code === "42703") result = await query(columns);
+  if (result.error || !result.data) return result;
+  const seatLimit = Number(result.data.educator_seat_limit);
+  return { ...result, data: { ...result.data, seatLimit: Number.isInteger(seatLimit) && seatLimit >= DEFAULT_SEAT_LIMIT ? seatLimit : DEFAULT_SEAT_LIMIT } };
+}
+
 async function managedOrganization(user) {
-  const { data, error } = await getPaymentsDatabase().from("organizations")
-    .select("id").eq("manager_id", user.id).maybeSingle();
+  const { data, error } = await readManagedOrganization(getPaymentsDatabase(), user.id, "id");
   return error ? null : data;
 }
 
@@ -39,15 +51,18 @@ async function manageSeat(formData) {
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const revoke = formData.get("revoke");
-  if (revoke !== null && !/^[1-5]$/.test(String(revoke))) redirect(panelPath + "?result=error");
-  // O gestor já tem os recursos de Educador Pro pelo próprio plano; as 5 vagas são dos membros.
+  const revokeSeat = revoke === null ? null : Number(revoke);
+  if (revoke !== null && (!/^\d{1,3}$/.test(String(revoke)) || revokeSeat < 1 || revokeSeat > organization.seatLimit)) {
+    redirect(panelPath + "?result=error");
+  }
+  // O gestor já tem os recursos de Educador Pro pelo próprio plano; as vagas são dos membros.
   if (revoke === null && email === verifiedEmail(user)) redirect(panelPath + "?result=self_invite");
 
   const result = await getPaymentsDatabase().rpc("manage_institutional_educator_seat", {
     p_organization_id: organization.id,
     p_manager: user.id,
     p_email: revoke === null ? email : null,
-    p_revoke_seat: revoke === null ? null : Number(revoke),
+    p_revoke_seat: revokeSeat,
   });
   redirect(panelPath + "?result=" + (result.error ? "error" : result.data));
 }
@@ -88,8 +103,7 @@ export default async function ManagerDashboard({ searchParams }) {
   if (!user) redirect("/sign-in");
 
   const database = getPaymentsDatabase();
-  const { data: organization, error } = await database.from("organizations")
-    .select("id, name").eq("manager_id", user.id).maybeSingle();
+  const { data: organization, error } = await readManagedOrganization(database, user.id, "id, name");
   if (error) throw new Error("Dados da escola indisponíveis.");
 
   if (!organization) {
@@ -121,7 +135,7 @@ export default async function ManagerDashboard({ searchParams }) {
     .then(({ data }) => new Map(data.map((educator) => [educator.id, educator])))
     .catch(() => new Map()) : new Map();
 
-  const seatList = Array.from({ length: 5 }, (_, index) => {
+  const seatList = Array.from({ length: organization.seatLimit }, (_, index) => {
     const number = index + 1;
     const seat = seats.data.find(({ seat_number }) => seat_number === number);
     const educator = directory.get(seat?.educator_clerk_id);
